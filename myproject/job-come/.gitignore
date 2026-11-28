@@ -16,3 +16,6 @@ dist/
 .shots/
 # Local agent prompt / tool-output dumps (may contain presigned URLs or PII).
 test/prom.txt
+
+# Claude Code 会话产物不入库
+.claude/
