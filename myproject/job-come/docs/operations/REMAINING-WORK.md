@@ -34,9 +34,9 @@
 |---|---|---|---|
 | 8 | 校准集（SPEC-V2 §5.3） | **未完成**。代码与数据都没有。 | 需要人工打分的样例，我只能建结构 |
 | 9 | 分数漂移复核（差距超过 2 分标为待复核） | **未完成**。只在规格里，代码中没有 `待复核` 的实现。 | |
-| 10 | 重试按钮的前端测试 | **未完成**。`agent-message-id.test.cjs` 只测请求体带不带 id，没测重试沿用同一 id。 | 需要把重试逻辑抽成可测的纯函数 |
+| 10 | 重试按钮的前端测试 | **已完成（`1da42f4f`，2026-11-28 核对）**。重试逻辑已抽成纯函数 `lib/agent-retry.ts:retryPlan`；`tests/agent-retry.test.cjs` 5 条断言含「重试沿用首次的 clientMessageId」。组件侧 `hooks/useAgentSession.ts:815` 确认调用 retryPlan 并把 `plan.clientMessageId` 传进 sendMessage。本地 `node --test` 7/7 通过。台账原记「未完成」核对过期。 |
 | 11 | `test_preview_execution.py` 套件污染 | **已完成（2026-11-28）**。症状已反转：整套跑该文件全绿；**单跑**挂 3 个（连带 `test_resume_repair.py` 单跑挂 2 个）。根因不是日志污染：测试 patch 的是 `jc.agent.single` 里的 `get_llm_router` 绑定，而 `resume_elevator.py` 调用的是自己模块级导入的副本；整套跑能过靠的是前面测试把 `jc.llm.router.get_llm_router` 的 `@lru_cache` 热实例泄漏进来。修法：conftest 的 `_isolate_router_cache` 同时清 transport 与 `get_llm_router` 两个缓存；5 处 patch 同时 patch `resume_elevator` 的绑定（断言未放松）。验证：单跑 15/15；整套 1159 通过 / 1 失败（`test_export_three_real_formats[pdf]` 缺 `jc[export]` 的 playwright，环境问题，基线起就有）。 |
-| 12 | 24 小时空闲超时（记录回答时不应用） | **未完成**，记为"无害"，优先级低 | |
+| 12 | 24 小时空闲超时（记录回答时不应用） | **已完成（2026-11-28）**。守卫的超时关闭抽成 `mock_guard_service.close_if_idle`（原 `_owned_session` 内联逻辑），`record_mock_answer` 写库前调用：迟到超过 IDLE_LIMIT 的回答不再写进一场本该 timeout 关闭的面试（先关闭，reason=timeout）。TDD：新测试先红（迟到回答被记成 attm_…）后绿，含 23h 通过侧；recorder+guard 104 通过；整套 1161 通过 / 1 失败（pdf 缺 playwright，环境问题，与本改无关）。 |
 
 ## 三、已完成（本轮之前列为遗留的）
 

@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from jc.models.enums import MockSessionStatus
 from jc.models.interview import AnswerAttempt
+from jc.services.mock_guard_service import close_if_idle
 from jc.stores.interview_store import InterviewStore
 
 # The whole message, once spaces and punctuation are gone, has to be one of these. A closed list
@@ -105,6 +106,11 @@ async def record_mock_answer(
     session = await InterviewStore(db).get_mock_session(mock_session_id)
     if session is None or session.profile_id != profile_id:
         raise PermissionError("Mock session outside this profile")
+    # The 24h idle rule applies on this path too: the row stays ACTIVE until some
+    # caller closes it, so a message arriving a day late used to extend an
+    # interview that `current_session` would refuse to resume.
+    if await close_if_idle(db, session):
+        return None
     words = text.strip()
     if session.status != MockSessionStatus.ACTIVE or not words or is_steering_message(words):
         return None

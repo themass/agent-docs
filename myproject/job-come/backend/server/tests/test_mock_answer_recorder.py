@@ -5,7 +5,7 @@ question "unanswered" in the report. The service now writes the answer before th
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import jc.models  # noqa: F401
 from jc.db.base import Base
+from jc.models.enums import MockSessionStatus
 from jc.models.interview import AnswerAttempt, InterviewQuestion, MockSession
 from jc.models.profile import Profile
 from jc.models.user import User
@@ -573,3 +574,50 @@ async def test_a_chat_of_another_role_is_never_matched_to_an_interview(maker, mo
     await _link_chat_to_interview(maker, role_id="resume-coach")
     await _stream(maker, monkeypatch, "我把结算接口拆成了两张表。", mock_session_id=None)
     assert await _attempts(maker) == []
+
+
+@pytest.mark.asyncio
+async def test_an_answer_arriving_after_the_idle_limit_does_not_extend_a_dead_interview(maker):
+    """SPEC-MOCK-INTERVIEW-V2: 24h idle closes the session; the recording path must apply it too.
+
+    A session left idle past the limit is still ACTIVE in the table until some guard
+    closes it, and the agent turn's fact-gathering reads the session without the
+    guard. Before the fix, a message a day late was appended to the answer on the
+    table and the session stayed open — the very resumption `current_session`
+    promises never to allow.
+    """
+    await _open_session(maker, [MAIN])
+    async with maker() as db:
+        session = await db.get(MockSession, "ms1")
+        state = dict(session.coverage or {})
+        state["last_activity"] = (
+            datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=25)
+        ).isoformat()
+        session.coverage = state
+        await db.commit()
+
+    assert await _record(maker, "补一句昨天没说完的。") is None
+    assert await _attempts(maker) == []
+    async with maker() as db:
+        session = await db.get(MockSession, "ms1")
+        assert session.status == MockSessionStatus.COMPLETED
+        assert session.coverage["ended_reason"] == "timeout"
+
+
+@pytest.mark.asyncio
+async def test_an_idle_session_still_inside_the_limit_records_normally(maker):
+    """The pass side: the guard must not shorten a live interview by one hour."""
+    await _open_session(maker, [MAIN])
+    async with maker() as db:
+        session = await db.get(MockSession, "ms1")
+        state = dict(session.coverage or {})
+        state["last_activity"] = (
+            datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=23)
+        ).isoformat()
+        session.coverage = state
+        await db.commit()
+
+    attempt_id = await _record(maker, "我把结算接口拆成了两张表。")
+    assert attempt_id is not None
+    rows = await _attempts(maker)
+    assert [row.id for row in rows] == [attempt_id]

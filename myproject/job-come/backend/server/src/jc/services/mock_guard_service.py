@@ -132,18 +132,33 @@ async def supersede_active_sessions(db: AsyncSession, profile_id: str) -> list[s
     return [session.id for session in rows]
 
 
+async def close_if_idle(db: AsyncSession, session: MockSession) -> bool:
+    """Close a session left idle past IDLE_LIMIT; True when this call closed it.
+
+    `current_session` applies this so nobody resumes a timed-out interview. The
+    answer-recording path must apply it too: the row stays ACTIVE in the table
+    until some caller runs this check, so without it a message arriving a day
+    late extends an interview that should already have been reported as
+    `timeout` (SPEC-MOCK-INTERVIEW-V2 known issue, closed 2026-11-28).
+    """
+    if session.status != MockSessionStatus.ACTIVE:
+        return False
+    state = _state(session)
+    last = state.get("last_activity")
+    last_at = datetime.fromisoformat(last) if last else _naive_utc(session.started_at)
+    if datetime.now(UTC).replace(tzinfo=None) - last_at > IDLE_LIMIT:
+        _close(session, state, reason="timeout")
+        await db.commit()
+        return True
+    return False
+
+
 async def _owned_session(scope: RunScope, mock_session_id: str) -> MockSession:
     await require_owned_profile(scope)
     session = await InterviewStore(scope.db).get_mock_session(mock_session_id)
     if session is None or session.profile_id != scope.profile_id:
         raise PermissionError("Mock session outside this profile")
-    state = _state(session)
-    if session.status == MockSessionStatus.ACTIVE:
-        last = state.get("last_activity")
-        last_at = datetime.fromisoformat(last) if last else _naive_utc(session.started_at)
-        if datetime.now(UTC).replace(tzinfo=None) - last_at > IDLE_LIMIT:
-            _close(session, state, reason="timeout")
-            await scope.db.commit()
+    await close_if_idle(scope.db, session)
     return session
 
 
