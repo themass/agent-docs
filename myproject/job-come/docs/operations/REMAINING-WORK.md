@@ -1,6 +1,6 @@
 # REMAINING-WORK：遗留事项总表
 
-- **核对日期**：2026-11-06；2026-11-28 复核（第二节 10/11/12 关闭、9 完成、第一节第 4 项作废——均对照代码与套件重跑）
+- **核对日期**：2026-11-06；2026-11-28 复核（第二节 10/11/12 关闭、9 完成、第一节第 4 项作废；§五 事实修正与 A7 草稿入库、§八/§九 过期项结清——均对照代码与仓库现状重跑）
 - **范围**：舟卡（job-come）模拟面试，以及 naviforge 的广告接入。
 - **怎么用**：状态只有四种：**已完成（提交号）**、**未完成**、**未确认**（需要外部信息才能判断）、**需你决定**。完成后改状态，不删行。
 
@@ -72,15 +72,16 @@
 | A1 | AdSense 账号开通并通过站点审核 | **未确认**，仓库里无法判断 | 你 |
 | A2 | 发布商页 HTTPS，允许扩展 iframe 嵌入（不设 `X-Frame-Options: DENY`） | **未完成**（服务器侧） | 你 |
 | A3 | 为 NVF-ADS-03、04、05 建互不相同的展示广告单元 | **未完成**（5 个 HTML 中 `data-ad-slot` 仍是 `PASTE_SLOT_NVF-ADS-0x`） | 你 |
-| A4 | 把 `ca-pub` 与 slot 填入 `docs/store-assets/ads/*.html` | **未完成**（5 个文件的 `data-ad-client` 仍是 `ca-pub-XXXXXXXXXXXXXXXX`） | 等 A1、A3 的 ID，我可以做 |
+| A4 | 把 `ca-pub` 与 slot 填入 `docs/store-assets/ads/*.html` | **未完成**（5 个文件的 `data-ad-client` 仍是 `ca-pub-XXXXXXXXXXXXXXXX`）。2026-11-28 复核：占位在每个文件出现 **2 次**；且整块广告代码包在 **HTML 注释**里——填 ID 之外还要解注释，只填 ID 不会出广告。 | 等 A1、A3 的 ID，我可以做 |
 | A5 | 5 个 HTML 上传到公网 `…/file/ads/` | **未完成** | 你 |
-| A6 | 设置 `AD_EMBED_BASE_URL` | **未完成**（`ads-config.ts` 中仍为 `''`；`AD_ENABLED_SURFACES` 为 `options`、`ocr`、`screenshot`，符合要求） | 我可以做，等 A5 |
-| A7 | 线上 `privacy_navi.html` 加广告段落；同步商店 Data safety 与"可能展示广告" | **未完成** | 我可以起草，你上传 |
+| A6 | 设置 `AD_EMBED_BASE_URL` | **未完成**（`ads-config.ts` 中仍为 `''`；`AD_ENABLED_SURFACES` 为 `options`、`ocr`、`screenshot`，符合要求）。2026-11-28 复核：`ads-config.self-check.ts` 硬断言 `AD_EMBED_BASE_URL === ''`——开启时两处必须**同步改**，否则 `npm run check` 必挂。 | 我可以做，等 A5 |
+| A7 | 线上 `privacy_navi.html` 加广告段落；同步商店 Data safety 与"可能展示广告" | **草稿已入库（`8105a2ca`：`myproject/naviforge/docs/privacy-ads-draft.md`）**。核对：英文 §6 已存在（`privacy_navi.html:279`），草稿只补退订链接（myadcenter / aboutads.info）；中文段落与 Data safety 清单在草稿里。合入与上传待广告上线节奏（A5/A6）。 | 你上传 |
 | A8 | `npm run check` → `npm run zip` → 上传新版扩展 | **未完成** | 你 |
 | A9 | 自测：设置页、Toolkit、截图工作室有 iframe；Agent 对话与 Thinking 条下没有 | **未完成** | 你 |
 | A10 | 第二波把 `agentFeed` 加入 `AD_ENABLED_SURFACES`（只在空状态） | **未完成**，`agentThinking` 不建议开 | 你决定 |
 
 **注意**：不要在 content script、popup、登录回调、`apps/host` 里加广告；扩展包内不要加载 `adsbygoogle.js`。
+**2026-11-28 复核补充（ads 支线）**：iframe 默认高 72px，AdSense 建议单元高 90px（A3 建站时按 90 选）；`PRIVACY_POLICY_URL` 现为 **http**（`compliance.ts:5`），换 HTTPS 要三处同步：代码、开发者后台、`LAUNCH_CHECKLIST.md`。
 
 ## 六、naviforge 其他未审计的遗留
 
@@ -104,16 +105,16 @@
 | 项 | 状态 |
 |---|---|
 | worktree `friendly-lehmann-b3e4be` 和两个残留分支 | **已完成**：已移除并删除（见第一节第 6 项） |
-| worktree `mystifying-shirley-395a1c` 检出的分支停在旧基线（`73c55bb` 之上），不能用来跑测试 | 未完成；这个分支的内容要合进 `main` 后再同步，见第九节第 4 项 |
+| worktree `mystifying-shirley-395a1c` 检出的分支停在旧基线（`73c55bb` 之上），不能用来跑测试 | **已了结（2026-11-28）**：`git worktree list` 里已无此 worktree；它承载的本台账文档已在 `main`（见第九节第 4 项同步关闭） |
 | 本地 reflog 里仍有含 Key 的 `3fb17a2` | 见第一节第 6a 项 |
-| `myproject/job-come/.claude/` 未被忽略，每次 `git status` 都显示 | 你决定是否加入 `.gitignore` |
-| 配置报错时曾把本地 `.env` 的凭据打印到命令输出中（S3、LLM、SMTP、数据库），这些值不在 git 中 | 未确认；如果会话记录会被分享，建议轮换 |
+| `myproject/job-come/.claude/` 未被忽略，每次 `git status` 都显示 | **已完成（`8cd449c9`）**：已加入 `myproject/job-come/.gitignore` |
+| 配置报错时曾把本地 `.env` 的凭据打印到命令输出中（S3、LLM、SMTP、数据库），这些值不在 git 中 | **用户决定 2026-11-28：忽略** |
 
 ## 九、建议的顺序
 
 1. 第一节第 6a 项（reflog 是否清理）和第 8 项（保留哪些脚本）需要你的决定。
 2. 确认第一节第 5 项（Key 是否已轮换）。
 3. 第二节第 10、11 项我可以接着做；第 8、9 项需要你先定要不要做。
-4. 分支 `claude/mystifying-tesla-88a6fa` 上的这个文档（`ee82be4`）还没有合进 `main`。要合的话，我把它 cherry-pick 到 `main`。
+4. ~~分支 `claude/mystifying-tesla-88a6fa` 上的这个文档（`ee82be4`）还没有合进 `main`。~~ **已了结（2026-11-28）**：分支与提交都已不在仓库（`git branch -a`、`git log --all` 无匹配），本台账已在 `main`。
 5. 第一节第 1、2、3、4 项需要真实环境或外部人员。
 6. 广告（第五节）等 A1、A3 的 ID。
