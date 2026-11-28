@@ -567,6 +567,7 @@ def _report_view(
         status="ready",
         overall=report.get("overall", {}),
         checks=report.get("checks", {}),
+        needs_review=bool((report.get("drift") or {}).get("flagged")),
         summary=report.get("summary"),
         readiness=readiness(
             report.get("overall", {}), derived["coverage"], level=session.level,

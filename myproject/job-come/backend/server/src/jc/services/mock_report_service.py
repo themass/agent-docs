@@ -219,6 +219,27 @@ def answers_by_main_question(transcript: list[dict[str, Any]]) -> dict[str, str]
     return answers
 
 
+#: SPEC-MOCK-INTERVIEW-V2 §5.3: a regenerated review more than this many points off
+#: the previous one keeps both results and is flagged 待复核.
+DRIFT_LIMIT = 2
+
+
+def _drift(previous: dict[str, Any], current: dict[str, Any]) -> dict[str, float]:
+    """Dimensions where the two reviews' overall averages differ by more than DRIFT_LIMIT.
+
+    A null means "cannot judge", not a number: it cannot be far from anything, so a
+    dimension either review refused to score never flags. Empty means no flag.
+    """
+    gaps: dict[str, float] = {}
+    for dim, now in (current.get("overall") or {}).items():
+        before = (previous.get("overall") or {}).get(dim)
+        if now is None or before is None:
+            continue
+        if abs(now - before) > DRIFT_LIMIT:
+            gaps[dim] = round(abs(now - before), 1)
+    return gaps
+
+
 async def profile_payload_text(scope: RunScope) -> str:
     profile = await scope.db.get(Profile, scope.profile_id)
     return json.dumps(profile.payload if profile else {}, ensure_ascii=False)
@@ -248,6 +269,23 @@ async def write_report(
     profile_text = await profile_payload_text(scope)
     report = validate_report(raw, answers=answers, profile_text=profile_text,
                              followups=followups)
+    previous = session.report
+    if previous:
+        # The second write happens when a second reviewer ran over the same
+        # transcript (an expired lease re-runs the review; the queue shows whichever
+        # report stored). Two contradictory scores must not silently replace each
+        # other: keep both and say so (SPEC §5.3 「待复核」).
+        gaps = _drift(previous, report)
+        if gaps:
+            report["drift"] = {
+                "flagged": True,
+                "delta": gaps,
+                "previous_overall": previous.get("overall") or {},
+                # The old per-question record survives for the reviewer of the flag.
+                # Its own drift chain is dropped: a flagged regeneration of a
+                # flagged regeneration stays one level deep.
+                "previous": {k: v for k, v in previous.items() if k != "drift"},
+            }
     session.report = report
     await scope.db.flush()
     await scope.db.commit()

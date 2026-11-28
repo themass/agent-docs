@@ -156,6 +156,9 @@ export type MockReport = {
   checks: { rejected_evidence?: number; pending_facts?: number; rejected_quotes?: number };
   summary: MockReportSummary | null;
   readiness: MockReadiness | null;
+  /** SPEC §5.3: a regenerated review more than 2 points off the previous one keeps
+   * both results; the page marks the report 待复核 when this is true. */
+  needs_review: boolean;
   /** A warm-up's report: averages and suggestions only, no per-question detail. */
   brief: boolean;
   questions: MockReportQuestion[];

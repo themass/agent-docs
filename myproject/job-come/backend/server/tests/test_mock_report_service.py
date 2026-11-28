@@ -220,3 +220,75 @@ async def test_reviewer_run_cannot_write_a_report_for_another_session(db):
         with pytest.raises(PermissionError, match="another mock session"):
             await write_report(scope, mock_session_id="ms1",
                                raw={"questions": [{"question_id": "q1"}]})
+
+
+# --- score drift: SPEC-MOCK-INTERVIEW-V2 §5.3 「待复核」 --------------------------------------
+
+
+async def _store_report(db, scores, evidence_quote="拆成两张表"):
+    async with db() as s:
+        scope = RunScope(db=s, user_id="u1", profile_id="p1", mock_session_id="ms1")
+        await write_report(
+            scope, mock_session_id="ms1",
+            raw={"questions": [{"question_id": "q1", "scores": scores,
+                                "evidence": {d: evidence_quote for d in scores}}]},
+        )
+
+
+async def _stored_report(db):
+    async with db() as s:
+        return (await s.execute(
+            select(MockSession).where(MockSession.id == "ms1"))).scalar_one().report
+
+
+@pytest.mark.asyncio
+async def test_a_regeneration_more_than_two_points_off_keeps_both_results_and_flags_review(db):
+    """Same transcript, two reviews: a >2-point gap keeps both and says 待复核.
+
+    The second write happens when a lease expired and a second reviewer stored its
+    report over the first (the queue's comment says a stored report is shown either
+    way). The user must not silently get one of two contradictory scores."""
+    async with db() as s:
+        s.add(_mock("completed"))
+        s.add_all(_answered_question())
+        await s.commit()
+    await _store_report(db, {"depth": 5})
+    await _store_report(db, {"depth": 8})
+    report = await _stored_report(db)
+    assert report["drift"]["flagged"] is True
+    assert report["overall"]["depth"] == 8.0
+    assert report["drift"]["previous_overall"]["depth"] == 5.0
+    # Both results survive: the old per-question record, without its own drift chain.
+    assert report["drift"]["previous"]["questions"][0]["scores"]["depth"] == 5
+    assert "drift" not in report["drift"]["previous"]
+
+
+@pytest.mark.asyncio
+async def test_a_regeneration_within_two_points_replaces_quietly(db):
+    """Pass side: model jitter at or below the limit is normal, not a review flag.
+
+    Exactly 2 does not flag — the spec says 「相差超过 2 分」, strictly greater."""
+    async with db() as s:
+        s.add(_mock("completed"))
+        s.add_all(_answered_question())
+        await s.commit()
+    await _store_report(db, {"depth": 5})
+    await _store_report(db, {"depth": 7})
+    report = await _stored_report(db)
+    assert not (report.get("drift") or {}).get("flagged")
+    assert report["overall"]["depth"] == 7.0
+
+
+@pytest.mark.asyncio
+async def test_dimensions_the_reviewer_refused_to_score_never_trigger_the_flag(db):
+    """A null means "cannot judge", not a number: it cannot be more than 2 from anything."""
+    async with db() as s:
+        s.add(_mock("completed"))
+        s.add_all(_answered_question())
+        await s.commit()
+    await _store_report(db, {"depth": 9, "reflection": 4}, evidence_quote="拆成两张表")
+    # Second review drops reflection (quote fails validation -> null) and moves depth by 1.
+    await _store_report(db, {"depth": 8, "reflection": 2}, evidence_quote="没有这样的原话")
+    report = await _stored_report(db)
+    assert report["overall"]["reflection"] is None
+    assert not (report.get("drift") or {}).get("flagged")

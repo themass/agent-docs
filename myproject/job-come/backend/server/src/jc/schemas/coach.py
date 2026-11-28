@@ -268,6 +268,9 @@ class MockReportResponse(BaseModel):
     brief: bool = False
     summary: MockReportSummary | None = None
     readiness: MockReportReadiness | None = None
+    #: SPEC §5.3: a regenerated review more than 2 points off the previous one keeps
+    #: both results; the page marks the report 待复核 when this is true.
+    needs_review: bool = False
     questions: list[MockReportQuestion] = Field(default_factory=list)
     trend: MockReportTrend | None = None
     coverage: MockReportCoverage | None = None
