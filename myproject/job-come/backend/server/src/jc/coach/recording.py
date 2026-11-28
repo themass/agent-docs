@@ -33,6 +33,7 @@ from jc.models.agent_trace import AgentTrace
 from jc.models.enums import MockSessionStatus
 from jc.models.interview import MockSession
 from jc.services.mock_answer_recorder import is_steering_message
+from jc.services.mock_guard_service import similarity
 from jc.services.mock_interview_flow import QA_OPEN_TEXT
 from jc.services.mock_report_service import answers_by_main_question, session_transcript
 from jc.stores.interview_store import InterviewStore
@@ -153,7 +154,22 @@ def ledger_tool_events(
         return events
     state = session.coverage or {}
     asked = state.get("asked") or []
-    placed: list[tuple[int, Event]] = []
+    qa_at = next((i for i, e in enumerate(events)
+                  if e.get("role") == "interviewer" and QA_OPEN_TEXT in (e.get("text") or "")),
+                 None) if state.get("candidate_qa") else None
+    said = [i for i, e in enumerate(events) if e.get("role") == "interviewer"]
+
+    # The interviewer rephrases a question more often than they read it out; a word-for-word
+    # match then fails and the event used to fall to the end of the interview, after the
+    # candidate's turn opened — which the checklist read as a question asked after the
+    # candidate got the floor (pilot run mock_jadrh81d3bj4t6uv, 2026-11-28). `asked` is in
+    # asking order, so a rephrased question sits between wherever its neighbours landed: place
+    # the word-for-word ones first, then choose by similarity inside that window. Across the
+    # 2026-11-28 acceptance runs a rephrasing scores 0.3-0.9 against its own message and
+    # below 0.55 against any other question; the window, not the score, is what makes the
+    # choice safe.
+    placements: list[tuple[int | None, Event]] = []
+    used: set[int] = set()
     for entry in asked:
         stem = stems.get(entry["question_id"], "")
         event: Event = {
@@ -161,17 +177,28 @@ def ledger_tool_events(
             "arguments": {"kind": entry.get("kind", "main"), "stem": stem,
                           "question_id": entry["question_id"]},
         }
-        at = next((i for i, e in enumerate(events)
-                   if e.get("role") == "interviewer" and stem and stem in (e.get("text") or "")),
-                  len(events))
-        placed.append((at, event))
+        exact = next((i for i in said if stem and stem in (events[i].get("text") or "")), None)
+        if exact is not None:
+            used.add(exact)
+        placements.append((exact, event))
+    for n, (at, event) in enumerate(placements):
+        if at is not None:
+            continue
+        stem = event["arguments"]["stem"]
+        lo = next((placements[m][0] for m in range(n - 1, -1, -1) if placements[m][0] is not None), -1)
+        hi = next((placements[m][0] for m in range(n + 1, len(placements)) if placements[m][0] is not None),
+                  None)
+        hi = min(x for x in (hi, qa_at, len(events)) if x is not None)
+        inside = [i for i in said if lo < i < hi and i not in used]
+        scored = sorted(((similarity(stem, events[i].get("text") or ""), i) for i in inside), reverse=True)
+        at = scored[0][1] if scored and scored[0][0] > 0.0 else lo + 1
+        used.add(at)
+        placements[n] = (at, event)
+    placed: list[tuple[int, Event]] = [(at, event) for at, event in placements]
     if state.get("candidate_qa"):
         # The floor was given to the candidate: placed before the message that says so.
-        opened = {"role": "tool", "tool": "jc_mock_open_qa", "accepted": True, "arguments": {}}
-        at = next((i for i, e in enumerate(events)
-                   if e.get("role") == "interviewer" and QA_OPEN_TEXT in (e.get("text") or "")),
-                  len(events))
-        placed.append((at, opened))
+        placed.append((qa_at if qa_at is not None else len(events),
+                       {"role": "tool", "tool": "jc_mock_open_qa", "accepted": True, "arguments": {}}))
     out: list[Event] = []
     for index, event in enumerate(events):
         out.extend(e for at, e in placed if at == index)
