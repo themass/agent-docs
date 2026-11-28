@@ -172,10 +172,21 @@ def check_interviewer(
     return out
 
 
+_NUMBERS = re.compile(r"\d+(?:\.\d+)?%?")
+
+
 def _shares_a_phrase(follow_up: str, heard: str, size: int = 4) -> bool:
     """Does the follow-up reuse a run of the candidate's own words (a number, a term)?"""
     a, b = _squash(follow_up), _squash(heard)
-    return any(a[i:i + size] in b for i in range(len(a) - size + 1)) if len(a) >= size else False
+    if len(a) >= size and any(a[i:i + size] in b for i in range(len(a) - size + 1)):
+        return True
+    # A figure is the most specific thing a candidate says, and the phrase window misses
+    # it whenever punctuation sits differently on the two sides: the interviewer asked
+    # "这 18% 的环比增长里…" about the candidate's "环比 +18%。" and shared no four
+    # consecutive characters with the answer they were quoting (production acceptance run
+    # 2026-11-28, mock_jadrh81d3bj4t6uv). Two digits minimum: a bare "3" is a word any
+    # sentence has, not a quote.
+    return any(num in b for num in _NUMBERS.findall(a) if len(num) >= 2)
 
 
 # --- the reviewer ------------------------------------------------------------------------------

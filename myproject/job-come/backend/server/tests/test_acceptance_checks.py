@@ -55,6 +55,43 @@ GOOD = [
 ]
 
 
+# --- reproduced from the 2026-11-28/29 production acceptance runs -------------
+
+
+def test_a_follow_up_quoting_the_candidates_number_counts_as_quoting():
+    # Reproduction (operations, mock_jadrh81d3bj4t6uv): the interviewer said
+    # "这 18% 的环比增长里…" right after the candidate said "…环比 +18%。".
+    # That is a quote of what the candidate said, but a 4-character run never
+    # matches because punctuation sits differently on either side of the number.
+    events = [
+        say(GREETING),
+        hear("我做过一场发帖打卡活动，活动期间发帖作者数环比 +18%。"),
+        call("jc_mock_ask", stem="这 18% 的环比增长里，活动带来的部分占多少", kind="followup"),
+        say("这 18% 的环比增长里，活动带来的部分占多少？"),
+        hear("对照组自然增长 6%，净增量大约 12 个点。"),
+        call("jc_mock_open_qa"),
+        say("我问完了，你有什么想问的？"),
+        call("jc_mock_end", reason="completed"),
+    ]
+    assert "follow_up_quotes_the_candidate" not in names(failures(check_interviewer(events)))
+
+
+def test_a_follow_up_with_no_number_and_no_words_still_fails():
+    # The number rule must not become a free pass: a re-ask quoting nothing,
+    # following a non-answer, is exactly what the check is for.
+    events = [
+        say(GREETING),
+        hear("我没有补充了，请继续。"),
+        call("jc_mock_ask", stem="请分享一次你在数据复盘时需要做出取舍的经历", kind="followup"),
+        say("请分享一次你在数据复盘时需要做出取舍的经历？"),
+        hear("我没有补充了，请继续。"),
+        call("jc_mock_open_qa"),
+        say("我问完了，你有什么想问的？"),
+        call("jc_mock_end", reason="completed"),
+    ]
+    assert "follow_up_quotes_the_candidate" in names(failures(check_interviewer(events)))
+
+
 def names(findings):
     return {f.check for f in findings}
 
