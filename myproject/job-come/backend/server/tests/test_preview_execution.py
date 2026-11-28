@@ -49,6 +49,9 @@ async def test_click_persists_exact_text_and_generated_preview_and_draft_keep_it
     router = SimpleNamespace(acompletion=AsyncMock(return_value=model_sections),
                                  chain_for=lambda _: [object()] * 3)
     monkeypatch.setattr(single_mod, "get_llm_router", lambda: router)
+    # resume_elevator imported get_llm_router by name, so patching only `single`
+    # leaves its own call at line 124 hitting the real factory.
+    monkeypatch.setattr(mod, "get_llm_router", lambda: router)
     monkeypatch.setattr(mod.settings, "jc_llm_enabled", True)
     # This fixture is a minimal draft, so the repair pass would legitimately fire on it.
     # Off here: the subject is that a confirmed sentence survives generation verbatim,
@@ -99,9 +102,10 @@ async def test_the_scope_line_is_restored_only_from_what_the_user_stated(
     model_sections = {"header": {"name": "测试"}, "experience_blocks": [
         {"id": "exp_tencent", "company": "腾讯", "title": "技术负责人",
          "scope_line": written, "bullets": ["原来的内容", "保留的另一条"]}]}
-    monkeypatch.setattr(single_mod, "get_llm_router", lambda: SimpleNamespace(
-        acompletion=AsyncMock(return_value=model_sections),
-        chain_for=lambda _: [object()] * 3))
+    fake = SimpleNamespace(acompletion=AsyncMock(return_value=model_sections),
+                           chain_for=lambda _: [object()] * 3)
+    monkeypatch.setattr(single_mod, "get_llm_router", lambda: fake)
+    monkeypatch.setattr(mod, "get_llm_router", lambda: fake)
     monkeypatch.setattr(mod.settings, "jc_llm_enabled", True)
     monkeypatch.setattr(mod.settings, "jc_preview_repair_enabled", False)
     payload = ProfilePayload.model_validate(source)
@@ -124,8 +128,9 @@ async def test_writer_chain_timeout_has_visible_source_layout_fallback(monkeypat
             await asyncio.sleep(10)
         finally:
             stopped.set()
-    monkeypatch.setattr(single_mod, "get_llm_router", lambda: SimpleNamespace(
-        acompletion=hang, chain_for=lambda _: [object()] * 3))
+    fake = SimpleNamespace(acompletion=hang, chain_for=lambda _: [object()] * 3)
+    monkeypatch.setattr(single_mod, "get_llm_router", lambda: fake)
+    monkeypatch.setattr(mod, "get_llm_router", lambda: fake)
     monkeypatch.setattr(mod.settings, "jc_llm_enabled", True)
     monkeypatch.setattr(mod.settings, "jc_preview_writer_timeout_seconds", 0.01)
     p = ProfilePayload.model_validate(BASE)

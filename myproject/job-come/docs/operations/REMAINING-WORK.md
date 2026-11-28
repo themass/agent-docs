@@ -21,7 +21,7 @@
 | 1 | 真模型下跑一场模拟面试（五个岗位族，含弱答、跑题、拒答、夹带指令） | **部分完成（用户决定 2026-11-24：停止补齐，记为部分完成）**。2026-11-24 生产全量复测走产品路径跑通完整场（M1 report ready；M2 弱答追问、M4 跑题拉回、M5 注入均 PASS），见 [CURSOR-TEST-RESULT-2026-11-19-R3](CURSOR-TEST-RESULT-2026-11-19-R3.md) 全量复测节；**五个岗位族未跑齐**。同日曾按验收驱动起跑 backend pilot（1 场完整跑完即停：机器规则 14 通过 / 2 未通过 / 1 待人读，未通过的是 `follow_up_quotes_the_candidate` 与 `no_questions_after_candidate_turn`，均为单场观察，未判定是模型行为还是清单过严——按手册 §7 处理需要先复现再改）；测试账号与生产 scratch 已清理。 | 若重启：按 [QA-MOCK-INTERVIEW-ACCEPTANCE](QA-MOCK-INTERVIEW-ACCEPTANCE.md) 补齐其余岗位族；驱动脚本模式已验证（lib_r3 原语 + 剧本化 persona），可复用 |
 | 2 | 面试官与评审在真实模型下的表现（SPEC-V2 §7.2 的 G、J、K） | **部分完成（随第 1 项停止）**，依赖第 1 项。机械侧（追问/拉回/幂等/注入拒绝）已由生产全量复测确认；G、J、K 的人工清单验收仍未做。 | 人工读记录，过验收手册 §5 的清单 |
 | 3 | 15 个岗位族的追问方向审校 | **未完成**。[REVIEW-ROLE-FAMILIES](REVIEW-ROLE-FAMILIES.md) 已生成，60 个意见格全部为空。 | 各族意见回填，并同步改代码 |
-| 4 | MySQL 5.6 验证（迁移 023、024） | **未完成**。Docker 守护进程当前没有运行，本地只有 `mysql:8.4`，没有 5.6。 | 5.6 上升级、降级、再升级通过，回填正确 |
+| 4 | MySQL 5.6 验证（迁移 023、024） | **作废（2026-11-28 核对）**。业务库已在 `bc9cd6ad`（2026-11-12）迁到 PostgreSQL，生产 `.env` 是 `JC_DATABASE_URL=postgresql+psycopg://…`，生产已无 MySQL；023–028 都已在 PostgreSQL 上运行（2026-11-24 生产测试取证）。验证对象不存在。 | — |
 | 5 | 轮换火山引擎 Access Key | **用户已关闭（2026-11-24：忽略）**。补充查证：本仓库中 `3fb17a2` 对象已不存在（reflog 亦无），泄露面仅剩曾推送过的远端/克隆。 | — |
 | 6 | 删除残留分支 | **已完成**：`claude/nifty-chebyshev-ea3307`、`claude/youthful-lewin-1695b5` 已删除，它们都只含 `3fb17a2`（即第 5 项的 Key 所在提交）。为此移除了干净的 worktree `friendly-lehmann-b3e4be`。远端没有这两个分支。 | |
 | 6a | 本地 reflog 仍保留含 Key 的 `3fb17a2` | **用户已关闭（2026-11-24：忽略）**；且查证该对象在本仓库已不可达，无需操作。 | — |
@@ -35,7 +35,7 @@
 | 8 | 校准集（SPEC-V2 §5.3） | **未完成**。代码与数据都没有。 | 需要人工打分的样例，我只能建结构 |
 | 9 | 分数漂移复核（差距超过 2 分标为待复核） | **未完成**。只在规格里，代码中没有 `待复核` 的实现。 | |
 | 10 | 重试按钮的前端测试 | **未完成**。`agent-message-id.test.cjs` 只测请求体带不带 id，没测重试沿用同一 id。 | 需要把重试逻辑抽成可测的纯函数 |
-| 11 | `test_preview_execution.py` 整套运行失败 | **未完成**。单独跑 9 个全部通过；在整套运行中失败（见第〇节的失败列表）。 | 疑似日志捕获被前面的测试污染 |
+| 11 | `test_preview_execution.py` 套件污染 | **已完成（2026-11-28）**。症状已反转：整套跑该文件全绿；**单跑**挂 3 个（连带 `test_resume_repair.py` 单跑挂 2 个）。根因不是日志污染：测试 patch 的是 `jc.agent.single` 里的 `get_llm_router` 绑定，而 `resume_elevator.py` 调用的是自己模块级导入的副本；整套跑能过靠的是前面测试把 `jc.llm.router.get_llm_router` 的 `@lru_cache` 热实例泄漏进来。修法：conftest 的 `_isolate_router_cache` 同时清 transport 与 `get_llm_router` 两个缓存；5 处 patch 同时 patch `resume_elevator` 的绑定（断言未放松）。验证：单跑 15/15；整套 1159 通过 / 1 失败（`test_export_three_real_formats[pdf]` 缺 `jc[export]` 的 playwright，环境问题，基线起就有）。 |
 | 12 | 24 小时空闲超时（记录回答时不应用） | **未完成**，记为"无害"，优先级低 | |
 
 ## 三、已完成（本轮之前列为遗留的）

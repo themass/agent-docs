@@ -83,12 +83,22 @@ def _never_read_the_developers_dotenv(
 
 @pytest.fixture(autouse=True)
 def _isolate_router_cache() -> Iterator[None]:
-    """Routers are cached per scenario, so a test's chain must not outlive it."""
+    """Routers are cached per scenario, so a test's chain must not outlive it.
+
+    Both caches: `transport`'s per-scenario map AND `jc.llm.router.get_llm_router`'s
+    own ``lru_cache``. Clearing only the first let a real router built by one test
+    leak into later ones that patched only ``jc.agent.single``'s binding while
+    ``resume_elevator`` calls the copy it imported at module level — those tests
+    passed in a full run for the wrong reason and failed standalone.
+    """
+    from jc.llm import router as router_mod
     from jc.llm import transport
 
     transport.clear_router_cache()
+    router_mod.get_llm_router.cache_clear()
     yield
     transport.clear_router_cache()
+    router_mod.get_llm_router.cache_clear()
 
 
 def write_routing(path: Path, scenario: str, models: list[str], *, providers: str = "") -> Path:
