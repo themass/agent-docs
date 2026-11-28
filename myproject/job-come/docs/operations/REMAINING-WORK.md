@@ -20,7 +20,7 @@
 |---|---|---|---|
 | 1 | 真模型下跑一场模拟面试（五个岗位族，含弱答、跑题、拒答、夹带指令） | **部分完成（用户决定 2026-11-24：停止补齐，记为部分完成）**。2026-11-24 生产全量复测走产品路径跑通完整场（M1 report ready；M2 弱答追问、M4 跑题拉回、M5 注入均 PASS），见 [CURSOR-TEST-RESULT-2026-11-19-R3](CURSOR-TEST-RESULT-2026-11-19-R3.md) 全量复测节；**五个岗位族未跑齐**。同日曾按验收驱动起跑 backend pilot（1 场完整跑完即停：机器规则 14 通过 / 2 未通过 / 1 待人读，未通过的是 `follow_up_quotes_the_candidate` 与 `no_questions_after_candidate_turn`，均为单场观察，未判定是模型行为还是清单过严——按手册 §7 处理需要先复现再改）；测试账号与生产 scratch 已清理。 | 若重启：按 [QA-MOCK-INTERVIEW-ACCEPTANCE](QA-MOCK-INTERVIEW-ACCEPTANCE.md) 补齐其余岗位族；驱动脚本模式已验证（lib_r3 原语 + 剧本化 persona），可复用 |
 | 2 | 面试官与评审在真实模型下的表现（SPEC-V2 §7.2 的 G、J、K） | **部分完成（随第 1 项停止）**，依赖第 1 项。机械侧（追问/拉回/幂等/注入拒绝）已由生产全量复测确认；G、J、K 的人工清单验收仍未做。 | 人工读记录，过验收手册 §5 的清单 |
-| 3 | 15 个岗位族的追问方向审校 | **未完成**。[REVIEW-ROLE-FAMILIES](REVIEW-ROLE-FAMILIES.md) 已生成，60 个意见格全部为空。 | 各族意见回填，并同步改代码 |
+| 3 | 15 个岗位族的追问方向审校 | **部分完成（`82eb6b9c`）**。生成表 60 格仍留给行业人士（那是发出去的工具，测试要求它与代码逐字一致，意见不写进表）；主线意见在 [REVIEW-ROLE-FAMILIES-OPINIONS](REVIEW-ROLE-FAMILIES-OPINIONS.md)：逐族标了「结构性可判 ✓」与「需行业确认 ?」，并回答表的级别问法——级别轴已由 `LEVEL_SPECS` 的 depth/follow_up 进入面试官提示词（`coach_task.py`），岗位族追问方向刻意不分级。已同步改码 2 处（sales 删「管辖区域或团队规模」、management「团队规模与结构」→「团队规模变化（扩编/缩编）」），TDD 红→绿，生成表重出，全套 1166 通过。 | 行业人士过表（? 项逐条确认或否决） |
 | 4 | MySQL 5.6 验证（迁移 023、024） | **作废（2026-11-28 核对）**。业务库已在 `bc9cd6ad`（2026-11-12）迁到 PostgreSQL，生产 `.env` 是 `JC_DATABASE_URL=postgresql+psycopg://…`，生产已无 MySQL；023–028 都已在 PostgreSQL 上运行（2026-11-24 生产测试取证）。验证对象不存在。 | — |
 | 5 | 轮换火山引擎 Access Key | **用户已关闭（2026-11-24：忽略）**。补充查证：本仓库中 `3fb17a2` 对象已不存在（reflog 亦无），泄露面仅剩曾推送过的远端/克隆。 | — |
 | 6 | 删除残留分支 | **已完成**：`claude/nifty-chebyshev-ea3307`、`claude/youthful-lewin-1695b5` 已删除，它们都只含 `3fb17a2`（即第 5 项的 Key 所在提交）。为此移除了干净的 worktree `friendly-lehmann-b3e4be`。远端没有这两个分支。 | |
