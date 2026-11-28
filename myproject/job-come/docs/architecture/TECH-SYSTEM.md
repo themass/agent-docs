@@ -25,6 +25,24 @@ Nginx
 - **API 与内嵌 DeerFlow Agent 是一个 Python 进程**，不是两个独立服务；Next.js 前端是第二个进程。Nginx 是生产反向代理进程。
 - V1 的数据库、缓存和对象存储为外部依赖；本地可在未配置 TOS 时使用本地对象目录兜底。
 
+### 1.1 生产域名与服务映射（2026-11-28 从生产 nginx/端口取证，不含密钥）
+
+| 域名 | 用途 | 上游 |
+|---|---|---|
+| `jc.sspacee.com` | **JC 主站**（HTTP+HTTPS 双 vhost） | `jc_web` → 127.0.0.1:3001（Next）；`jc_api`（`/api/v1/*`）→ 127.0.0.1:8000（uvicorn `jc.main:app`） |
+| `newdb.sspacee.com:5432` | PostgreSQL 业务库 + LangGraph 检查点（库 `job_come`） | — |
+| `redis.sspacee.com:6380` | Redis（db2，前缀 `jc:dev:`） | — |
+| `files.job.sspacee.com` | 配置为 `JC_CDN_DOMAIN`，**当前无 DNS 解析、火山 CDN 未绑定 → 不在下载链路里**。实际下载 URL 是 TOS 预签名直链（`sspacee.tos-s3-cn-beijing.volces.com`） | 待接线 |
+| `livekit.ok123find.top` | LiveKit 语音 | 127.0.0.1:7880 |
+| `gpt.sspacee.com` | NewAPI 模型网关 | 127.0.0.1:3000 |
+| `sspacee.com` / `www`、`ok123find.top` / `www` | WordPress 站点 | php-fpm（unix socket） |
+| `file.ok123find.top` | naviforge 发布商页（隐私页、广告 HTML 目录 `/file/ads/`） | — |
+| `api.ok123find.top`、`api.ok124find.top` | 其他服务 API 入口 | 见 nginx `conf/server/` |
+
+- nginx（1.24）安装在 `/root/local/nginx-1.24.0`，配置在 `conf/server/*.conf`（不是 `/etc/nginx`）。
+- companion-agent 在 8081（serve）/8082（worker），webroot `/home/web/webroot/companion-agent`，不在 JC vhost 下。
+- CDN 状态与补法见 `docs/operations/REMAINING-WORK.md`；`JC_CDN_SIGN_KEY` 为空时 `download_url_for_key` 直接落 TOS 预签名。
+
 ## 2. 目录契约
 
 ```text
