@@ -70,10 +70,10 @@
 | # | 事项 | 状态（核对结果） | 谁 |
 |---|---|---|---|
 | A1 | AdSense 账号开通并通过站点审核 | **未确认**，仓库里无法判断 | 你 |
-| A2 | 发布商页 HTTPS，允许扩展 iframe 嵌入（不设 `X-Frame-Options: DENY`） | **未完成**（服务器侧） | 你 |
-| A3 | 为 NVF-ADS-03、04、05 建互不相同的展示广告单元 | **未完成**（5 个 HTML 中 `data-ad-slot` 仍是 `PASTE_SLOT_NVF-ADS-0x`） | 你 |
+| A2 | 发布商页 HTTPS，允许扩展 iframe 嵌入（不设 `X-Frame-Options: DENY`） | **未完成**（服务器侧）。2026-11-29 只读探测：`file.ok123find.top` 现有响应**既无 `X-Frame-Options` 也无 CSP `frame-ancestors`**，HTTPS 证书有效（带 HSTS）——A2 这一半**当前已满足**；5 个文件上传后按 runbook §4 C2 复验，别被后加的全局 `add_header` 破坏。 | 你 |
+| A3 | 为 NVF-ADS-03、04、05 建互不相同的展示广告单元 | **未完成**（5 个 HTML 中 `data-ad-slot` 仍是 `PASTE_SLOT_NVF-ADS-0x`）。2026-11-29 新增子项：**`https://file.ok123find.top/ads.txt` 是 404**（apex `https://ok123find.top/ads.txt` 已存在）——ads.txt 必须在**投放广告页所在主机**根，缺了 AdSense 视为未授权、不投广告（静默零填充）。单元格式选 **responsive/horizontal**，不要固定 728×90。 | 你 |
 | A4 | 把 `ca-pub` 与 slot 填入 `docs/store-assets/ads/*.html` | **未完成**（5 个文件的 `data-ad-client` 仍是 `ca-pub-XXXXXXXXXXXXXXXX`）。2026-11-28 复核：占位在每个文件出现 **2 次**；且整块广告代码包在 **HTML 注释**里——填 ID 之外还要解注释，只填 ID 不会出广告。 | 等 A1、A3 的 ID，我可以做 |
-| A5 | 5 个 HTML 上传到公网 `…/file/ads/` | **未完成** | 你 |
+| A5 | 5 个 HTML 上传到公网 `…/file/ads/` | **未完成**。2026-11-29 探测：5 个 `…/file/ads/*.html` 全 404（http/https 均 nginx 默认 404），`/file/ads/` 目录也不存在。 | 你 |
 | A6 | 设置 `AD_EMBED_BASE_URL` | **未完成**（`ads-config.ts` 中仍为 `''`；`AD_ENABLED_SURFACES` 为 `options`、`ocr`、`screenshot`，符合要求）。2026-11-28 复核：`ads-config.self-check.ts` 硬断言 `AD_EMBED_BASE_URL === ''`——开启时两处必须**同步改**，否则 `npm run check` 必挂。 | 我可以做，等 A5 |
 | A7 | 线上 `privacy_navi.html` 加广告段落；同步商店 Data safety 与"可能展示广告" | **草稿已入库（`8105a2ca`：`myproject/naviforge/docs/privacy-ads-draft.md`）**。核对：英文 §6 已存在（`privacy_navi.html:279`），草稿只补退订链接（myadcenter / aboutads.info）；中文段落与 Data safety 清单在草稿里。合入与上传待广告上线节奏（A5/A6）。 | 你上传 |
 | A8 | `npm run check` → `npm run zip` → 上传新版扩展 | **未完成** | 你 |
@@ -82,6 +82,8 @@
 
 **注意**：不要在 content script、popup、登录回调、`apps/host` 里加广告；扩展包内不要加载 `adsbygoogle.js`。
 **2026-11-28 复核补充（ads 支线）**：iframe 默认高 72px，AdSense 建议单元高 90px（A3 建站时按 90 选）；`PRIVACY_POLICY_URL` 现为 **http**（`compliance.ts:5`），换 HTTPS 要三处同步：代码、开发者后台、`LAUNCH_CHECKLIST.md`。
+
+**2026-11-29 补充（ads 支线，执行就绪）**：填空与解注释的确切行号、curl 自检清单、AdSense 建站步骤（含 ads.txt 必须放 `file.ok123find.top` 根）与「iframe 72→90 改 `global.css:276`」的结论，全在 `myproject/naviforge/docs/ads-launch-runbook.md`。base URL 定 `https://file.ok123find.top/file/ads`。开广告那一版必须**同一提交**改 `ads-config.ts:7` + `ads-config.self-check.ts:11`（并同步该文件 `:12`、`:13` 两条依赖空 base 的断言）。
 
 ## 六、naviforge 其他未审计的遗留
 
