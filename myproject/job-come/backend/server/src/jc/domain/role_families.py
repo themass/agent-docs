@@ -285,7 +285,6 @@ PLAYBOOKS: dict[str, RolePlaybook] = {
         label="销售 / 商务 / BD",
         outcome_metrics=(
             "业绩完成率与排名", "回款与客单价", "赢率", "新签与续约", "销售周期缩短",
-            "管辖区域或团队规模",
         ),
         object_nouns=("客户决策链", "商机管道", "行业解决方案", "渠道伙伴", "续约与增购"),
         framing_angles=(
@@ -380,7 +379,8 @@ PLAYBOOKS: dict[str, RolePlaybook] = {
         id="management",
         label="管理 / 负责人",
         outcome_metrics=(
-            "团队规模与结构", "业务目标达成", "人才培养与晋升", "跨部门交付", "组织效率提升",
+            "团队规模变化（扩编/缩编）", "业务目标达成", "人才培养与晋升", "跨部门交付",
+            "组织效率提升",
         ),
         object_nouns=("团队", "业务线", "组织目标", "跨部门依赖", "人才梯队", "技术或业务战略"),
         framing_angles=(

@@ -82,6 +82,18 @@ def test_the_general_family_has_nothing_specific_to_say_so_it_adds_no_block():
         assert HEADING not in _prompt(skill, GENERAL)
 
 
+def test_a_scope_word_never_poses_as_an_outcome_metric():
+    # Review decision 2026-11-28 (REVIEW-ROLE-FAMILIES-OPINIONS): "管辖区域或团队规模"
+    # invites a candidate to report turf instead of results, and a static team size is a
+    # scope, not an outcome — what changed (扩编/缩编) is the outcome signal the family's
+    # own framing already points at.
+    assert "管辖区域" not in PLAYBOOKS["sales"].outcome_metrics, PLAYBOOKS["sales"].outcome_metrics
+    assert "管辖区域" not in PLAYBOOKS["management"].outcome_metrics
+    assert any("团队规模变化" in m for m in PLAYBOOKS["management"].outcome_metrics), (
+        PLAYBOOKS["management"].outcome_metrics
+    )
+
+
 def test_how_an_outcome_is_measured_and_what_it_is_about_are_in_the_interview_view():
     prompt = _prompt("coach-mock", "pm")
     assert "留存与活跃" in prompt and "功能模块" in prompt
