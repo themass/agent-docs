@@ -21,7 +21,7 @@ bundle/
 
 ```bash
 # 1. 安装 Agent（人设 + Skills + 编排脚本）
-cd docs/hermes/content-studio-agent/bundle
+cd docs/hermes/profiles/content-studio/bundle
 ./install.sh
 
 # 2. 配置密钥

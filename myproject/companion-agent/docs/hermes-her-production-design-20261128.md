@@ -46,7 +46,7 @@ skill 划分、质量门、用户自定义边界、分阶段 demo。所有落地
 | F-TOOLCHAIN | 确定性工序脚本已在仓库：`check_delivery_ready.py`（分层交付自检）、`wardrobe_layout.py`（Layout 生成）、`gen-expressions.py`（从 `wardrobe-spec.json` 生成 exp3+model3 注册表）、`wardrobe-spec.json`（单一事实源，变体带 `verifiedFrom`） | Android 仓库 `scripts/dh-lab/live2d-lab-assets/`，流程见该目录 `UNDERWEAR-PIPELINE.md` |
 | F-AVGEN | 服务端图像生成骨架已在：`POST /v1/avatars/generate` 同步出图、`ALLOWED_STYLES` 白名单（风格直连检查点与提示词，不开自由文本）、provider 是协议（fake 默认可跑、真实挂载点唯一 `settings.avatar_gen_provider`）、失败统一收敛不外泄原始错误、429 QUOTA 日配额 | `server/src/companion/service/avatar_gen/{port,providers,service,sql}.py`；契约文档 Android 仓库 `docs/design/2026-11-24-anime-avatar-mvp.md` |
 | F-DEPLOY | 生产 104 已有 systemd 形态：`companion-api.service`、`companion-voice.service`；api 监听 8081（经 nginx 反代，不得绑回环）；迁移经 alembic，生产 head 已到 0004、0005 在仓 | `myproject/companion-agent/deploy/systemd/`；`docs/RUNBOOK.md` |
-| F-HERMES-REF | Hermes profile 的先例形态已在 server 仓库：`SOUL.md + profile.yaml + skills/<name>/SKILL.md + scripts/` 四件套，运行时数据不入库 | `hermes/content-studio-agent/HERMES_HOME_GUIDE.md`、`hermes/content-studio-agent/bundle/` |
+| F-HERMES-REF | Hermes profile 的先例形态已在 server 仓库：`SOUL.md + profile.yaml + skills/<name>/SKILL.md + scripts/` 四件套，运行时数据不入库 | `hermes/profiles/content-studio/HERMES_HOME_GUIDE.md`、`hermes/profiles/content-studio/bundle/` |
 | F-VOICE | 音色探测工具已有雏形 `server/tools/probe_voices.py`；voice_ref 对外口径 `{provider, voice_id}`（params 不公开） | `service/roles/hers.py:73-82` |
 
 ### 0.3 本文不做什么

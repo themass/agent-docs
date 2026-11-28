@@ -1,0 +1,18 @@
+# 运行态与密钥永不进 git（Hermes profile 纪律）
+.env
+.env.local
+*.env
+!*.env.example
+!*.env.template
+state/
+runs/
+reports/*.json
+reports/*.md
+!reports/.gitkeep
+*.db
+*.db-wal
+*.db-shm
+logs/
+cache/
+sessions/
+memories/

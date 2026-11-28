@@ -11,7 +11,7 @@
 | 角色 | SOUL 实际路径 |
 |------|----------------|
 | GitHub 分析专员 | `~/.hermes/profiles/github/SOUL.md` |
-| **Content Studio（内容生成）** | `~/.hermes/profiles/content-studio/SOUL.md` — 文档见 [content-studio-agent/README.md](content-studio-agent/README.md) |
+| **Content Studio（内容生成）** | `~/.hermes/profiles/content-studio/SOUL.md` — 文档见 [profiles/content-studio/README.md](profiles/content-studio/README.md) |
 | Coding 专员 | `~/.hermes/profiles/coder/SOUL.md` |
 | 股票研究专员 | `~/.hermes/profiles/stocks/SOUL.md` |
 | 默认（default） | `~/.hermes/SOUL.md` |

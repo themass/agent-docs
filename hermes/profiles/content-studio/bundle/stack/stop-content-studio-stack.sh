@@ -18,7 +18,7 @@ _resolve_content_studio_bundle_root() {
   fi
   local repo_root
   repo_root="$(cd "${stack_dir}/.." && pwd)"
-  local bundle="${repo_root}/docs/hermes/content-studio-agent/bundle"
+  local bundle="${repo_root}/docs/hermes/profiles/content-studio/bundle"
   if [[ -f "${bundle}/env.sh" ]]; then
     (cd "$bundle" && pwd)
     return 0

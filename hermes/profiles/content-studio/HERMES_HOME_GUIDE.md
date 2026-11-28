@@ -5,13 +5,13 @@
 **可分享的完整包（Agent + 运维 + 启停栈）**：
 
 ```text
-docs/hermes/content-studio-agent/bundle/
+docs/hermes/profiles/content-studio/bundle/
 ├── profile/          # SOUL、skills/content-studio、content-studio.sh
 ├── ops/scripts/      # sync-secrets、TTS 代理、Notebook 维护…
 └── stack/            # start/stop-content-studio-stack.sh、ports.env
 ```
 
-安装：`cd docs/hermes/content-studio-agent/bundle && ./install.sh`  
+安装：`cd docs/hermes/profiles/content-studio/bundle && ./install.sh`  
 
 开发镜像（与 `bundle/profile` 同步）：`hermes-dev/profiles/content-studio/`
 

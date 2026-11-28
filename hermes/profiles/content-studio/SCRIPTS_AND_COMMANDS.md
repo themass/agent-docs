@@ -64,7 +64,7 @@
 
 与 `hermes-dev/scripts/` 中 Content Studio 相关脚本一致；**分享时用 bundle 内副本**。
 
-路径：`docs/hermes/content-studio-agent/bundle/ops/scripts/`
+路径：`docs/hermes/profiles/content-studio/bundle/ops/scripts/`
 
 ## 2b. `hermes-dev/scripts/`（monorepo 原件）
 

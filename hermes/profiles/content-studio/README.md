@@ -35,7 +35,7 @@
 ## 分享给别人（最短路径）
 
 ```bash
-cd docs/hermes/content-studio-agent/bundle
+cd docs/hermes/profiles/content-studio/bundle
 ./install.sh
 cp config/secrets.env.example ~/.hermes/profiles/content-studio/secrets.env
 # 编辑密钥后

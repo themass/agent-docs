@@ -48,7 +48,7 @@ LLM 需另起 FreeLLMAPI 或跑全栈。
 ### Content Studio 全栈（推荐）
 
 ```bash
-cd docs/hermes/content-studio-agent/bundle/stack
+cd docs/hermes/profiles/content-studio/bundle/stack
 ./start-content-studio-stack.sh
 ```
 

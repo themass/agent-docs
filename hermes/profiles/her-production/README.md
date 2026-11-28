@@ -1,4 +1,4 @@
-# her-production-agent — her 一切资源的生产 agent（M0/M1 数据面先通）
+# her-production — her 一切资源的生产 agent（M0/M1 数据面先通）
 
 一句话 brief → **persona 角色卡（V2）+ portrait 生图 + 可安装 asset pack +
 `ca_her_pack` 演练行**。设计出处：server 仓库
@@ -20,7 +20,7 @@
 ## 跑
 
 ```bash
-bash hermes/her-production-agent/install.sh        # 装 profile（.env 里补 HER_API_KEY）
+bash hermes/profiles/her-production/install.sh        # 装 profile（.env 里补 HER_API_KEY）
 S=~/.hermes/profiles/her-production/scripts/her-production.sh
 $S new <wd> --name 绮拉 --asset kira-songstress --tagline … --personality …
 $S all <wd>                                        # portrait→persona→pack→verify

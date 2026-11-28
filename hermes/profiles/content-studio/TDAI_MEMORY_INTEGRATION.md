@@ -34,7 +34,7 @@ Content Studio 默认走 **Memory Proxy（8096）+ OpenInspector 追踪**，与�
    每轮 LLM 请求为 `/hermes/` 补上 `x-conversation-id`（= Hermes `session_id`）及 team/agent/task。
 
    ```bash
-   ./docs/hermes/content-studio-agent/bundle/ops/scripts/install-tdai-proxy-headers-plugin.sh
+   ./docs/hermes/profiles/content-studio/bundle/ops/scripts/install-tdai-proxy-headers-plugin.sh
    ```
 
    全栈 `start-content-studio-stack.sh` 在 `CONTENT_STUDIO_TDAI_INSTALL_PLUGIN=1`（默认）时自动安装到 `~/.hermes/plugins/`。

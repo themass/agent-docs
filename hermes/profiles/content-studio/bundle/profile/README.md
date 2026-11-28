@@ -23,8 +23,8 @@ export HERMES_HOME="$HOME/.hermes/profiles/content-studio"
 
 ## 文档
 
-- [docs/hermes/content-studio-agent/README.md](../../../docs/hermes/content-studio-agent/README.md)
-- [HERMES_HOME_GUIDE.md](../../../docs/hermes/content-studio-agent/HERMES_HOME_GUIDE.md) — `.hermes` 目录说明
+- [docs/hermes/profiles/content-studio/README.md](../../../docs/hermes/profiles/content-studio/README.md)
+- [HERMES_HOME_GUIDE.md](../../../docs/hermes/profiles/content-studio/HERMES_HOME_GUIDE.md) — `.hermes` 目录说明
 
 ## 从本机回灌
 

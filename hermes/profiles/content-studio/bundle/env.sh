@@ -1,10 +1,10 @@
 # Content Studio bundle — path constants (source from any bundle script).
-# Layout: docs/hermes/content-studio-agent/bundle/
+# Layout: docs/hermes/profiles/content-studio/bundle/
 if [[ -z "${CONTENT_STUDIO_BUNDLE_ROOT:-}" ]]; then
   CONTENT_STUDIO_BUNDLE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fi
 BUNDLE_ROOT="$CONTENT_STUDIO_BUNDLE_ROOT"
-# docs/hermes/content-studio-agent/bundle -> monorepo root (deepagents)
+# docs/hermes/profiles/content-studio/bundle -> monorepo root (deepagents)
 REPO_ROOT="${REPO_ROOT:-$(cd "$BUNDLE_ROOT/../../../.." && pwd)}"
 # Sibling checkout root (open-notebook / MoneyPrinterTurbo live next to deepagents).
 WORK_ROOT="${WORK_ROOT:-$(cd "$REPO_ROOT/.." && pwd)}"

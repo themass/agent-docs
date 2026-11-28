@@ -16,7 +16,7 @@ set -euo pipefail
 STACK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # bundle/stack/start-*.sh  → ../env.sh
-# hermes-dev/start-*.sh    → ../docs/hermes/content-studio-agent/bundle/env.sh
+# hermes-dev/start-*.sh    → ../docs/hermes/profiles/content-studio/bundle/env.sh
 _resolve_content_studio_bundle_root() {
   local stack_dir="$1"
   if [[ -f "${stack_dir}/../env.sh" ]]; then
@@ -25,7 +25,7 @@ _resolve_content_studio_bundle_root() {
   fi
   local repo_root
   repo_root="$(cd "${stack_dir}/.." && pwd)"
-  local bundle="${repo_root}/docs/hermes/content-studio-agent/bundle"
+  local bundle="${repo_root}/docs/hermes/profiles/content-studio/bundle"
   if [[ -f "${bundle}/env.sh" ]]; then
     (cd "$bundle" && pwd)
     return 0

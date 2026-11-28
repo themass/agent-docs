@@ -11,7 +11,7 @@
 
 ```bash
 # 编辑密钥后传播到 Hermes / Notebook / MPT
-cd docs/hermes/content-studio-agent/bundle
+cd docs/hermes/profiles/content-studio/bundle
 ./ops/scripts/sync-content-studio-secrets.sh --notebook
 ```
 

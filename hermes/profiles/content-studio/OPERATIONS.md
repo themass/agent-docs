@@ -19,7 +19,7 @@
 
 ```bash
 # 推荐（bundle 内副本，路径已适配 monorepo）
-cd docs/hermes/content-studio-agent/bundle/stack
+cd docs/hermes/profiles/content-studio/bundle/stack
 ./start-content-studio-stack.sh
 ```
 
@@ -47,8 +47,8 @@ FreeLLMAPI 由全栈脚本自动起（`START_FREELLMAPI=1`）。可选追踪：`
 3. 分发：
 
 ```bash
-docs/hermes/content-studio-agent/bundle/ops/scripts/sync-content-studio-secrets.sh
-docs/hermes/content-studio-agent/bundle/ops/scripts/audit-llm-config.sh
+docs/hermes/profiles/content-studio/bundle/ops/scripts/sync-content-studio-secrets.sh
+docs/hermes/profiles/content-studio/bundle/ops/scripts/audit-llm-config.sh
 ```
 
 Open Notebook / MPT 单独脚本见 `SCRIPTS_AND_COMMANDS.md`。

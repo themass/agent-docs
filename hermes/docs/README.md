@@ -8,7 +8,7 @@
 | 某一模块的长文、原有 Mermaid、大表 | [archive/legacy/](archive/legacy/) |
 | 按卷拼起来的全文（不作为主入口） | [volumes/MANIFEST.md](volumes/MANIFEST.md) |
 | 卷和旧文件名对照 | [CATALOG.md](CATALOG.md) |
-| Content Studio 产品栈 | [../content-studio-agent/README.md](../content-studio-agent/README.md) |
+| Content Studio 产品栈 | [../profiles/content-studio/README.md](../profiles/content-studio/README.md) |
 
 源码：`hermes-dev/hermes-agent/`。
 

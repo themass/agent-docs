@@ -12,10 +12,10 @@ Content Studio 的代码分散在 **monorepo**、**Hermes 上游树** 和 **本�
 | 栈脚本 / 端口 | `hermes-dev/start-content-studio-stack.sh`、`PORTS.md`、`ports.env` | — |
 | 联调脚本 | `hermes-dev/scripts/*.sh`、`*.py` | — |
 | GitHub Analyst 基线 | `hermes-dev/profiles/github/` | 安装到 `~/.hermes/profiles/github` |
-| **Content Studio 完整可分享包** | **`docs/hermes/content-studio-agent/bundle/`** ✅ | `profile/` + `ops/` + `stack/` |
+| **Content Studio 完整可分享包** | **`docs/hermes/profiles/content-studio/bundle/`** ✅ | `profile/` + `ops/` + `stack/` |
 | **Profile 开发镜像** | `hermes-dev/profiles/content-studio/` | 与 `bundle/profile/` 同步 |
 | Open Notebook / MPT | `open-notebook/`、`MoneyPrinterTurbo/` | 各服务 `.env` |
-| 本套说明 | **`docs/hermes/content-studio-agent/`** | — |
+| 本套说明 | **`docs/hermes/profiles/content-studio/`** | — |
 
 ---
 
