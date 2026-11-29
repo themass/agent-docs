@@ -216,8 +216,10 @@ async def test_seed_from_cards_does_not_clobber_richer_existing_payload(sqlite_e
             "effects": [{"id": "fx_wave", "name": "海浪"}],
             "stickers": [{"id": "sticker_crown", "name": "小王冠"}],
             "touch_zones": [{"id": "head", "label": "头", "priority": 2,
-                             "rects": [[0.34, 0.04, 0.66, 0.34]]}],
-            "rights": {"license_id": "own", "provenance_url": "",
+                             "rects": [[0.34, 0.04, 0.66, 0.34]],
+                             "reactions": [{"kind": "motion", "motion_id": "Nod"}]}],
+            "rights": {"license_id": "own",
+                       "provenance_url": "https://github.com/themass/agent-docs",
                        "commercial_use": True, "scope_note": "自产占位"},
             "object_key": "companion/hers/linche-v1/v1.zip"}
     await store.upsert(her_id="simple-linche-v1", renderer="simple", payload=rich,

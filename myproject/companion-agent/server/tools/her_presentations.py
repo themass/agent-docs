@@ -54,6 +54,10 @@ CLIENT_TOUCH_ZONE_IDS = frozenset({"head", "hand", "body", "foot"})
 #: 命名桥：端上按 ``renderer`` 报告字段拼前缀，再要求余下部分匹配 ``(.+)-v\d+``。
 _HER_ID = re.compile(r"(?P<renderer>[a-z][a-z0-9_-]{0,31})-(?P<role>[a-z][a-z0-9_-]{0,31})-v(?P<variant>\d+)")
 
+#: 占位资产的公开出处：名册文档（每张卡的 scope_note 也写在里面）。
+ROSTER_DOC = ("https://github.com/themass/agent-docs/blob/main/"
+              "myproject/companion-agent/docs/her-character-roster-20261130.md")
+
 #: 可发布级许可证（与 tools/her_registry.py 同一硬闸口径）。
 PUBLISHABLE_LICENSES = frozenset({"own", "cc0-1.0"})
 
@@ -97,16 +101,23 @@ class Decoration:
 
 @dataclass(frozen=True, slots=True)
 class TouchZone:
-    """语义触摸区（裁决 1b）：语义词给路由与防抖，几何只给命中，重叠必须有优先序。"""
+    """语义触摸区（裁决 1b）：语义词给路由与防抖，几何只给命中，重叠必须有优先序。
+
+    ``reactions`` 走服务端 1b 写入口的封闭词表 ``{cycle, variant, motion}``
+    （``service/roles/hers.TOUCH_CUE_KINDS``，未知 kind 当场拒）；``motion`` 只准
+    引用包里**真实存在**的 motion group——声明引用不存在的资产就是空头支票。
+    """
 
     id: str
     label: str
     priority: int
     rects: tuple[tuple[float, float, float, float], ...]
+    reactions: tuple[dict[str, Any], ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         return {"id": self.id, "label": self.label, "priority": self.priority,
-                "rects": [list(r) for r in self.rects]}
+                "rects": [list(r) for r in self.rects],
+                "reactions": [dict(r) for r in self.reactions]}
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,27 +134,36 @@ class HerPresentation:
     effects: tuple[Decoration, ...] = ()
     stickers: tuple[Decoration, ...] = ()
     touch_zones: tuple[TouchZone, ...] = field(default=())
-    #: 裁决 1d：权利台账必填。``provenance_url`` 留空表示「出处还没有可公开链接」，
-    #: 此时 ``scope_note`` 必须写清楚字节从哪来——空台账比空链接更糟。
+    #: 裁决 1d：权利台账必填。写入口（service/roles/hers._validate_rights）要求
+    #: ``provenance_url`` 非空——占位美术的出处就指向本名册文档（字节来源写在里面）。
     license_id: str = "own"
-    provenance_url: str = ""
+    provenance_url: str = ROSTER_DOC
     commercial_use: bool = True
     scope_note: str = ""
 
 
 #: 内置触摸分区（与端上 ``TouchZoneRouter.builtIn`` 同一套语义词与优先序：小的赢）。
+#: motion 反引用 live2d 包真实存在的 motion group（layout.model3.json 实测
+#: Blink/Idle/Nod/Shake/Talk）。内置词表没有 per-zone 内置 slot 之前，cycle 不声明
+#: （cycle 需要 slot，端上会忽略——比不声明更糟的是假装会响）。
 _DEFAULT_ZONES = (
-    TouchZone("hand", "手", 0, ((0.10, 0.30, 0.30, 0.62), (0.70, 0.30, 0.90, 0.62))),
-    TouchZone("body", "身体", 1, ((0.30, 0.36, 0.70, 0.80),)),
-    TouchZone("head", "头", 2, ((0.34, 0.04, 0.66, 0.34),)),
-    TouchZone("foot", "脚", 3, ((0.32, 0.80, 0.68, 0.98),)),
+    TouchZone("hand", "手", 0, ((0.10, 0.30, 0.30, 0.62), (0.70, 0.30, 0.90, 0.62)),
+              reactions=({"kind": "motion", "motion_id": "Shake", "weight": 1},)),
+    TouchZone("body", "身体", 1, ((0.30, 0.36, 0.70, 0.80),),
+              reactions=({"kind": "motion", "motion_id": "Idle", "weight": 2},
+                         {"kind": "motion", "motion_id": "Talk", "weight": 1})),
+    TouchZone("head", "头", 2, ((0.34, 0.04, 0.66, 0.34),),
+              reactions=({"kind": "motion", "motion_id": "Nod", "weight": 1},
+                         {"kind": "motion", "motion_id": "Blink", "weight": 1})),
+    TouchZone("foot", "脚", 3, ((0.32, 0.80, 0.68, 0.98),),
+              reactions=({"kind": "motion", "motion_id": "Shake", "weight": 1},)),
 )
 
 
 def _entry(role_id: str, renderer: str, variant: int, name: str, tagline: str,
            *, is_default: bool, effects: tuple[Decoration, ...] = (),
            stickers: tuple[Decoration, ...] = (), scope_note: str,
-           provenance_url: str = "") -> HerPresentation:
+           provenance_url: str = ROSTER_DOC) -> HerPresentation:
     return HerPresentation(
         role_id=role_id, her_id=f"{renderer}-{role_id}-v{variant}", renderer=renderer,
         name=name, tagline=tagline, is_default=is_default, effects=effects,
@@ -269,6 +289,20 @@ def validate_presentation(p: HerPresentation) -> None:
             if len(rect) != 4 or not (0.0 <= rect[0] < rect[2] <= 1.0) \
                     or not (0.0 <= rect[1] < rect[3] <= 1.0):
                 raise PresentationError(f"触摸区 {zone.id!r} 的 rect 不合法：{rect}")
+        # 1b 写入口要求每区非空 reactions（无反应的区是死字段）；这里提前同判，
+        # 报错带目录语义而不是 store 的 HerPayloadError。
+        if not zone.reactions:
+            raise PresentationError(f"触摸区 {zone.id!r} 没有 reactions——"
+                                    f"1b 写入口会拒（无反应的区是死字段）")
+        from companion.service.roles.hers import TOUCH_CUE_KINDS  # 词表单源，别抄第二份
+        for cue in zone.reactions:
+            kind = cue.get("kind")
+            if kind not in TOUCH_CUE_KINDS:
+                raise PresentationError(f"触摸区 {zone.id!r} 的反应 kind {kind!r} 不在 "
+                                        f"{sorted(TOUCH_CUE_KINDS)} 里")
+            if kind == "motion" and not str(cue.get("motion_id") or "").strip():
+                raise PresentationError(f"触摸区 {zone.id!r} 的 motion 缺 motion_id"
+                                        f"（只准引用包里真实存在的 motion group）")
 
     if p.license_id not in PUBLISHABLE_LICENSES:
         raise PresentationError(f"license {p.license_id!r} 过不了可发布硬闸")
