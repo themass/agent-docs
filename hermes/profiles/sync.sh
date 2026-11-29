@@ -36,6 +36,14 @@ cmd_install_all() {
     "$sh"
   done
   for n in "${PLAIN[@]}"; do install_plain "$n"; done
+  # host 级第三方技能（上游开源项目，pin 版本重装，不进 git）
+  if [[ -d "$HERE/host-skills" ]]; then
+    for sh in "$HERE"/host-skills/install-*.sh; do
+      [[ -x "$sh" ]] || continue
+      log "host-skill: $(basename "$sh")"
+      "$sh"
+    done
+  fi
   log "全部装好：$(ls "$PROFILES_HOME")"
   log "验证: hermes gateway list"
 }

@@ -1,7 +1,7 @@
 ---
 name: social-trend-brief
 description: "基于今日 GitHub 日报 Top 项目，调用 last30days 跨 Reddit/HN/X/YouTube 检索社区讨论，生成「社区在说什么」简报。"
-version: 1.0.0
+version: 1.1.0
 author: gqli
 license: MIT
 platforms: [linux, macos]
@@ -15,7 +15,7 @@ metadata:
 
 把 **GitHub Trending 排名** 和 **社区真实讨论** 拼在一起：日报告诉你「哪些项目在涨」，本 Skill 告诉你「大家在 Reddit / HN / YouTube 上怎么说这些项目」。
 
-底层引擎：[`last30days`](https://github.com/mvanhorn/last30days-skill)（已安装到 `skills/research/last30days`）。
+底层引擎：[`last30days`](https://github.com/mvanhorn/last30days-skill) v4.x（装在 host 级 `~/.hermes/skills/research/last30days`；装/升级走 `hermes/profiles/host-skills/install-last30days.sh`，版本在脚本里 pin）。
 
 ---
 
@@ -35,13 +35,22 @@ metadata:
    → 不存在：先执行 daily-trending，再继续
 
 2. last30days 是否可用？
-   → 检查 skills/research/last30days/SKILL.md 存在
-   → 不存在：提示运行
-     git clone https://github.com/mvanhorn/last30days-skill.git
-     ln -s .../skills/last30days ~/.hermes/profiles/github/skills/research/last30days
+   → 检查 ~/.hermes/skills/research/last30days/SKILL.md 存在
+   → 不存在或版本落后：cd hermes/profiles && ./host-skills/install-last30days.sh
+     （不要 git clone + 软链：软链指向 dev clone，换机器即断）
 
-3. Python 3.12+ 可用？
-   → python3.12 --version 或 python3 --version
+3. 引擎健康？（v4 新增，跑一次几秒）
+   → "$LAST30DAYS_PYTHON" ~/.hermes/skills/research/last30days/scripts/last30days.py doctor
+   → 源状态以 doctor 输出为准；NOT WORKING 的源不得在简报里声称查过
+```
+
+**引擎解释器（v4 硬性要求 Python 3.12+）**：本机没有系统级 3.14，已固定
+`~/.config/last30days/.env` 里的 `LAST30DAYS_PYTHON=/opt/homebrew/bin/python3.13`。
+**不要**用 `hermes-agent/venv` 的 3.11（会被版本门拒绝）。每条引擎命令前先取：
+
+```bash
+LAST30DAYS_PYTHON="$(grep -m1 '^LAST30DAYS_PYTHON=' "$HOME/.config/last30days/.env" | cut -d= -f2)"
+SKILL_DIR="$HOME/.hermes/skills/research/last30days"
 ```
 
 ---
@@ -60,20 +69,26 @@ metadata:
 
 ### Step 2 — 调用 last30days 做跨平台检索
 
-对每个 Top 3 项目，调用 `last30days` Skill（目录名 `last30days`）：
+对每个 Top 3 项目，跑一次 v4 引擎（引擎路径固定为 `$SKILL_DIR/scripts/last30days.py`，不得即兴改路径）：
 
+```bash
+"$LAST30DAYS_PYTHON" "$SKILL_DIR/scripts/last30days.py" \
+  "{owner/repo} GitHub open source" \
+  --search=reddit,hackernews,github \
+  --save-dir="$HOME/.hermes/profiles/github/reports/YYYY/MM" \
+  --emit=md
 ```
-last30days "{owner/repo} GitHub open source"
-```
 
-执行要求（遵循 last30days SKILL.md 合约）：
+v4 合约要点（与 v3 不同，必须遵守）：
 
-- 你是 reasoning model，**必须**生成 `--plan` JSON 并传给引擎
-- 优先免费源：Reddit、Hacker News、Polymarket、GitHub（`gh` 已登录）
-- 可选源（有 key 才开）：X/Twitter、YouTube（需 `yt-dlp`）、TikTok 等
+- **planner 门**：agent 托管时引擎不自己出计划——你就是 planner。按 `references/research-runbook.md` Step 0.75 写 JSON 查询计划，用带引号 heredoc 从 stdin 传入：`--plan - <<'PLAN_EOF' … PLAN_EOF`。
+  **cron/无人值守场景**：设 `LAST30DAYS_ALLOW_ENGINE_PLAN=1` 让引擎自己规划（实测可用的 headless 通道）。
+- **Step 0.55 pre-research**：有 web-search 工具时先做实体消歧（repo/subreddit/handle），否则加 `--auto-resolve`。跳过会有告警，结果降级为纯关键词检索。
+- **源状态纪律**：输出里的 `## Partial Coverage` / `Report.source_status` 决定能声称什么。`partial`/`rate-limited`/`auth-failed`/`unreachable`/`skipped-unconfigured` **不等于**「该源没讨论」——简报里不得写「X 上没人提」。
+- 优先免费源：Reddit、Hacker News、Polymarket、GitHub（`gh` 已登录）；可选源有 key/授权才开（X、TikTok、Instagram）。
 - 输出语言：**中文综述**，但保留原文引用和链接
-- 每个项目单独跑一次，保存 raw 到：
-  `~/.hermes/profiles/github/reports/YYYY/MM/YYYY-MM-DD-social-raw-{slug}.md`
+- 每个项目单独跑一次，raw 由 `--save-dir` 落到：
+  `~/.hermes/profiles/github/reports/YYYY/MM/`（引擎自动命名 `{topic-slug}-raw.md`）
 
 若单个项目检索失败，记录原因并继续下一个；至少成功 1 个才生成最终简报。
 
@@ -159,18 +174,18 @@ reports/YYYY/MM/YYYY-MM-DD-social-brief.md
 
 ## 配置（可选）
 
-环境变量（写入 `~/.hermes/profiles/github/.env` 或 `~/.config/last30days/.env`）：
+引擎全局配置在 `~/.config/last30days/.env`（v4 读这里，**不读** profile 的 .env；该文件含密钥，不进 git）：
 
-| 变量 | 作用 |
-|------|------|
-| `LAST30DAYS_MEMORY_DIR` | last30days raw 输出目录，默认 `~/Documents/Last30Days/` |
-| `BRAVE_API_KEY` | 增强 Web 搜索 |
-| `XAI_API_KEY` 或浏览器 Cookie | X/Twitter 检索 |
-| `SCRAPECREATORS_API_KEY` | TikTok / Instagram |
-| `GITHUB_ANALYST_WEBHOOK_URL` | 简报 webhook 推送 |
+| 变量 | 本机现状 | 作用 |
+|------|----------|------|
+| `LAST30DAYS_PYTHON` | 已设 3.13 | 引擎解释器（v4 要求 3.12+） |
+| `LAST30DAYS_MEMORY_DIR` | 已设 `~/Documents/Last30Days` | 引擎默认落盘处；本 Skill 用 `--save-dir` 覆盖到报告库 |
+| `SETUP_COMPLETE` / `BROWSER_CONSENT` | 已设 | 首配标记与浏览器 cookie 授权 |
+| `BRAVE_API_KEY` | 未配 | 增强 Web 搜索 |
+| `XAI_API_KEY` 或 `AUTH_TOKEN`+`CT0` | 未配（Safari cookie 读取被系统权限挡） | X/Twitter 检索 |
+| `SCRAPECREATORS_API_KEY` | 未配 | TikTok / Instagram + Reddit 补底 |
 
-安装 YouTube 支持：
+当前 doctor 判定（2026-11-29）：WORKING = youtube / hackernews / polymarket / github / techmeme / arxiv / library；
+NOT WORKING = x（cookie 权限）/ digg（上游升级命令失效）。写简报时只声称 WORKING 的源。
 
-```bash
-brew install yt-dlp
-```
+安装 YouTube 支持：`brew install yt-dlp`（本机已有）。

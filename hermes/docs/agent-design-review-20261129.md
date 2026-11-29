@@ -49,6 +49,13 @@ playbook 590 行里约 1/3 是「匹配 X 关键词 → 跳转 Y」的字符串�
 2. 它是**运行时孤本**：在 `~/.hermes/skills`（host 级），不在 `agent-docs` 的 `hermes/profiles/github/` 源里——换机器不会带过去。它本来就是我们集成开源 skill-pack 的实例，应该反过来收编进仓库源。
 → 修：把 `last30days` 拷进 `hermes/profiles/github/skills/research/`（或建 host 级 `skills/` 的同步条目），`.env.example` 列出可选密钥清单。
 
+**✅ P3 已处理（2026-11-29 当日）**：升级到上游 **v4.8.1** 并收编进仓库源。
+- 装法改为 **pin 版本的安装器** `hermes/profiles/host-skills/install-last30days.sh`（不 vendoring 19MB 上游源码；`--check` 核对版本，升级自动 0600 备份旧版），已接入 `sync.sh install-all`。旧的「软链指向 dev clone」已消除。
+- `hermes skills install`（hub 通道）在本机 hermes 触发 `rich.errors.MarkupError`（扫描报告含方括号被当 markup），故走官方 `HERMES_SETUP.md` 的手动通道。
+- 调用面适配：`social-trend-brief/SKILL.md` → v1.1.0，写明 v4 的 planner 门（agent 出 `--plan` / cron 用 `LAST30DAYS_ALLOW_ENGINE_PLAN=1`）、Step 0.55 pre-research、以及 `source_status` 源状态纪律（partial/auth-failed ≠ 该源没讨论）。
+- 兼容性实测：community-pulse 的确定性 runner 调用形状（`--days 30 --github-repo --search --emit md --quick --plan <file>`）在 v4 下跑通；其 `CS_PYTHON` 解析到 `deepagents/venv` = Python 3.12.11，满足 v4 的 3.12+ 门槛，**无需改 runner**。
+- `doctor` 现状：WORKING = youtube/hackernews/polymarket/github/techmeme/arxiv/library；NOT WORKING = x（Safari cookie 权限被挡）、digg（上游升级命令失效，其依赖 `enetx/http3` 仓库已不存在）。
+
 **P4｜技能没有可执行的质量门。**
 `validate_social_brief.py` 是唯一看到的校验脚本（好），其余技能的「质量标准」都是自然语言。LLM 自评为合格≠合格。→ 给每个报告类技能配一个 `validate_*.py`（必填章节、数据来源标注、长度区间），纳入 SOP 最后一步。
 
