@@ -160,9 +160,13 @@ describe("no ad is requested before the user agrees", () => {
     expect(source).toMatch(/consent !== "granted" \|\| pushed\.current/);
   });
 
-  test("the base tag mounts only when a publisher id is configured", () => {
+  test("the base tag mounts only when a publisher id is configured and consent is granted", () => {
+    // The base tag can set cookies by itself, so the unit gate is not enough: on a 404
+    // (no banner by design) the tag still must not load before a stored granted choice.
     const source = read("components/ads/AdScript.tsx");
-    expect(source).toMatch(/if \(!ADSENSE_CLIENT\) return null/);
+    expect(source).toMatch(/if \(!ADSENSE_CLIENT[^\n]*\) return null/);
+    expect(source).toMatch(/getAdsConsent/);
+    expect(source).toMatch(/"use client"/);
   });
 
   test("a consent decision re-opens or closes mounted slots without a reload", () => {
