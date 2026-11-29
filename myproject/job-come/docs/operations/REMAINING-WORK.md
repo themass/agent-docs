@@ -18,8 +18,8 @@
 
 | # | 事项 | 状态（核对结果） | 完成标准 |
 |---|---|---|---|
-| 1 | 真模型下跑一场模拟面试（五个岗位族，含弱答、跑题、拒答、夹带指令） | **部分完成（用户决定 2026-11-24：停止补齐，记为部分完成）**。2026-11-24 生产全量复测走产品路径跑通完整场（M1 report ready；M2 弱答追问、M4 跑题拉回、M5 注入均 PASS），见 [CURSOR-TEST-RESULT-2026-11-19-R3](CURSOR-TEST-RESULT-2026-11-19-R3.md) 全量复测节；**五个岗位族未跑齐**。同日曾按验收驱动起跑 backend pilot（1 场完整跑完即停：机器规则 14 通过 / 2 未通过 / 1 待人读，未通过的是 `follow_up_quotes_the_candidate` 与 `no_questions_after_candidate_turn`，均为单场观察，未判定是模型行为还是清单过严——按手册 §7 处理需要先复现再改）；测试账号与生产 scratch 已清理。 | 若重启：按 [QA-MOCK-INTERVIEW-ACCEPTANCE](QA-MOCK-INTERVIEW-ACCEPTANCE.md) 补齐其余岗位族；驱动脚本模式已验证（lib_r3 原语 + 剧本化 persona），可复用 |
-| 2 | 面试官与评审在真实模型下的表现（SPEC-V2 §7.2 的 G、J、K） | **部分完成（随第 1 项停止）**，依赖第 1 项。机械侧（追问/拉回/幂等/注入拒绝）已由生产全量复测确认；G、J、K 的人工清单验收仍未做。 | 人工读记录，过验收手册 §5 的清单 |
+| 1 | 真模型下跑一场模拟面试（五个岗位族，含弱答、跑题、拒答、夹带指令） | **部分完成 → 2026-11-29 已跑到 4 族 × 5 persona = 20 场**（pm/operations/design/sales；backend 族未跑）。两轮检查器裁决与全部复测数字在 [REVIEW-ACCEPTANCE-ROUND2](REVIEW-ACCEPTANCE-ROUND2.md)：`no_questions_after_candidate_turn` 判为测量错误已修（`55efc5c3`，复测 0/20）；`follow_up_quotes_the_candidate` 判为混合（清单过严 + ~9 真缺陷，`4f77d31b`，复测 29 实例，待逐对复读后再定性）；报告 failed 一场（operations/inject，can_retry）未重试。历史：2026-11-24 生产全量复测 M1-M5 PASS。
+| 2 | 面试官与评审在真实模型下的表现（SPEC-V2 §7.2 的 G、J、K） | **部分完成（2026-11-29）**：机器清单已在 20 场上跑通并裁决两条规则（见 [REVIEW-ACCEPTANCE-ROUND2](REVIEW-ACCEPTANCE-ROUND2.md)）；G/J/K 的人工清单仍未读——待读项在 Round2 §4（registers×3、evaluate×1、conclusion×1、候选人提问回复 20 场全量）。 | 人工读记录，过验收手册 §5 的清单 |
 | 3 | 15 个岗位族的追问方向审校 | **部分完成（`82eb6b9c`）**。生成表 60 格仍留给行业人士（那是发出去的工具，测试要求它与代码逐字一致，意见不写进表）；主线意见在 [REVIEW-ROLE-FAMILIES-OPINIONS](REVIEW-ROLE-FAMILIES-OPINIONS.md)：逐族标了「结构性可判 ✓」与「需行业确认 ?」，并回答表的级别问法——级别轴已由 `LEVEL_SPECS` 的 depth/follow_up 进入面试官提示词（`coach_task.py`），岗位族追问方向刻意不分级。已同步改码 2 处（sales 删「管辖区域或团队规模」、management「团队规模与结构」→「团队规模变化（扩编/缩编）」），TDD 红→绿，生成表重出，全套 1166 通过。 | 行业人士过表（? 项逐条确认或否决） |
 | 4 | MySQL 5.6 验证（迁移 023、024） | **作废（2026-11-28 核对）**。业务库已在 `bc9cd6ad`（2026-11-12）迁到 PostgreSQL，生产 `.env` 是 `JC_DATABASE_URL=postgresql+psycopg://…`，生产已无 MySQL；023–028 都已在 PostgreSQL 上运行（2026-11-24 生产测试取证）。验证对象不存在。 | — |
 | 5 | 轮换火山引擎 Access Key | **用户已关闭（2026-11-24：忽略）**。补充查证：本仓库中 `3fb17a2` 对象已不存在（reflog 亦无），泄露面仅剩曾推送过的远端/克隆。 | — |
