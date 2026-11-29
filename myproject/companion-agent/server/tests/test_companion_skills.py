@@ -16,7 +16,7 @@ from companion.agent.roles.card import CharacterCard
 
 CHARACTERS = CharacterSource(CHARACTERS_DIR)
 LIBRARY = SkillLibrary(DEFAULT_SKILLS_ROOT)
-COMPANION_CARDS = ("linche", "sudai")
+COMPANION_CARDS = ("linche", "sudai", "shenzhiwei", "taotao")
 OPTIONAL_COMPANION_SKILLS = ("active-listening", "memory-callback", "proactive-checkin", "shared-activity")
 
 # 这些话会制造愧疚、独占或阻止离开（调研文档 5.7）。skill 里只能以「不要说」的反例出现，

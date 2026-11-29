@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from companion.agent.roles.builtin import BUILTIN_PERSONA_IDS
 from companion.paths import ROLES_CATALOG_DIR
 from companion.service.roles.catalog_files import load_system_catalog
 
@@ -17,8 +18,10 @@ if TYPE_CHECKING:
 
 _CATALOG: RoleIndex | None = None
 
-# 与 platform.build_platform 一致；延迟导入 platform 避免循环依赖。
-_RESERVED_IDS = ("linche", "sudai")
+# 内置人格 id 的**唯一出处**是 ``agent.roles.builtin``（叶子模块，不拉 platform）。
+# 之前这里另写一份元组、靠注释维持「与 platform 一致」——两处漂移不会报错，
+# 只会让撞名闸少认一个角色（新 persona 可能被角色目录里的 md 顶掉）。
+_RESERVED_IDS = BUILTIN_PERSONA_IDS
 
 
 def warm_system_catalog() -> RoleIndex:

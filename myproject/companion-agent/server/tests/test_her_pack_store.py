@@ -196,3 +196,51 @@ async def test_seed_tool_imports_resolve(monkeypatch):
     monkeypatch.setattr(settings, "companion_database_url", "")
     monkeypatch.setattr(settings, "companion_db_host", "")
     assert await seed() == 2
+
+
+async def test_seed_from_cards_does_not_clobber_richer_existing_payload(sqlite_engine):
+    """播种顺序坑（2026-11-30 角色×形象卡这一刀暴露）：卡播种与发布链写同一张表。
+
+    seed_her_packs 在 publish/seed_presentations 之后重跑时，如果整替换 payload，
+    effects/stickers/touch_zones/rights/object_key 会被抹回裸卡形态，还白顶一次
+    pack_version（对账上看起来像内容真改过）。规则：行已存在时字节与呈现字段以
+    库里为准；卡只对 voice_ref 权威（改卡音色的正常传播路径）。
+    """
+    from companion.agent.roles.card import from_v2_json
+    from companion.service.roles.hers import SqlHerPackStore, seed_from_cards
+
+    store = SqlHerPackStore(sqlite_engine)
+    # 先落一行「富」payload（形态同 publish_her_pack / seed_her_presentations 产物）。
+    rich = {"name": "林澈 · 日常", "tagline": "纸偶立绘",
+            "model_ref": {"asset": "linche-v1", "version": 1, "hash": "ab" * 32},
+            "effects": [{"id": "fx_wave", "name": "海浪"}],
+            "stickers": [{"id": "sticker_crown", "name": "小王冠"}],
+            "touch_zones": [{"id": "head", "label": "头", "priority": 2,
+                             "rects": [[0.34, 0.04, 0.66, 0.34]]}],
+            "rights": {"license_id": "own", "provenance_url": "",
+                       "commercial_use": True, "scope_note": "自产占位"},
+            "object_key": "companion/hers/linche-v1/v1.zip"}
+    await store.upsert(her_id="simple-linche-v1", renderer="simple", payload=rich,
+                       status="published", source="card")
+    v0 = (await store.load("simple-linche-v1")).pack_version
+
+    cards = {"linche": from_v2_json(_card("林澈", {"renderer": "simple", "asset": "linche-v1"},
+                                          {"provider": "volcengine", "voice_id": "v_linche"}))}
+    await seed_from_cards(store, cards)
+
+    after = await store.load("simple-linche-v1")
+    assert after is not None
+    # 富行没有 voice_ref：卡的音色补进去是一次真实内容变更（对账要看得见 +1）；
+    # 从那以后的重跑必须持平——这才是「播种不顶掉在册呈现」。
+    assert after.pack_version == v0 + 1
+    await seed_from_cards(store, cards)
+    again = await store.load("simple-linche-v1")
+    assert again is not None and again.pack_version == v0 + 1, "重跑播种不该再顶版本"
+    assert again.payload["effects"] == rich["effects"]
+    assert again.payload["touch_zones"] == rich["touch_zones"]
+    assert again.payload["rights"] == rich["rights"]
+    assert again.payload["object_key"] == rich["object_key"]
+    # voice_ref 从卡传播：这是改卡音色的正常路径。
+    assert again.payload["voice_ref"]["voice_id"] == "v_linche"
+    # name/tagline 以库里为准：呈现层的「林澈 · 日常」不被卡名盖回。
+    assert again.payload["name"] == "林澈 · 日常"

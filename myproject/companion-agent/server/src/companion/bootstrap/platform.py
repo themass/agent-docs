@@ -96,7 +96,9 @@ from memory_hub.hub import ScopedMemory
 
 log = logging.getLogger("companion.platform")
 
-BUILTIN_PERSONA_IDS = frozenset({"linche", "sudai"})
+#: 内置人格 id：唯一出处是 ``agent.roles.builtin``（撞名闸、注销链都用它）。
+#: ``tests/test_builtin_personas.py`` 钉它 == ``agent/characters/`` 的卡集合。
+from companion.agent.roles.builtin import BUILTIN_PERSONA_IDS  # noqa: E402
 
 
 def _utcnow() -> datetime:

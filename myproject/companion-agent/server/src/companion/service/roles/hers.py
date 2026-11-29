@@ -435,6 +435,18 @@ async def seed_from_cards(store: SqlHerPackStore, cards: dict[str, Any]) -> tupl
         card_rights = getattr(card, "rights", None)
         if isinstance(card_rights, dict) and card_rights:
             payload["rights"] = dict(card_rights)
+        # 播种不顶掉在册呈现（2026-11-30 角色×形象卡这一刀暴露的顺序坑）：
+        # seed_her_packs 与 publish_her_pack / seed_her_presentations 写同一张表。
+        # 行已存在时整替换 payload 会把 effects/stickers/touch_zones/rights/object_key
+        # 抹回裸卡形态，还白顶一次 pack_version（对账上看起来像内容改过）。
+        # 规则：字节与呈现字段以库里为准；卡只对 voice_ref 权威（改卡音色的正常传播），
+        # name/tagline/rights 只在建行时取自卡（呈现层可以给得更细，不再被卡覆盖）。
+        existing = await store.load(her_id)
+        if existing is not None:
+            merged = dict(existing.payload)
+            if "voice_ref" in payload:
+                merged["voice_ref"] = payload["voice_ref"]
+            payload = merged
         await store.upsert(her_id=her_id, renderer=renderer, payload=payload,
                            status="published", source="card")
         await store.bind(role_id=role_id, her_id=her_id, is_default=True)
