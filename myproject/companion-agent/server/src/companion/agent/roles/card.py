@@ -38,6 +38,7 @@ _CORE_KEYS = frozenset(
         "tags",
         "voice_ref",
         "model_ref",
+        "rights",
         "emotion_map",
         "memory_policy",
         "extensions",
@@ -132,6 +133,9 @@ class CharacterCard:
     # 形象来源。仓库自带的卡写映射 ``{"renderer": ..., "asset": ...}``（引擎判别 + 包标识）；
     # 外部卡可能是个字符串标签（如 "default-chat"），那不是引擎判别（见 roles.packs.renderer_of）。
     model_ref: Any = None
+    # 分发权利（persona/her 分层 §3 1d：{license_id, provenance_url, commercial_use,
+    # scope_note}）。卡播种出的 her 包直接进 published，rights 长在卡上才进得了生产 seed。
+    rights: dict[str, Any] | None = None
     emotion_map: dict[str, str] = field(default_factory=dict)
     memory_policy: dict[str, Any] = field(default_factory=dict)
     # 读到的所有非核心键；V3 独有的在 extensions["vvv"]。
@@ -181,13 +185,14 @@ def from_v2_json(payload: dict[str, Any]) -> CharacterCard:
         if vvv:
             extensions[VVV_KEY] = vvv
 
-    # ``voice_ref`` / ``model_ref`` 在仓库自带的卡里写在 ``extensions.vvv`` 下
+    # ``voice_ref`` / ``model_ref`` / ``rights`` 在仓库自带的卡里写在 ``extensions.vvv`` 下
     # （见 ``agent/characters/README.md``），只读 ``data.voice_ref`` 会永远拿到 None——
     # 于是线上每一张卡都被当成「没有声音」，语音走全局默认音色，两个角色一个嗓子。
     # 顶层字段优先（那是 V2 规范的位置，外部卡会这么写），其次才是 ``vvv``。
     _vvv_block = extensions.get(VVV_KEY) if isinstance(extensions.get(VVV_KEY), dict) else {}
     voice_ref = data.get("voice_ref") or _vvv_block.get("voice_ref")
     model_ref = data.get("model_ref") or _vvv_block.get("model_ref")
+    rights = data.get("rights") or _vvv_block.get("rights")
     # 映射原样保留（renderer/asset 是引擎判别与包标识——_text 会把 dict 变成 repr 字符串，
     # 判别就丢了）；字符串形态（历史/外部卡）仍是字符串。
     model_ref = model_ref if isinstance(model_ref, dict) else (_text(model_ref) or None)
@@ -204,6 +209,7 @@ def from_v2_json(payload: dict[str, Any]) -> CharacterCard:
         tags=_string_list(data.get("tags")),
         voice_ref=_mapping(voice_ref) or None,
         model_ref=model_ref,
+        rights=_mapping(rights) or None,
         emotion_map=emotion_map,
         memory_policy=_mapping(data.get("memory_policy")),
         extensions=extensions,
@@ -241,6 +247,8 @@ def to_v2_json(card: CharacterCard) -> dict[str, Any]:
         data["voice_ref"] = dict(card.voice_ref)
     if card.model_ref:
         data["model_ref"] = card.model_ref
+    if card.rights:
+        data["rights"] = dict(card.rights)
     if card.emotion_map:
         data["emotion_map"] = dict(card.emotion_map)
     if card.memory_policy:

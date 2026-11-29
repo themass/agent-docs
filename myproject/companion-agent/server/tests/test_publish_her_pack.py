@@ -38,7 +38,9 @@ async def _publish(store, objects, **over):
                 renderer="simple", entry_point="manifest.json",
                 name="绮拉", tagline="会写词的电子歌姬", role_id=None,
                 thumbnail=None, portrait=None, source="hermes",
-                accept=False, license_id="")
+                accept=False, license_id="",
+                provenance_url="https://github.com/themass/myandroidTest",
+                scope_note="")
     opts.update(over)
     return await publish(**opts)
 
@@ -67,6 +69,38 @@ async def test_accept_with_own_license_publishes(sqlite_engine):
     receipt = await _publish(SqlHerPackStore(sqlite_engine), InMemoryObjectStore(),
                              accept=True, license_id="own")
     assert receipt["status"] == "published"
+
+
+async def test_rights_reach_the_payload_and_the_detail(sqlite_engine):
+    """§3 1d：发布链把 --license/--provenance-url 装配成 payload.rights 四键——
+    「这行为什么 draft/能不能上架」必须在行里看得见，且 detail 出得去。"""
+    store = SqlHerPackStore(sqlite_engine)
+    await _publish(store, InMemoryObjectStore(), accept=True, license_id="own",
+                   scope_note="自产分层美术")
+    rec = await store.load("simple-kira-songstress")
+    assert rec.rights == {"license_id": "own",
+                          "provenance_url": "https://github.com/themass/myandroidTest",
+                          "commercial_use": True, "scope_note": "自产分层美术"}
+    detail = (await HerCatalog(store).get("simple-kira-songstress")).to_json()
+    assert detail["rights"]["provenance_url"] == "https://github.com/themass/myandroidTest"
+
+
+async def test_license_without_provenance_is_refused(sqlite_engine):
+    """有 --license 就必须有出处：追不到出处的资产连登记都不该收。"""
+    with pytest.raises(PublishError, match="provenance"):
+        await _publish(SqlHerPackStore(sqlite_engine), InMemoryObjectStore(),
+                       license_id="own", provenance_url="")
+
+
+async def test_nonpublishable_license_draft_carries_rights(sqlite_engine):
+    """登记宽：免费集（commercial_use=false）可以 draft 进库，rights 记录它的限制——
+    但同一行 status=published 会被写入口闸拒（test_her_payload_contract）。"""
+    store = SqlHerPackStore(sqlite_engine)
+    receipt = await _publish(store, InMemoryObjectStore(),
+                             license_id="live2d-free-collection")
+    assert receipt["status"] == "draft"
+    rec = await store.load("simple-kira-songstress")
+    assert rec.rights["commercial_use"] is False
 
 
 async def test_renderer_outside_vocab_rejected(sqlite_engine):
@@ -180,7 +214,9 @@ async def test_binding_without_card_gives_null_persona(sqlite_engine):
 
 async def test_effects_catalog_items_get_signed_urls(sqlite_engine):
     store, objects = SqlHerPackStore(sqlite_engine), InMemoryObjectStore()
-    receipt = await _publish(store, objects)
+    # 带 rights 的行才进得了 published——§3 1d 写入口闸对「draft 改 published」同样生效，
+    # 这条测的是特效目录签名，所以上架走正规路径（own 许可）。
+    await _publish(store, objects, accept=True, license_id="own")
     rec = await store.load("simple-kira-songstress")
     await store.upsert(her_id=rec.her_id, renderer=rec.renderer, status="published",
                        source="hermes",

@@ -174,28 +174,36 @@ def build_asset_pack(*, files: dict[str, bytes], pack_id: str, version: int,
 
 
 def build_her_payload(*, name: str, tagline: str, pack_id: str, version: int,
-                      pack_sha256: str, cdn_base: str) -> dict[str, Any]:
+                      pack_sha256: str, cdn_base: str,
+                      rights: dict[str, Any] | None = None) -> dict[str, Any]:
     """T-12 的 M0 形态：payload 按 persona/her 分层 §3 的 model_ref 收敛形态装配。
 
     download_url 是占位参数（--cdn-base）：字段名与结构按端上契约写死
     （MODEL_REF_FIELDS），落点归协调会话的 CDN 决策。
+    rights（§3 1d 四键）由调用方给出——工具不臆造权利；published 缺它是写入口硬错。
     """
     url = f"{cdn_base.rstrip('/')}/{pack_id}/v{version}.zip" if cdn_base else ""
-    return {
+    payload: dict[str, Any] = {
         "name": name,
         "tagline": tagline,
         "model_ref": {"asset": pack_id, "version": version,
                       "hash": pack_sha256, "download_url": url},
     }
+    if rights is not None:
+        payload["rights"] = dict(rights)
+    return payload
 
 
 async def deploy_pack(store, *, role_id: str, renderer: str, pack_id: str,
                       version: int, name: str, tagline: str,
                       files: dict[str, bytes], entry_point: str,
-                      cdn_base: str, out_dir: Path):
+                      cdn_base: str, out_dir: Path,
+                      rights: dict[str, Any] | None = None):
     """完整数据面链：build → G-A 门 → upsert(manual) → bind → invalidate。
 
     G-A 门不过就抛 AssetPackError——库里不落任何痕迹（写入口严进）。
+    deploy 直接写 published，所以 rights（§3 1d）必须给全——缺了是 HerPayloadError，
+    同样不落库。
     """
     from companion.api.http.routers.hers import HerCatalog
 
@@ -205,7 +213,7 @@ async def deploy_pack(store, *, role_id: str, renderer: str, pack_id: str,
     payload = build_her_payload(name=name, tagline=tagline, pack_id=pack_id,
                                 version=version,
                                 pack_sha256=hashlib.sha256(zip_bytes).hexdigest(),
-                                cdn_base=cdn_base)
+                                cdn_base=cdn_base, rights=rights)
     her_id = f"{renderer}-{pack_id}"            # D-HID；asset == pack_id（N10）
     rec = await store.upsert(her_id=her_id, renderer=renderer, payload=payload,
                              status="published", source="manual")
@@ -251,17 +259,28 @@ async def build(argv: list[str] | None = None) -> int:
     parser.add_argument("--tagline", default="Hermes M0 数据面演练包")
     parser.add_argument("--cdn-base", default="",
                         help="download_url 前缀占位（生产 CDN 落点归协调会话）")
+    parser.add_argument("--license", default="own",
+                        help="rights.license_id（§3 1d；deploy 直接写 published，rights 必须给全）")
+    parser.add_argument("--provenance-url", default="",
+                        help="rights.provenance_url：出处 URL，必填——工具不臆造出处")
+    parser.add_argument("--scope-note", default="Hermes M0 数据面演练包",
+                        help="rights.scope_note：许可范围一句话")
     args = parser.parse_args(argv)
 
     from companion.bootstrap.database import make_engine, profile_for
     from companion.config import settings
-    from companion.service.roles.hers import SqlHerPackStore
+    from companion.service.roles.hers import HerPayloadError, SqlHerPackStore
 
     if not settings.database_url:
         print("缺少 COMPANION_DATABASE_URL（或 COMPANION_MYSQL_URL）", file=sys.stderr)
         return 2
     if not (args.assets_dir or args.source_zip):
         print("需要 --assets-dir 或 --source-zip 之一", file=sys.stderr)
+        return 2
+    # deploy 直接写 published，§3 1d 要求 rights 给全——CLI 层先报错，别等写入口。
+    if not args.provenance_url.strip():
+        print("需要 --provenance-url（rights.provenance_url，§3 1d）——工具不臆造出处",
+              file=sys.stderr)
         return 2
     files = _read_files(args.assets_dir, args.source_zip)
     if not files:
@@ -286,8 +305,12 @@ async def build(argv: list[str] | None = None) -> int:
                 SqlHerPackStore(engine), role_id=args.role_id, renderer=args.renderer,
                 pack_id=pack_id, version=args.version, name=name,
                 tagline=args.tagline, files=files, entry_point=args.entry_point,
-                cdn_base=args.cdn_base, out_dir=args.out)
-        except AssetPackError as exc:
+                cdn_base=args.cdn_base, out_dir=args.out,
+                rights={"license_id": args.license,
+                        "provenance_url": args.provenance_url,
+                        "commercial_use": args.license in ("own", "cc0-1.0"),
+                        "scope_note": args.scope_note})
+        except (AssetPackError, HerPayloadError) as exc:
             print(f"G-A 契约门拒绝：{exc}", file=sys.stderr)
             return 1
     finally:

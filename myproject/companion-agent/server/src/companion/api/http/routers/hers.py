@@ -92,6 +92,9 @@ class HerDetail:
     effects: list[Any] = field(default_factory=list)
     stickers: list[Any] = field(default_factory=list)
     touch_zones: list[Any] = field(default_factory=list)
+    # 分发权利（§3 1d 四键）。端侧 §3.5 明确：rights 是「纯服务端 + 产线门，
+    # Android 侧只需在 /v1/hers detail 里透传」——所以它必须显式进响应模型。
+    rights: dict[str, Any] | None = None
     portrait_url: str = ""
     persona: dict[str, Any] | None = None
     url_expires_in: int = 0
@@ -104,6 +107,7 @@ class HerDetail:
             "effects": list(self.effects),
             "stickers": list(self.stickers),
             "touch_zones": list(self.touch_zones),
+            "rights": dict(self.rights) if self.rights else None,
             "portrait_url": self.portrait_url,
             "persona": dict(self.persona) if self.persona else None,
             "url_expires_in": self.url_expires_in,
@@ -216,6 +220,7 @@ class HerCatalog:
             effects=await self._sign_catalog(rec.effects),
             stickers=await self._sign_catalog(rec.stickers),
             touch_zones=[z for z in (rec.payload.get("touch_zones") or []) if isinstance(z, (dict, list))],
+            rights=rec.rights,
             portrait_url=portrait_url,
             persona=await self._persona(her_id),
             url_expires_in=ttl,
@@ -266,6 +271,9 @@ def build_router(catalog: HerCatalog, current_user):
         effects: list[Any]
         stickers: list[Any]
         touch_zones: list[Any]
+        # 教训第三次也不许有：rights/touch_zones 的每一层字段都显式声明——
+        # response_model 滤掉未声明字段，内部 to_json 给得再全也出不来。
+        rights: dict[str, Any] | None = None
         portrait_url: str = ""
         persona: dict[str, Any] | None = None
 

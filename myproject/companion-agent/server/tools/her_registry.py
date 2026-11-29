@@ -70,6 +70,9 @@ class HerEntry:
     version: int                   # pack version（首包 = 1；装后不可变，改动出新版本）
     license_id: str
     origin: str                    # 出处一句话；§1 盘点表有全证据（路径+commit 或上游 repo）
+    #: 出处凭证 URL（payload.rights.provenance_url，§3 1d）。盘点没有「出处不可追」的
+    #: 空白态——追不到 URL 的资产连登记都不该收。
+    provenance_url: str
     tagline: str = ""
     #: 资产在客户端资产仓库（--assets-root）里的相对路径；() = 资产不在两仓库 git 内
     #: （dev cache 未入库，或引进候选）。source_paths[0] 为 pack 本体（zip/file 形态）。
@@ -92,11 +95,18 @@ def validate_entry(entry: HerEntry) -> None:
                          f"({entry.renderer}-{entry.asset})")
     if entry.license_id not in LICENSE_VOCAB:
         raise ValueError(f"license not in vocab: {entry.license_id!r}")
+    if not entry.provenance_url.strip():
+        raise ValueError(f"provenance_url required (§3 1d): {entry.her_id}")
     if entry.pack_kind not in PACK_KINDS:
         raise ValueError(f"pack_kind not in vocab: {entry.pack_kind!r}")
     if entry.version < 1:
         raise ValueError(f"pack version must be >= 1: {entry.version}")
 
+
+#: 出处 URL 的落点纪律（§3 1d provenance_url 必填）：自产资产指向我方仓库里**入库的
+#: 文件**（可点开、可与 evidence_sha256 对账），第三方资产指向官方下载/许可页。
+#: 端侧 dh-engines/AssetManifest.kt 的注释钉过同一条：「do NOT invent a URL」。
+ANDROID_BLOB = "https://github.com/themass/myandroidTest/blob/weifu-refactor/"
 
 #: 内置形象总表（docs/her-inventory-registry-20261128.md §3）。
 #: 不含卡播种的 simple-linche-v1 / simple-sudai-v1——那两行归 tools/seed_her_packs.py
@@ -112,6 +122,7 @@ ENTRIES: tuple[HerEntry, ...] = (
         license_id="own",
         origin="Android 仓库 feature-companion/src/main/assets/avatars/demo-avatar-v1.zip"
                "（4b5807e6 2026-11-17 入库；19 层 PNG 512×768，自产美术）",
+        provenance_url=ANDROID_BLOB + "feature-companion/src/main/assets/avatars/demo-avatar-v1.zip",
         tagline="随包内置的分层纸偶（六要素：待机/呼吸/眨眼/发簧/嘴型/热区）",
         source_paths=("feature-companion/src/main/assets/avatars/demo-avatar-v1.zip",),
         pack_kind="zip",
@@ -127,6 +138,7 @@ ENTRIES: tuple[HerEntry, ...] = (
         license_id="cc0-1.0",
         origin="Android 仓库 demos/avatar-lab/models/HairSample_Female.vrm（17.5MB；CC0，"
                "VRM meta 内嵌 licenseName=CC0，出处+sha 见 models/SOURCES.md）",
+        provenance_url="https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Female.vrm",
         source_paths=("demos/avatar-lab/models/HairSample_Female.vrm",),
         pack_kind="file",
         evidence_sha256={"HairSample_Female.vrm":
@@ -142,6 +154,7 @@ ENTRIES: tuple[HerEntry, ...] = (
         origin="Android 仓库 feature-companion/src/main/assets/dh-talkinghead/mpfb.glb"
                "（36.8MB，ARKit/Oculus blendshape；CC0 依 met4citizen/TalkingHead README，"
                "谱系 makehumancommunity/mpfb2 LICENSE.ASSETS.md）",
+        provenance_url=ANDROID_BLOB + "feature-companion/src/main/assets/dh-talkinghead/mpfb.glb",
         source_paths=("feature-companion/src/main/assets/dh-talkinghead/mpfb.glb",),
         pack_kind="file",
         evidence_sha256={"mpfb.glb":
@@ -157,6 +170,7 @@ ENTRIES: tuple[HerEntry, ...] = (
         origin="Android 仓库 feature-companion/src/main/assets/dh-spine/spineboy-pro.json"
                "+atlas+png（Spine 4.3.75-beta 官方样例；运行时 spine-webgl 4.3.13 专有许可，"
                "仅内部评估——发布前须 Spine 书面许可，见 docs/avatar-2d-design.md §许可）",
+        provenance_url=ANDROID_BLOB + "feature-companion/src/main/assets/dh-spine/spineboy-pro.json",
         source_paths=("feature-companion/src/main/assets/dh-spine/spineboy-pro.json",
                       "feature-companion/src/main/assets/dh-spine/spineboy-pma.atlas",
                       "feature-companion/src/main/assets/dh-spine/spineboy-pma.png"),
@@ -176,6 +190,8 @@ ENTRIES: tuple[HerEntry, ...] = (
         license_id="third-party-unreviewed",
         origin="pixiv/three-vrm examples 模型；端上 dh-engines AssetManifest.kt 固定下载，"
                "仅 dev cache（.superpowers/ 未入库）；逐件授权 personalNonProfit 默认",
+        provenance_url="https://raw.githubusercontent.com/pixiv/three-vrm/dev/packages/"
+                       "three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm",
         pack_kind="file",
         evidence_sha256={"VRM1_Constraint_Twist_Sample.vrm":
                          "12c2b97e95e700783a6a550dc0eee2d7880aeedccef9ae67bc4c5a2f0f2631a2"},
@@ -190,6 +206,7 @@ ENTRIES: tuple[HerEntry, ...] = (
         origin="Android 仓库 demos/avatar-lab/app/src/main/assets/live2d/Hiyori/"
                "（CubismWebSamples 官方样例；免费集=学习/评估，商用需 Content License，"
                "且 D-LIC：官方示例模型不可作主形象）",
+        provenance_url="https://www.live2d.com/en/download/sample-data/",
         source_paths=("demos/avatar-lab/app/src/main/assets/live2d/Hiyori/Hiyori.model3.json",),
         pack_kind="build",
         evidence_sha256={"Hiyori.moc3":
@@ -204,6 +221,8 @@ ENTRIES: tuple[HerEntry, ...] = (
         license_id="own",
         origin="Android 仓库 demos/avatar-lab/app/src/main/assets/original-robot-blindtest/"
                "live2d/（自家 PSD 经 psd2live 编译；工具 GPL-3.0 不覆盖产物，产物逐件自产）",
+        provenance_url=ANDROID_BLOB + "demos/avatar-lab/app/src/main/assets/"
+                                      "original-robot-blindtest/live2d/layout.model3.json",
         source_paths=("demos/avatar-lab/app/src/main/assets/original-robot-blindtest/"
                       "live2d/layout.model3.json",),
         pack_kind="build",
@@ -212,6 +231,8 @@ ENTRIES: tuple[HerEntry, ...] = (
     ),
     # 端上 Live2dModels.ALLOWED 列的三件套（ATRI/Amadeus/Yuuka）：仅 dev cache，未入库
     # （.gitignore:48），出处 ChatWaifu 上游，逐件授权未审——draft 锁死到许可落地。
+    # provenance_url 指我方仓库里**入库的 model3 清单**（模型本体不在仓库里，清单在；
+    # 上游公开下载 URL 至今未定——dh-engines/AssetManifest.kt:35-37 明示不得臆造）。
     HerEntry(
         her_id="live2d-atri",
         name="ATRI",
@@ -221,6 +242,7 @@ ENTRIES: tuple[HerEntry, ...] = (
         license_id="third-party-unreviewed",
         origin="ChatWaifu 系 ATRI（端上 dh-engines Live2dModels.ALLOWED；仅 dev cache "
                ".superpowers/dh-packs/ATRI/ 未入库）；逐件商用条款未审",
+        provenance_url=ANDROID_BLOB + "scripts/dh-lab/live2d-lab-assets/ATRI.model3.json",
         pack_kind="build",
         evidence_sha256={"atri_8.moc3":
                          "e7fefd9a58c4c04bf3da602f3b11b762ae6938a2007e7adfe301fbda4ad129b3"},
@@ -234,6 +256,8 @@ ENTRIES: tuple[HerEntry, ...] = (
         license_id="third-party-unreviewed",
         origin="ChatWaifu 系 Amadeus/kurisu（端上 Live2dModels.ALLOWED；仅 dev cache "
                ".superpowers/dh-packs/Amadeus/ 未入库）；逐件商用条款未审",
+        provenance_url=ANDROID_BLOB + "scripts/dh-lab/live2d-lab-assets-Amadeus/"
+                                      "Amadeus.model3.json",
         pack_kind="build",
         evidence_sha256={"kurisu.moc3":
                          "9eebf5dab08aea5af08be911c5b0ccb73d6c038f13a72b45d88fb113ce3a3c95"},
@@ -247,6 +271,7 @@ ENTRIES: tuple[HerEntry, ...] = (
         license_id="third-party-unreviewed",
         origin="ChatWaifu 系 Yuuka（端上 Live2dModels.ALLOWED；仅 dev cache "
                ".superpowers/dh-packs/Yuuka/ 未入库）；逐件商用条款未审",
+        provenance_url=ANDROID_BLOB + "scripts/dh-lab/live2d-lab-assets-Yuuka/Yuuka.model3.json",
         pack_kind="build",
         evidence_sha256={"yuuka.moc3":
                          "628aac7663192947f0da343472709b205b4a3ff9da948ce93d1ecf08304a2abe"},
@@ -260,6 +285,7 @@ ENTRIES: tuple[HerEntry, ...] = (
         license_id="third-party-unreviewed",
         origin="duixcom/Duix.mobile v2.0.1 Oliver.zip（31MB，仅 dev cache 未入库；端上 "
                "dh-engines AssetManifest.kt 固定下载；逐件商用条款未审）",
+        provenance_url="https://github.com/duixcom/Duix.mobile/releases/download/v2.0.1/Oliver.zip",
         pack_kind="zip",
     ),
     HerEntry(
@@ -272,6 +298,8 @@ ENTRIES: tuple[HerEntry, ...] = (
         origin="引进候选：Open-LLM-VTuber v1.2.1 live2d-models/mao_pro（HEAD 992309c 深读，"
                "Android 仓库 docs/research/2026-11-28-open-llm-vtuber-deepread.md）；Live2D "
                "样例资产被其项目许可证明确除外，逐件按 Live2D 免费集处理",
+        provenance_url="https://github.com/Open-LLM-VTuber/Open-LLM-VTuber/blob/main/"
+                       "live2d-models/mao_pro/ReadMe.txt",
         pack_kind="build",
     ),
     HerEntry(
@@ -283,6 +311,8 @@ ENTRIES: tuple[HerEntry, ...] = (
         license_id="third-party-unreviewed",
         origin="引进候选：pixiv VRM Sample Character（three-vrm 生态常用测试角色）；"
                "发布前须核 VRM meta 内嵌许可（HairSample 那套取证流程）",
+        # 具体文件的上游落点未取证（只有仓库级出处）——正是它锁 draft 的原因。
+        provenance_url="https://github.com/pixiv/three-vrm",
         pack_kind="file",
     ),
 )
@@ -328,7 +358,9 @@ def publish_blockers(entry: HerEntry, digest: str | None) -> list[str]:
 
 def build_payload(entry: HerEntry, digest: str | None) -> dict[str, Any]:
     """payload 按产线 N7 口径 {asset, version, hash}；hash 算不出就只给 asset/version。
-    license 进 payload：服务端不解析细节，但「这行为什么 draft」必须在行里看得见。"""
+    rights 进 payload（§3 1d 四键）：服务端不解析细节，但「这行为什么 draft」必须在
+    行里看得见——commercial_use 由许可证词表判（可发布白名单 = 我方确证的商用权）。
+    license 别名不再单列：rights 就是它的正式形态（一个事实一个键）。"""
     model_ref: dict[str, Any] = {"asset": entry.asset, "version": entry.version}
     if digest is not None:
         model_ref["hash"] = digest
@@ -336,7 +368,12 @@ def build_payload(entry: HerEntry, digest: str | None) -> dict[str, Any]:
         "name": entry.name,
         "tagline": entry.tagline,
         "model_ref": model_ref,
-        "license": {"id": entry.license_id, "origin": entry.origin},
+        "rights": {
+            "license_id": entry.license_id,
+            "provenance_url": entry.provenance_url,
+            "commercial_use": entry.license_id in PUBLISHABLE_LICENSES,
+            "scope_note": entry.origin,
+        },
         "thumbnail": "",
     }
 

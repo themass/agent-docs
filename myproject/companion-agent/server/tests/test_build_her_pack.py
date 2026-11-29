@@ -185,7 +185,11 @@ async def _deploy(sqlite_engine, tmp_path, **over):
     opts = {"role_id": "linche", "renderer": "layered", "pack_id": "linche-layers-v1",
             "version": 1, "name": "林澈·分层实验", "tagline": "M0 演练",
             "files": _files(), "entry_point": "manifest.json",
-            "cdn_base": "https://cdn.invalid", "out_dir": tmp_path}
+            "cdn_base": "https://cdn.invalid", "out_dir": tmp_path,
+            # deploy 直接写 published → §3 1d 写入口闸要求 rights 给全。演练包是自产的。
+            "rights": {"license_id": "own",
+                       "provenance_url": "https://github.com/themass/agent-docs",
+                       "commercial_use": True, "scope_note": "M0 演练包（自产分层）"}}
     opts.update(over)
     return await deploy_pack(SqlHerPackStore(sqlite_engine), **opts)
 
@@ -219,6 +223,15 @@ async def test_deploy_rerun_does_not_bump_pack_version(sqlite_engine, tmp_path):
 async def test_manifest_violation_never_reaches_the_db(sqlite_engine, tmp_path):
     with pytest.raises(AssetPackError):
         await _deploy(sqlite_engine, tmp_path, entry_point="not-in-tree.json")
+    assert await SqlHerPackStore(sqlite_engine).load("layered-linche-layers-v1") is None
+
+
+async def test_deploy_without_rights_never_reaches_the_db(sqlite_engine, tmp_path):
+    """deploy 直接写 published——§3 1d「缺 rights=不能 publish」在写入口拒，库里不落痕迹。"""
+    from companion.service.roles.hers import HerPayloadError
+
+    with pytest.raises(HerPayloadError, match="rights"):
+        await _deploy(sqlite_engine, tmp_path, rights=None)
     assert await SqlHerPackStore(sqlite_engine).load("layered-linche-layers-v1") is None
 
 

@@ -22,6 +22,7 @@ from tools.her_registry import (
     ENTRIES,
     LICENSE_VOCAB,
     PRODUCTION_RENDERERS,
+    PUBLISHABLE_LICENSES,
     RENDERER_VOCAB,
     HerEntry,
     build_payload,
@@ -36,6 +37,7 @@ from tools.her_registry import (
 def _entry(**over) -> HerEntry:
     base = dict(her_id="simple-unit-test-pack", name="测试", renderer="simple",
                 asset="unit-test-pack", version=1, license_id="own", origin="test",
+                provenance_url="https://github.com/themass/agent-docs",
                 pack_kind="zip")
     base.update(over)
     return HerEntry(**base)
@@ -143,7 +145,11 @@ async def test_seed_registers_everything_as_draft_by_default(sqlite_engine):
         assert rec.status == "draft"
         ref = rec.model_ref
         assert ref["asset"] == e.asset and ref["version"] == e.version
-        assert rec.payload["license"]["id"] == e.license_id  # 为什么 draft，行里看得见
+        assert rec.rights["license_id"] == e.license_id   # 为什么 draft，行里看得见
+        assert rec.rights["provenance_url"] == e.provenance_url
+        # §3 1d：commercial_use=false 的包不得进生产 seed——清单里的许可证直接决定
+        # payload.rights.commercial_use，生产 seed 的判定不用再看第二处。
+        assert rec.rights["commercial_use"] == (e.license_id in PUBLISHABLE_LICENSES)
 
     second = await seed_repo_hers(store)             # 重跑（每次部署都跑）不顶版本
     assert [r["pack_version"] for r in second] == [1] * len(second)

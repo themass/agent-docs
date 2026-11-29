@@ -17,6 +17,7 @@ payload 服务端不解析细节（model_ref/effects/stickers/voice_ref/thumbnai
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -28,13 +29,144 @@ from companion.db.schema import character_her, her_pack
 
 HER_STATUSES = ("draft", "published", "retired")
 
+#: 区 id 的词表——与端侧 WardrobeTouchReactions.ZONE_ID（^ [a-z][a-z0-9_.-]{0,63} $）
+#: 同一套。语义 id 同时是防抖、仲裁与上报 agent 的 key（§3 1b i）：词表漂一次，
+#: 服务端声明、端侧路由、上报词表三处同时塌，所以两处必须逐字符一致。
+ZONE_ID_RE = re.compile(r"[a-z][a-z0-9_.-]{0,63}")
+
+#: 触摸反应 cue 的封闭词表（§3 1b / 端侧 TouchCueKind）；未知 kind 报错不忽略——
+#: 忽略会让写错的声明静默变成「这一区没反应」（端侧 WardrobeTouchReactions 同判）。
+TOUCH_CUE_KINDS = frozenset({"cycle", "variant", "motion"})
+
+#: rights 的四键（§3 1d 定稿）：{license_id, provenance_url, commercial_use, scope_note}。
+RIGHTS_KEYS = frozenset({"license_id", "provenance_url", "commercial_use", "scope_note"})
+
 
 class HerPayloadError(ValueError):
     """payload 结构不合法（写入口拒绝）。"""
 
 
+def _validate_zone(zone: Any, index: int) -> dict[str, Any]:
+    """一个触摸区的契约校验（§3 1b）。错误逐条带下标——坏声明要能定位到区。"""
+    if not isinstance(zone, dict):
+        raise HerPayloadError(f"touch_zones[{index}] must be a mapping")
+    where = f"touch_zones[{index}]"
+    zone_id = zone.get("id")
+    if not isinstance(zone_id, str) or not ZONE_ID_RE.fullmatch(zone_id):
+        # id 是稳定、小集合、可枚举的语义词（不是几何名、不是 HitAreas[].Name）。
+        raise HerPayloadError(f"{where}.id must match ^[a-z][a-z0-9_.-]{{0,63}}$ "
+                              f"(stable semantic key), got {zone_id!r}")
+    where = f"{where}({zone_id})"
+
+    rects = zone.get("rects")
+    if not isinstance(rects, list) or not rects:
+        raise HerPayloadError(f"{where}.rects must be a non-empty list of "
+                              f"[x0,y0,x1,y1] (a declared zone without geometry is dead weight)")
+    for j, rect in enumerate(rects):
+        if (not isinstance(rect, list) or len(rect) != 4
+                or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in rect)):
+            raise HerPayloadError(f"{where}.rects[{j}] must be [x0,y0,x1,y1] numbers")
+        x0, y0, x1, y1 = (float(v) for v in rect)
+        if not (0.0 <= x0 and x1 <= 1.0 and 0.0 <= y0 and y1 <= 1.0) or x1 <= x0 or y1 <= y0:
+            # 归一化、正向；半开区间 [min,max) 的判据在端侧 TouchRect.inAxis，
+            # 这里不复述命中语义，只保证声明进得来（§3.5 迁移表：别在 mapper 里重新定义）。
+            raise HerPayloadError(f"{where}.rects[{j}] must be normalized within [0,1] "
+                                  f"with x0<x1 and y0<y1, got {rect!r}")
+
+    hit_area_ids = zone.get("hit_area_ids")
+    if hit_area_ids is not None:
+        if (not isinstance(hit_area_ids, list)
+                or any(not isinstance(v, str) or not v for v in hit_area_ids)):
+            raise HerPayloadError(f"{where}.hit_area_ids must be a list of non-empty strings "
+                                  f"(model3 HitAreas[].Id only — never Name)")
+
+    priority = zone.get("priority")
+    if "priority" in zone and (isinstance(priority, bool) or not isinstance(priority, int)):
+        raise HerPayloadError(f"{where}.priority must be an integer (lower wins), got {priority!r}")
+
+    reactions = zone.get("reactions")
+    if not isinstance(reactions, list) or not reactions:
+        raise HerPayloadError(f"{where}.reactions must be a non-empty list "
+                              f"(a zone without reactions is a dead field)")
+    for j, reaction in enumerate(reactions):
+        if not isinstance(reaction, dict):
+            raise HerPayloadError(f"{where}.reactions[{j}] must be a mapping")
+        kind = reaction.get("kind")
+        if kind not in TOUCH_CUE_KINDS:
+            raise HerPayloadError(f"{where}.reactions[{j}].kind must be one of "
+                                  f"{sorted(TOUCH_CUE_KINDS)}, got {kind!r}")
+        weight = reaction.get("weight", 1)
+        if isinstance(weight, bool) or not isinstance(weight, int) or weight <= 0:
+            raise HerPayloadError(f"{where}.reactions[{j}].weight must be a positive integer")
+        if kind in ("cycle", "variant") and not reaction.get("slot"):
+            raise HerPayloadError(f"{where}.reactions[{j}].{kind} needs a slot")
+        if kind == "variant" and not reaction.get("token"):
+            raise HerPayloadError(f"{where}.reactions[{j}].variant needs a token "
+                                  f"(reactions reference declared assets, never invent them)")
+        if kind == "motion" and not (reaction.get("motion_id") or reaction.get("motionId")):
+            raise HerPayloadError(f"{where}.reactions[{j}].motion needs motion_id")
+    return zone
+
+
+def _rects_overlap(a: list[float], b: list[float]) -> bool:
+    """严格相交：贴边（max == 对侧 min）不算重叠——半开区间让接缝不被双算（端侧同判据）。"""
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _validate_touch_zones(zones: list[Any]) -> None:
+    """touch_zones 全体校验：id 唯一 + 重叠必须有显式 priority（§3 1b ii）。
+
+    「全场每一家都是未声明的第一个赢」——我们不重演：任何一对区几何相交，
+    这两区都必须声明 priority（小的赢、同值按声明序）；不重叠时 priority 不是义务。
+    """
+    seen: dict[str, int] = {}
+    for i, zone in enumerate(zones):
+        zone_id = str(zone["id"])
+        if zone_id in seen:
+            # 语义 id 是仲裁的 key，重复 id 会让两处声明塌成一个（端侧同判）。
+            raise HerPayloadError(f"touch_zones[{i}]({zone_id}): 重复 id——语义 id 是防抖与"
+                                  f"仲裁的 key，必须唯一（首次出现在 touch_zones[{seen[zone_id]}]）")
+        seen[zone_id] = i
+
+    def explicit(zone: dict[str, Any]) -> bool:
+        return "priority" in zone
+
+    for i, a in enumerate(zones):
+        for j in range(i + 1, len(zones)):
+            b = zones[j]
+            overlapping = any(_rects_overlap(ra, rb)
+                              for ra in a["rects"] for rb in b["rects"])
+            if overlapping and not (explicit(a) and explicit(b)):
+                raise HerPayloadError(
+                    f"touch_zones[{i}]({a['id']}) overlaps touch_zones[{j}]({b['id']}) "
+                    f"without an explicit priority on both — 重叠必须有显式优先序"
+                    f"（小的赢，同值按声明序）")
+
+
+def _validate_rights(rights: Any) -> dict[str, Any]:
+    """rights 的形状校验（§3 1d）。draft 登记可以不带给；带了必须四键齐、类型对。"""
+    if not isinstance(rights, dict):
+        raise HerPayloadError("rights must be a mapping "
+                              "{license_id, provenance_url, commercial_use, scope_note}")
+    missing = RIGHTS_KEYS - set(rights)
+    if missing:
+        raise HerPayloadError(f"rights missing keys: {sorted(missing)}")
+    for key in ("license_id", "provenance_url", "scope_note"):
+        value = rights.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise HerPayloadError(f"rights.{key} must be a non-empty string")
+    if not isinstance(rights.get("commercial_use"), bool):
+        raise HerPayloadError("rights.commercial_use must be a boolean")
+    return dict(rights)
+
+
 def validate_payload(payload: Any) -> dict[str, Any]:
-    """最小的结构校验。细节归端上契约，这里只挡半截写入。"""
+    """写入口的结构校验。
+
+    两条字段级契约在这里收口（persona/her 分层 §3 2026-11-30 定稿）：
+    touch_zones 的区形状与优先序（1b）、rights 的四键（1d）。
+    其余细节（effects/stickers 目录项）仍归端上契约，这里只挡半截写入。
+    """
     if not isinstance(payload, dict):
         raise HerPayloadError("her payload must be a mapping")
     ref = payload.get("model_ref")
@@ -44,7 +176,34 @@ def validate_payload(payload: Any) -> dict[str, Any]:
         value = payload.get(key)
         if value is not None and not isinstance(value, list):
             raise HerPayloadError(f"{key} must be a list")
+
+    zones = payload.get("touch_zones")
+    if zones:
+        zones = [_validate_zone(z, i) for i, z in enumerate(zones)]
+        _validate_touch_zones(zones)
+        payload["touch_zones"] = zones
+
+    if payload.get("rights") is not None:
+        payload["rights"] = _validate_rights(payload["rights"])
     return payload
+
+
+def publish_gates(payload: dict[str, Any], her_id: str) -> None:
+    """status=published 的额外闸（§3 1d）。draft 登记宽、上架严。
+
+    「hash 只证明完整性，不证明有权分发」：
+    - 缺 rights 字段 = 不能 publish；
+    - commercial_use=false 的包不得进入生产 seed（published 即生产可见）。
+    违反直接抛，不静默降级。
+    """
+    rights = payload.get("rights")
+    if not isinstance(rights, dict) or not rights:
+        raise HerPayloadError(
+            f"{her_id}: cannot publish without rights (§3 1d: 缺字段=不能 publish——"
+            f"license_id/provenance_url/commercial_use/scope_note 四键缺一不可)")
+    if rights.get("commercial_use") is not True:
+        raise HerPayloadError(
+            f"{her_id}: rights.commercial_use=false 的包不得进入生产 seed（§3 1d）")
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +253,13 @@ class HerPackRecord:
     def stickers(self) -> list[Any]:
         value = self.payload.get("stickers")
         return list(value) if isinstance(value, list) else []
+
+    @property
+    def rights(self) -> dict[str, Any] | None:
+        """分发权利（§3 1d）。写入口已保证形状（validate_payload），读路径宽出：
+        库内旧行没有这个键时给 None——「这个包为什么不能上架」在详情里看得见。"""
+        value = self.payload.get("rights")
+        return dict(value) if isinstance(value, dict) and value else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +311,10 @@ class SqlHerPackStore:
         validate_payload(payload)
         if status not in HER_STATUSES:
             raise ValueError(f"unknown her status: {status}")
+        if status == "published":
+            # 上架闸（§3 1d）：rights 缺席 / commercial_use=false 都进不了生产。
+            # 放在 upsert 而不是只放在 CLI——卡播种、产线、手改库共用这一个写入口。
+            publish_gates(payload, her_id)
         now = datetime.now(UTC)
         async with self._engine.begin() as conn:
             row = (await conn.execute(select(her_pack).where(her_pack.c.her_id == her_id))
@@ -238,6 +408,9 @@ async def seed_from_cards(store: SqlHerPackStore, cards: dict[str, Any]) -> tupl
     her_id = ``<renderer>-<asset>``（asset 缺失用 role_id）。此后「换形象不换人格」
     只改绑定，不动卡。字符串 model_ref（历史形态 "default-chat"）不是呈现声明，
     与 ``renderer_of`` 同一口径跳过。幂等规则由 ``upsert``/``bind`` 保证。
+
+    卡播种直接写 published（现网现状），所以卡必须带 ``rights``（§3 1d）——缺了
+    当场抛 HerPayloadError，不静默把无权分发的包装进生产 seed。
     """
     seeded: list[str] = []
     skipped: list[str] = []
@@ -259,6 +432,9 @@ async def seed_from_cards(store: SqlHerPackStore, cards: dict[str, Any]) -> tupl
         card_voice = getattr(card, "voice_ref", None)
         if isinstance(card_voice, dict) and card_voice.get("voice_id"):
             payload["voice_ref"] = dict(card_voice)
+        card_rights = getattr(card, "rights", None)
+        if isinstance(card_rights, dict) and card_rights:
+            payload["rights"] = dict(card_rights)
         await store.upsert(her_id=her_id, renderer=renderer, payload=payload,
                            status="published", source="card")
         await store.bind(role_id=role_id, her_id=her_id, is_default=True)

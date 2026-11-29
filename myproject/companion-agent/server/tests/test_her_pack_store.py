@@ -23,6 +23,11 @@ def _payload(name="林澈·夏日", asset="linche-summer-v1", **extra) -> dict:
         "model_ref": {"asset": asset, "version": 1, "hash": "ab" * 32},
         "effects": [{"id": "fx_wave", "anchor": "head"}],
         "stickers": [],
+        # §3 1d：published 的包必须有 rights（写入口闸）——这些用例测幂等/版本对账，
+        # rights 给全才进得了库。契约本身的拒绝路径在 test_her_payload_contract.py。
+        "rights": {"license_id": "own",
+                   "provenance_url": "https://github.com/themass/agent-docs",
+                   "commercial_use": True, "scope_note": "test fixture"},
         "thumbnail": "https://cdn/thumb.webp",
     }
     data.update(extra)
@@ -139,7 +144,12 @@ async def test_unbound_role_has_no_default(sqlite_engine):
 # ---- seed_from_cards：角色卡 → 呈现实体的桥 -----------------------------------
 
 def _card(name: str, model_ref, voice_ref=None) -> dict:
-    data = {"name": name, "description": "一个人。"}
+    data = {"name": name, "description": "一个人。",
+            # 卡播种直接写 published——§3 1d 要求卡带 rights（拒绝路径见
+            # test_her_payload_contract.test_seed_from_cards_refuses_card_without_rights）。
+            "rights": {"license_id": "own",
+                       "provenance_url": "https://github.com/themass/agent-docs",
+                       "commercial_use": True, "scope_note": "test fixture"}}
     if model_ref is not None:
         data["model_ref"] = model_ref
     if voice_ref is not None:

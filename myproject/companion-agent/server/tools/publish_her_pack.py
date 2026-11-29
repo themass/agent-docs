@@ -72,7 +72,8 @@ async def publish(*, store, objects, tos_key_prefix: str, files: dict[str, bytes
                   pack_id: str, version: int, renderer: str, entry_point: str,
                   name: str, tagline: str, role_id: str | None,
                   thumbnail: Path | None, portrait: Path | None,
-                  source: str, accept: bool, license_id: str) -> dict[str, Any]:
+                  source: str, accept: bool, license_id: str,
+                  provenance_url: str = "", scope_note: str = "") -> dict[str, Any]:
     """完整发布链。返回 receipt（打印与 run log 都用它）。"""
     if renderer not in RENDERER_VOCAB:
         raise PublishError(f"renderer {renderer!r} 不在词表 {sorted(RENDERER_VOCAB)}")
@@ -82,6 +83,10 @@ async def publish(*, store, objects, tos_key_prefix: str, files: dict[str, bytes
             f"（可发布={sorted(PUBLISHABLE_LICENSES)}）；登记可以，上架不行")
     if license_id and license_id not in LICENSE_VOCAB:
         raise PublishError(f"unknown license id: {license_id!r}")
+    # rights（§3 1d）：登记可缺，上架必须有；给了 license 就必须给 provenance——
+    # 「追不到出处的资产连登记都不该收」（端侧 AssetManifest.kt 同一条纪律）。
+    if license_id and not provenance_url.strip():
+        raise PublishError("rights incomplete: --provenance-url 必填（有 --license 就有出处）")
 
     manifest, zip_bytes = build_asset_pack(files=files, pack_id=pack_id, version=version,
                                            renderer=renderer, entry_point=entry_point)
@@ -95,6 +100,15 @@ async def publish(*, store, objects, tos_key_prefix: str, files: dict[str, bytes
 
     payload = build_her_payload(name=name, tagline=tagline, pack_id=pack_id,
                                 version=version, pack_sha256=digest, cdn_base="")
+    if license_id:
+        # commercial_use 由许可证词表判（可发布白名单=确证的商用权）；published 时
+        # upsert 的 §3 1d 闸会再核一遍——两层各管各的（CLI 早报错，库写入口是底线）。
+        payload["rights"] = {
+            "license_id": license_id,
+            "provenance_url": provenance_url,
+            "commercial_use": license_id in PUBLISHABLE_LICENSES,
+            "scope_note": scope_note or f"published via publish_her_pack (source={source})",
+        }
     # 对象 key 进 payload（不加列不动迁移，head 仍 0005）；download_url 留空占位，
     # 真 URL 只在响应里现签——签名 URL 是 bearer secret，永不落库。
     payload["object_key"] = key
@@ -142,6 +156,10 @@ async def publish_main(argv: list[str] | None = None) -> int:
                         help="验收上架（status=published）；不填则 draft 登记")
     parser.add_argument("--license", default="",
                         help=f"--accept 必填；可发布={sorted(PUBLISHABLE_LICENSES)}")
+    parser.add_argument("--provenance-url", default="",
+                        help="rights.provenance_url（§3 1d）：有 --license 就必填——出处 URL")
+    parser.add_argument("--scope-note", default="",
+                        help="rights.scope_note：许可范围一句话（默认自动生成）")
     args = parser.parse_args(argv)
 
     from companion.bootstrap.database import make_engine, profile_for
@@ -176,7 +194,8 @@ async def publish_main(argv: list[str] | None = None) -> int:
                 renderer=args.renderer, entry_point=args.entry_point,
                 name=args.name or args.pack_id, tagline=args.tagline,
                 role_id=args.role_id, thumbnail=args.thumbnail, portrait=args.portrait,
-                source=args.source, accept=args.accept, license_id=args.license)
+                source=args.source, accept=args.accept, license_id=args.license,
+                provenance_url=args.provenance_url, scope_note=args.scope_note)
         except (AssetPackError, PublishError) as exc:
             print(f"发布失败：{exc}", file=sys.stderr)
             return 1

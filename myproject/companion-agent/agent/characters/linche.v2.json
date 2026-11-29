@@ -23,6 +23,12 @@
         "locale": "zh-CN",
         "voice_ref": {"provider": "volcengine", "voice_id": "saturn_zh_female_bingjiaojiejie_tob"},
         "model_ref": {"renderer": "simple", "asset": "linche-v1"},
+        "rights": {
+          "license_id": "own",
+          "provenance_url": "https://github.com/themass/agent-docs/blob/main/myproject/companion-agent/agent/characters/linche.v2.json",
+          "commercial_use": true,
+          "scope_note": "persona 文本改编自 agency-agents-zh（MIT，见 creator_notes）；呈现资产是随包自产分层纸偶 demo-avatar-v1（myandroidTest feature-companion assets）；音色为火山引擎商用 API 音色"
+        },
         "emotion_map": {
           "calm": "expression_calm",
           "joy": "expression_warm",
