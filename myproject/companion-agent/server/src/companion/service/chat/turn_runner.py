@@ -34,6 +34,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from companion.service.chat.heard import HeardRecord
 from companion.service.chat.lifecycle import DrainState
 from companion.service.turn.queue import TurnPhase
 from companion.agent.brain.steer import SteerInbox
@@ -134,6 +135,10 @@ class TurnOutcome:
     #: 打断时「已说出口」的文本前缀（契约 v2 §2.2）：按端侧 played_ms 折算的段前缀。
     #: 没有端侧上报时为 ``""``——after_turn 退回 assistant_text，与改动前一致。
     spoken_prefix: str = ""
+    #: heard 契约 2026-11-28 §5：端侧播放器证据（``heard_text``）在时带上整条记录。
+    #: after_turn 优先用它做 memory 手术（heard + 「[Interrupted by user]」）；
+    #: 老端（键缺失）为 ``None``，走 est_ms 回落的旧路径。
+    heard_record: HeardRecord | None = None
 
 
 AfterTurn = Callable[[TurnOutcome], Awaitable[None]]
@@ -574,18 +579,30 @@ class TurnRunner:
             log.exception("finish flush failed", extra={"turn_id": inp.turn_id})
         full = "".join(state.deltas)
         interrupted = state.cancelled or failed
-        # 打断前缀（契约 v2 §2.2）：房间 worker 在 barge 时把端侧 played_ms 折算成
-        # 字符数写进 turn:{tid}:prefix；这里只在取消的回合读一次。读不到就是 0，
-        # 线程补记退回全量——退回旧行为比按一个不可信的估计截断更安全。
-        prefix_chars = 0
+        # 打断前缀（契约 v2 §2.2 + heard 契约 2026-11-28 §5）：房间 worker 在 barge 时把
+        # 「已说出口」写进 turn:{tid}:prefix——端侧 heard_text 在场就是播放器证据（source=client，
+        # 原样采信），缺失才是按 played_ms 折算的 est_ms。这里只在取消的回合读一次。
+        # 读不到就退回全量——退回旧行为比按一个不可信的估计截断更安全。
+        heard_record: HeardRecord | None = None
         if state.cancelled and self._control is not None:
             reader = getattr(self._control, "read_spoken_prefix", None)
             if reader is not None:
                 try:
-                    prefix_chars = int(await reader(turn_id=inp.turn_id))
+                    heard_record = await reader(turn_id=inp.turn_id)
                 except Exception:  # noqa: BLE001 —— 前缀是旁路，读失败不改变回合结局
-                    prefix_chars = 0
-        prefix_text = full[:prefix_chars] if prefix_chars > 0 else ""
+                    heard_record = None
+        # 兼容旧签名（假对象按 v2 契约返回 int）：int 就是 est 口径的字符数。
+        if heard_record is not None and not isinstance(heard_record, HeardRecord):
+            heard_record = HeardRecord(text=None, chars=max(0, int(heard_record)),
+                                       source="est_ms", truncated=False, speech_id="",
+                                       played_ms=None, problems=())
+        prefix_chars = heard_record.chars if heard_record is not None else 0
+        # 线程补记的文本：client 证据直接用端侧原文（含空串——「一个字没播出」也是事实）；
+        # est 口径按 chars 在全量正文上截。
+        if heard_record is not None and heard_record.from_client:
+            prefix_text = heard_record.text or ""
+        else:
+            prefix_text = full[:prefix_chars] if prefix_chars > 0 else ""
         saved_id: int | None = None
         saved_alt_group: int | None = None
         append_failed = False
@@ -597,8 +614,15 @@ class TurnRunner:
         # 失败（failed）回合维持原行为——它的空行是 turn_failed 收尾的一部分，不在本次范围。
         if full or (failed and not state.cancelled):
             meta: dict[str, Any] = {"lc_ids": list(state.lc_ids)} if state.lc_ids else {}
-            if prefix_chars > 0:
-                # content 仍存全量（不丢信息）；前缀只进 meta，无需新列（基线守卫不受影响）。
+            if heard_record is not None:
+                # content 仍存全量（不丢信息，heard 契约 §5.3）；口径与前缀只进 meta，无需新列。
+                # heard_source: client = 端侧播放器证据；est_ms = 老端缺键的折算回落。
+                meta["heard_source"] = heard_record.source
+                meta["spoken_prefix_chars"] = prefix_chars
+                if heard_record.truncated:
+                    meta["heard_truncated"] = True
+            elif prefix_chars > 0:
+                # 旧路径（控制面只回 int 的部署）：维持原行为。
                 meta["spoken_prefix_chars"] = prefix_chars
             try:
                 saved = await self._messages.append(
@@ -643,7 +667,7 @@ class TurnRunner:
                                                               "message_id": mid})
 
         await self._notify(inp, state, saved_id=saved_id, text=full, interrupted=interrupted,
-                           failed=failed, spoken_prefix=prefix_text)
+                           failed=failed, spoken_prefix=prefix_text, heard_record=heard_record)
         # 收尾的最后一个事件、删回合状态、放锁，合成一次 Redis 往返。
         # 顺序有硬约束（事件先发、状态在放锁之前删），pipeline 按注册顺序执行所以不变。
         if append_failed:
@@ -699,7 +723,8 @@ class TurnRunner:
             log.exception("finish_lost release_lock failed", extra={"turn_id": inp.turn_id})
 
     async def _notify(self, inp: TurnInput, state: _RunState, *, saved_id: int | None, text: str,
-                      interrupted: bool, failed: bool, spoken_prefix: str = "") -> None:
+                      interrupted: bool, failed: bool, spoken_prefix: str = "",
+                      heard_record: HeardRecord | None = None) -> None:
         # 指标写在 after_turn 判断**之前**：after_turn 只在组合根装了收尾钩子时才有，
         # 拿它当开关会让这条指标在某些部署里静默消失，而回合的结局是任何部署都要看到的。
         ended = time.monotonic()
@@ -717,7 +742,7 @@ class TurnRunner:
             turn_id=inp.turn_id, user_message_ids=user_ids, user_text=inp.text,
             assistant_message_id=saved_id, assistant_text=text, interrupted=interrupted,
             cancelled=state.cancelled, failed=failed, lock_lost=state.lost, lc_ids=tuple(state.lc_ids),
-            spoken_prefix=spoken_prefix)
+            spoken_prefix=spoken_prefix, heard_record=heard_record)
         try:
             await self._after_turn(outcome)
         except Exception:  # noqa: BLE001 —— 收尾钩子失败不影响回合结果

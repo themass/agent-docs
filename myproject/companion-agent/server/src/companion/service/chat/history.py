@@ -22,6 +22,7 @@ from companion.service.history.summary import RESUMMARIZE_JOB
 CLEAR_LOCK_ATTEMPTS = 10
 CLEAR_LOCK_DELAY = 0.2
 from companion.agent.brain.conversation import ConversationStatePort, lc_assistant_id, lc_user_id
+from companion.service.chat.heard import HEARD_NOTE_TEXT, HeardRecord, interrupt_note_id
 from companion.service.jobs.port import JobStore
 from companion.db.port import MessageRecord, MessageStore
 from companion.service.turn.control import TurnControlPort
@@ -52,6 +53,7 @@ def lc_ids_of(message: MessageRecord) -> list[str]:
         return [lc_user_id(message.id)]
     ids = [str(i) for i in (message.meta or {}).get("lc_ids", []) if i]
     ids.append(lc_assistant_id(message.id))   # 中断回复的补记
+    ids.append(interrupt_note_id(message.id))  # heard 手术追加的 [Interrupted by user] 注记
     return ids
 
 
@@ -277,3 +279,30 @@ class HistoryService:
             return
         await self._conversation.append_assistant(
             session_id=session_id, lc_id=lc_assistant_id(assistant_message_id), text=text + INTERRUPTED_SUFFIX)
+
+    async def note_interrupted_heard(self, *, session_id: int, assistant_message_id: int | str,
+                                     record: HeardRecord) -> None:
+        """heard 契约 2026-11-28 §5.2 的 memory 手术（OLLMV ``basic_memory_agent.py:195-223`` 语义）。
+
+        端侧播放器证据在场时取代 est_ms 补记：线程里写 ``heard + "..."``，
+        再追加一条 user 注记 ``[Interrupted by user]``——下一轮模型读到的是她
+        **真说过的话**加「被打断」，而不是全部已生成文本。
+
+        - 注记恒追加（词面固定，进提示词契约）；id 用 :func:`interrupt_note_id`，
+          同一轮重复手术时按 id 合并天然幂等。
+        - ``heard=""``（一个字没播出）走 OLLMV 同款形态：线程助手痕迹写 ``"..."``
+          （切在开头的证据），不写空 content——空消息对 provider 是风险、对模型是噪声；
+          「一个字没播出」的事实在 DB meta（``heard_source=client`` /
+          ``spoken_prefix_chars=0``）里另有记录（§5.3）。
+        - 取消且零输出的回合没有 DB 行（empty-completion 规则，见 turn_runner），
+          ``assistant_message_id`` 传 turn id 字符串做锚——注记只进线程，不参与消息手术。
+        - 由回合收尾调用，此时回合仍持有会话锁，这里不再加锁。
+        """
+        if self._conversation is None or not record.from_client:
+            return
+        text = record.thread_text
+        if text:
+            await self._conversation.append_assistant(
+                session_id=session_id, lc_id=lc_assistant_id(assistant_message_id), text=text)
+        await self._conversation.append_user(
+            session_id=session_id, lc_id=interrupt_note_id(assistant_message_id), text=HEARD_NOTE_TEXT)

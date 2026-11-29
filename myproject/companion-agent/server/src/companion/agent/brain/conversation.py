@@ -46,6 +46,14 @@ class ConversationStatePort(Protocol):
         """补记一条助手消息（例如被中断的回复），让模型知道上一句说到了哪里。"""
         ...
 
+    async def append_user(self, *, session_id: int, lc_id: str, text: str) -> None:
+        """补记一条 user 注记（heard 手术的 ``[Interrupted by user]``，OLLMV 同款语义）。
+
+        注记不是消息表里的消息——它没有 DB 行，``lc_id`` 走 ``n`` 命名空间
+        （:func:`companion.service.chat.heard.interrupt_note_id`），历史手术按 id
+        清理时一起移除。"""
+        ...
+
     async def reset(self, *, session_id: int) -> int:
         """清空整个线程（含摘要），返回清掉的条数。用户「清空历史」时用：
         只清消息表不在这里清，模型下次回复还会引用被清掉的内容。"""

@@ -75,6 +75,9 @@ class Conversation:
     async def append_assistant(self, *, session_id, lc_id, text):
         self.appended.append((lc_id, text))
 
+    async def append_user(self, *, session_id, lc_id, text):
+        self.appended.append((lc_id, text))
+
 
 class Control:
     def __init__(self, free=True):
@@ -105,7 +108,9 @@ def _service(rows, ids, free=True):
 def test_lc_ids_cover_user_assistant_and_interrupted_note():
     assert lc_ids_of(_msg(3)) == ["m3"]
     assert lc_ids_of(_msg(4, role="system", kind="proactive")) == ["m4"]
-    assert lc_ids_of(_msg(5, role="assistant", meta={"lc_ids": ["run-1", "tool-1"]})) == ["run-1", "tool-1", "a5"]
+    # heard 手术的 [Interrupted by user] 注记走 n 命名空间（interrupt_note_id）：
+    # 删除这条助手回复时要连注记一起从线程里移除，否则模型仍看到「被打断」。
+    assert lc_ids_of(_msg(5, role="assistant", meta={"lc_ids": ["run-1", "tool-1"]})) == ["run-1", "tool-1", "a5", "n5"]
 
 
 async def test_delete_removes_the_message_from_the_thread_and_releases_the_lock():

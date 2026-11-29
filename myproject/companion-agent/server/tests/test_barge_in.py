@@ -46,14 +46,17 @@ class _Speech:
     def __init__(self) -> None:
         self.cancels: list[str] = []
         self.played: list[int | None] = []
+        self.heard: list = []
         self.fail = False
         self.prefix = None
 
-    async def cancel(self, reason: str = "user_barge_in", played_ms: int | None = None) -> None:
+    async def cancel(self, reason: str = "user_barge_in", played_ms: int | None = None,
+                     heard=None) -> None:
         if self.fail:
             raise RuntimeError("cancel boom")
         self.cancels.append(reason)
         self.played.append(played_ms)
+        self.heard.append(heard)
         return self.prefix
 
 
@@ -70,10 +73,11 @@ class _Pipeline:
 
 class _Control:
     def __init__(self) -> None:
-        self.prefixes: list[tuple[str, int]] = []
+        self.prefixes: list[tuple] = []
 
-    async def note_spoken_prefix(self, *, turn_id: str, chars: int) -> None:
-        self.prefixes.append((turn_id, chars))
+    async def note_spoken_prefix(self, *, turn_id: str, chars: int, text=None,
+                                 source="est_ms", truncated=False) -> None:
+        self.prefixes.append((turn_id, chars, text, source, truncated))
 
 
 def _bridge(sink: _Sink | None = None) -> ProtocolBridge:
@@ -191,7 +195,8 @@ async def test_relay_stops_generation_and_records_prefix():
 
     assert speech.played == [730]
     assert pipeline.cancels == 1
-    assert control.prefixes == [("T7", 4)]
+    # est 回落只带 chars（文本由收尾在全量正文上截）；来源记进元组。
+    assert control.prefixes == [("T7", 4, None, "est_ms", False)]
 
 
 @pytest.mark.asyncio

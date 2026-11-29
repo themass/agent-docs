@@ -4,11 +4,12 @@
 服务端这里要做三件事：
 
 1. ``AgentSession.interrupt()`` —— 截断正在播 / 正在生成的 TTS（框架路径）。
-2. ``SpeechPublisher.cancel(played_ms=...)`` —— 立刻发 ``control.cancel``，不等 TTS 生成器的
+2. ``SpeechPublisher.cancel(played_ms=..., heard=...)`` —— 立刻发 ``control.cancel``，不等 TTS 生成器的
    finally。LLM 已 ``say`` 但 TTS 还没挂上时，只靠 interrupt 不会走到
-   ``_speech_scoped`` 的 cancel 分支，墓碑会晚一拍。cancel 同时按端侧上报的
-   ``played_ms`` 算出「已说话前缀」，写进回合状态（``note_spoken_prefix``），
-   让回合收尾能把**说过的部分**补记进对话线程（契约 v2 §2.2）。
+   ``_speech_scoped`` 的 cancel 分支，墓碑会晚一拍。cancel 同时算出「已说话前缀」，
+   写进回合状态（``note_spoken_prefix``），让回合收尾能把**说过的部分**补记进对话线程
+   （契约 v2 §2.2；heard 契约 2026-11-28 §5：``args.heard_text`` 在场时直接用它——
+   端侧播放器证据优先，est_ms 折算只在键缺失时回落）。
 3. ``TurnPipeline.cancel()`` —— 停生成。只截音频不 ``send_cancel(turn_id)`` 的话，
    模型会继续把整段烧完（DeerFlow 侧继续产 token、继续计费）。
 
@@ -21,6 +22,8 @@ from __future__ import annotations
 import logging
 import time
 from typing import Any
+
+from companion.service.chat.heard import SOURCE_CLIENT, parse_heard
 
 logger = logging.getLogger(__name__)
 
@@ -98,17 +101,26 @@ class BargeInRelay:
         prefix = None
         if self._speech is not None:
             try:
+                # heard 观测的解析是纯函数（service.chat.heard）：键存在与否、字段合法性
+                # 在这里就分好类，publisher 只按结果选口径（端侧前缀 / est_ms 回落）。
                 prefix = await self._speech.cancel(reason="user_barge_in",
-                                                    played_ms=_played_ms(args))
+                                                    played_ms=_played_ms(args),
+                                                    heard=parse_heard(args))
                 cancelled = True
             except Exception as exc:  # noqa: BLE001
                 logger.warning("barge speech cancel failed: %s", exc)
 
         # 前缀要在停生成**之前**落进回合状态：cancel 一旦送达，TurnRunner 可能在
         # 下一个事件处就收尾，读前缀必须读得到。
+        # 落库是首次胜出（SET NX）：同一 speech_id 的重发带更晚的快照也不覆盖——
+        # 「以第一次入库为准」由 Redis 侧兜住跨 worker 的那一层（heard 契约 §2 规则 3）。
         if prefix is not None and self._control is not None and prefix.turn_id:
             try:
-                await self._control.note_spoken_prefix(turn_id=prefix.turn_id, chars=prefix.chars)
+                # est 回落只带 chars（文本由收尾在全量正文上截）；端侧证据带原文。
+                await self._control.note_spoken_prefix(
+                    turn_id=prefix.turn_id, chars=prefix.chars,
+                    text=prefix.text if prefix.source == SOURCE_CLIENT else None,
+                    source=prefix.source, truncated=prefix.truncated)
             except Exception as exc:  # noqa: BLE001 —— 前缀是旁路，不能拖停打断
                 logger.warning("barge note_spoken_prefix failed turn=%s: %s", prefix.turn_id, exc)
 

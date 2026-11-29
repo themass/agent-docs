@@ -436,15 +436,23 @@ def build_platform(settings: Settings, *, brain: Any = None, prompts: Any = None
                 turn_id=outcome.turn_id, session_id=outcome.session_id, owner_id=outcome.owner_id,
                 role_id=outcome.character_id, state=state, error_code="turn_failed" if outcome.failed else ""))
         # 拿着会话锁：补记中断的回复，让模型知道上一句说到哪里。
-        # 有「已说话前缀」时只补记她真正说出口的部分（契约 v2 §2.2）：全部已生成文本
-        # 里有一半以上可能根本没出声，喂给模型就是让它以为自己说完了那半句。
-        # 没有前缀（文字端回合、缺 played_ms）时退回全量，与改动前一致。
-        if outcome.interrupted and outcome.assistant_message_id and not outcome.lock_lost:
-            noted = outcome.spoken_prefix or outcome.assistant_text
-            if noted.strip():
-                await history.note_interrupted(session_id=outcome.session_id,
-                                               assistant_message_id=outcome.assistant_message_id,
-                                               text=noted)
+        # heard 契约 2026-11-28 §5：端侧播放器证据（heard_text）在时做 OLLMV 式手术——
+        # 线程写 heard + 「[Interrupted by user]」，下一轮模型读到的是她**真说过的话**。
+        # 取消但零输出的回合没有 DB 行（empty-completion 规则）：手术照做，锚用 turn_id。
+        # 证据缺失（老端）退回 v2 §2.2 的 est_ms 口径：只补记折算前缀；再没有才退回全量。
+        if outcome.interrupted and not outcome.lock_lost:
+            if outcome.heard_record is not None and outcome.heard_record.from_client:
+                await history.note_interrupted_heard(
+                    session_id=outcome.session_id,
+                    assistant_message_id=outcome.assistant_message_id if outcome.assistant_message_id is not None
+                    else outcome.turn_id,
+                    record=outcome.heard_record)
+            elif outcome.assistant_message_id:
+                noted = outcome.spoken_prefix or outcome.assistant_text
+                if noted.strip():
+                    await history.note_interrupted(session_id=outcome.session_id,
+                                                   assistant_message_id=outcome.assistant_message_id,
+                                                   text=noted)
         # 记忆写入放到后台任务：回合不等它。
         if recorders and not outcome.failed and outcome.user_text.strip():
             await jobs.enqueue(kind=MEMORY_RECORD_JOB, payload={

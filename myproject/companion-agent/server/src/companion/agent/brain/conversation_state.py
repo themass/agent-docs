@@ -51,6 +51,9 @@ class DeerFlowConversationState:
     async def append_assistant(self, *, session_id: int, lc_id: str, text: str) -> None:
         await self._update(session_id, {"messages": [AIMessage(id=lc_id, content=text)]})
 
+    async def append_user(self, *, session_id: int, lc_id: str, text: str) -> None:
+        await self._update(session_id, {"messages": [HumanMessage(id=lc_id, content=text)]})
+
     async def reset(self, *, session_id: int) -> int:
         present = await self.present_ids(session_id=session_id)
         if present:

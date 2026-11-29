@@ -641,3 +641,85 @@ async def test_a_turn_with_output_ends_with_message_done_and_no_error(control, r
         assert "message.done" in names
     finally:
         await _cleanup(redis_client, sid)
+
+
+# ---- heard 前缀落库（契约 2026-11-28 §2 规则 3：首次胜出；§7：降级可观测）----
+
+
+async def test_note_spoken_prefix_roundtrips_client_evidence(control, redis_client):
+    """端侧证据原文过 Redis 一圈不打折：text/chars/source/truncated 原样读回。
+
+    空串前缀同样是证据（「一个字没播出」）：读回 from_client=True、text==""，
+    不是 None——键缺失（None）与空证据（record 带空 text）分得开。
+    """
+    from companion.service.chat.heard import SOURCE_CLIENT
+    from companion.service.turn.redis_control import prefix_key
+
+    tid = "HEARDRT"
+    try:
+        await control.note_spoken_prefix(turn_id=tid, chars=3, text="她说出",
+                                         source=SOURCE_CLIENT, truncated=True)
+        rec = await control.read_spoken_prefix(turn_id=tid)
+        assert rec is not None
+        assert rec.text == "她说出" and rec.chars == 3
+        assert rec.from_client and rec.truncated
+
+        await control.note_spoken_prefix(turn_id=f"{tid}0", chars=0, text="", source=SOURCE_CLIENT)
+        rec2 = await control.read_spoken_prefix(turn_id=f"{tid}0")
+        assert rec2 is not None and rec2.from_client and rec2.text == "" and rec2.chars == 0
+        assert await control.read_spoken_prefix(turn_id=f"{tid}X") is None  # 没写过 = None
+    finally:
+        await redis_client.delete(prefix_key(tid), prefix_key(f"{tid}0"), prefix_key(f"{tid}X"))
+
+
+async def test_note_spoken_prefix_first_wins_against_later_resend(control, redis_client):
+    """SET NX：跨进程那一层的幂等闸——重发带更晚的快照不覆盖第一次入库的。
+
+    进程内的 decide_heard / open_speech_id 挡同一 worker；这里挡多房间 worker 竞写
+    同一个 turn（barge_in 落在另一个进程）。与纯决策层的首次胜出同向。
+    """
+    from companion.service.chat.heard import SOURCE_CLIENT
+    from companion.service.turn.redis_control import prefix_key
+
+    tid = "HEARDNX"
+    try:
+        await control.note_spoken_prefix(turn_id=tid, chars=2, text="只说", source=SOURCE_CLIENT)
+        await control.note_spoken_prefix(turn_id=tid, chars=5, text="只说一句完", source=SOURCE_CLIENT)
+        rec = await control.read_spoken_prefix(turn_id=tid)
+        assert rec is not None
+        assert rec.text == "只说" and rec.chars == 2
+    finally:
+        await redis_client.delete(prefix_key(tid))
+
+
+async def test_read_spoken_prefix_accepts_legacy_bare_int(control, redis_client):
+    """升级窗口兼容：本刀之前写的裸字符数按 est 口径读，不假降级、不丢前缀。
+
+    在途回合的 prefix 键 TTL 一小时——新版上线时旧值还在。按 est_ms 收下，
+    收尾照旧在全量正文上按 chars 截。
+    """
+    from companion.service.turn.redis_control import prefix_key
+
+    tid = "HEARDLEG"
+    try:
+        await redis_client.set(prefix_key(tid), "7", ex=3600)
+        rec = await control.read_spoken_prefix(turn_id=tid)
+        assert rec is not None and rec.chars == 7
+        assert rec.source == "est_ms" and rec.text is None and not rec.from_client
+    finally:
+        await redis_client.delete(prefix_key(tid))
+
+
+async def test_read_spoken_prefix_garbage_is_none_with_warning(control, redis_client, caplog):
+    """禁静默无效：读不懂要显式可见——返回 None（上层退回全量）且日志留名，不抛。"""
+    from companion.service.turn.redis_control import prefix_key
+
+    tid = "HEARDGARB"
+    try:
+        await redis_client.set(prefix_key(tid), "{not json", ex=3600)
+        with caplog.at_level("WARNING", logger="companion.service.turn.redis_control"):
+            rec = await control.read_spoken_prefix(turn_id=tid)
+        assert rec is None
+        assert any("unreadable" in r.getMessage() for r in caplog.records)
+    finally:
+        await redis_client.delete(prefix_key(tid))

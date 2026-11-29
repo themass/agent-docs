@@ -17,10 +17,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Sequence
 from typing import Any
 
+from companion.service.chat.heard import SOURCE_EST, HeardRecord
 from companion.service.turn.queue import DEFAULT_STEER_ENABLED, Disposition, TurnPhase
+
+logger = logging.getLogger(__name__)
 
 # 共用的 Redis：所有键带 ca: 前缀，与 job-come 的 jc:… 区分（不清库、不占用别的 db）。
 KEY_PREFIX = "ca:"
@@ -219,16 +223,49 @@ class RedisTurnControl:
     async def send_cancel(self, *, turn_id: str) -> None:
         await self._r.xadd(ctl_key(turn_id), {"kind": "cancel"}, maxlen=100, approximate=True)
 
-    async def note_spoken_prefix(self, *, turn_id: str, chars: int) -> None:
-        """barge 时房间 worker 写入的前缀字符数（幂等：后写覆盖）。回合结束后过期即可。"""
-        await self._r.set(prefix_key(turn_id), str(max(0, int(chars))), ex=3600)
+    async def note_spoken_prefix(self, *, turn_id: str, chars: int, text: str | None = None,
+                                 source: str = SOURCE_EST, truncated: bool = False) -> None:
+        """barge 时房间 worker 写入的已播前缀（heard 契约 §2 规则 3：**首次胜出**）。
 
-    async def read_spoken_prefix(self, *, turn_id: str) -> int:
+        ``SET NX``：同一 speech 的重复回传（网络重发、VAD 连发漏进冷却外）带更晚的
+        快照也不覆盖第一次入库的——幂等由 Redis 兜住跨进程那一层，进程内的裁决在
+        :func:`companion.service.chat.heard.decide_heard`。回合结束后过期即可。
+        """
+        payload = json.dumps({"chars": max(0, int(chars)), "text": text, "source": source,
+                              "truncated": bool(truncated)}, ensure_ascii=False)
+        await self._r.set(prefix_key(turn_id), payload, nx=True, ex=3600)
+
+    async def read_spoken_prefix(self, *, turn_id: str) -> HeardRecord | None:
+        """回合收尾读一次前缀记录。读不到 / 读不懂返回 ``None``——上层退回全量。
+
+        读不懂（旧格式残留、半写坏值）也要能分得开：那是**降级**，记日志。
+        est 记录只有 chars（文本由收尾在全量正文上截），client 记录带端侧原文。
+        """
         raw = await self._r.get(prefix_key(turn_id))
+        if not raw:
+            return None
+        text_s = _s(raw)
         try:
-            return max(0, int(_s(raw))) if raw else 0
-        except (TypeError, ValueError):
-            return 0
+            data = json.loads(text_s)
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            chars = max(0, int(data.get("chars", 0)))
+            text = data.get("text")
+            if text is not None and not isinstance(text, str):
+                text = None
+            source = data.get("source") or SOURCE_EST
+            truncated = bool(data.get("truncated", False))
+        else:
+            # 旧格式（本刀之前写的裸字符数）：升级窗口里在途回合的键 TTL 还有 1 小时，
+            # 读不懂会白白退化成「退回全量」。按 est_ms 口径收下，不记降级。
+            try:
+                chars, text, source, truncated = max(0, int(text_s)), None, SOURCE_EST, False
+            except (TypeError, ValueError) as exc:
+                logger.warning("spoken prefix unreadable turn=%s: %s", turn_id, exc)
+                return None
+        return HeardRecord(text=text, chars=chars, source=source, truncated=truncated,
+                           speech_id="", played_ms=None, problems=())
 
     # ---- 正文缓冲（首连快照与崩溃回收用）----
 
