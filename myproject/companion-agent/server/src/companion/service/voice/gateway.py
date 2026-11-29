@@ -9,9 +9,14 @@
 3. **故障切换**。连续失败 N 次后切到备用供应商，每次切换都记日志。
 4. **有限预取**。上一句在播的时候，下一句已经在合成（见 ``_tts``）。这是首句之后
    各句之间的空档唯一的来源：串行时句 k+1 要等句 k 的音频全吐完才开始合成。
+5. **每句超时 + 降级 + 队列 drain**（延迟刀 C3 §2.3）。单句合成超过
+   ``task_timeout_s`` 就重试一次，再失败就丢掉这一句继续跑后面的句子——一句吊死
+   不能把整回合的首响拖到 12s。判据与预算都在 ``tts_timeout.TtsDeliveryLedger``
+   里，网关只负责执行。
 
 不做的事：不转码、不改采样率、不重放已经吐出去的音频。半句音频已经发给客户端
-再换供应商会混音色，比报错更糟，所以只在「一个音频块都还没吐」时才重试。
+再换供应商会混音色，比报错更糟，所以只在「一个音频块都还没吐」时才重试——
+超时也一样：**已经开始出音频的尝试不重试**，重来一遍是同一段话播两次。
 """
 
 from __future__ import annotations
@@ -19,12 +24,19 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from collections.abc import AsyncIterator, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from companion.agent.text.splitter import SentenceSplitter
 from companion.service.voice.port import AudioChunk, Transcript, UnknownVoiceProvider, VoiceProvider, VoiceProviderError, VoiceRef, VoiceUnavailable
+from companion.service.voice.tts_timeout import (
+    DEFAULT_TTS_TASK_RETRIES,
+    DEFAULT_TTS_TASK_TIMEOUT_S,
+    DEFAULT_TTS_TURN_TIMEOUT_S,
+    TtsDeliveryLedger,
+)
 
 log = logging.getLogger("companion.voice")
 
@@ -84,6 +96,9 @@ class VoiceGateway:
         max_phrase_chars: int = DEFAULT_MAX_PHRASE_CHARS,
         cache_capacity: int = DEFAULT_CACHE_CAPACITY,
         prefetch_sentences: int = DEFAULT_PREFETCH_SENTENCES,
+        task_timeout_s: float | None = DEFAULT_TTS_TASK_TIMEOUT_S,
+        turn_timeout_s: float | None = DEFAULT_TTS_TURN_TIMEOUT_S,
+        task_retries: int = DEFAULT_TTS_TASK_RETRIES,
     ) -> None:
         if not providers:
             raise ValueError("VoiceGateway 至少需要一个供应商")
@@ -93,6 +108,13 @@ class VoiceGateway:
             raise ValueError("max_phrase_chars must be positive")
         if prefetch_sentences < 0:
             raise ValueError("prefetch_sentences must not be negative")
+        if task_retries < 0:
+            raise ValueError("task_retries must not be negative")
+        # 超时值的语义在 tts_timeout.TtsDeliveryLedger 里；这里只做「配了就必须是
+        # 正数」的早失败，避免到第一次合成才报错。
+        for name, value in (("task_timeout_s", task_timeout_s), ("turn_timeout_s", turn_timeout_s)):
+            if value is not None and value <= 0:
+                raise ValueError(f"{name} must be positive or None")
         self._providers: dict[str, VoiceProvider] = dict(providers)
         self._primary = primary
         self._secondary = secondary
@@ -101,6 +123,9 @@ class VoiceGateway:
         self._max_phrase_chars = max_phrase_chars
         self._cache_capacity = cache_capacity
         self._prefetch_sentences = prefetch_sentences
+        self._task_timeout_s = task_timeout_s
+        self._turn_timeout_s = turn_timeout_s
+        self._task_retries = task_retries
 
         self._cache: dict[tuple[str, str, str], tuple[AudioChunk, ...]] = {}
         # 每个方向记住「已经切到谁了」。按方向分开：TTS 出事不代表 ASR 也出事。
@@ -108,6 +133,8 @@ class VoiceGateway:
         self._consecutive: dict[str, int] = {}
         self.switches: list[ProviderSwitch] = []
         self.cache_hits = 0
+        # 超时降级掉过多少句（跨回合累计）。运维口径：非零就说明有回合的音频链上有洞。
+        self.sentences_dropped = 0
 
     # ---- 查询 ----
 
@@ -138,11 +165,21 @@ class VoiceGateway:
         self._resolve(voice_ref.provider)
         return self._tts(text_stream, voice_ref)
 
+    def _new_budget(self) -> _TurnBudget:
+        """一条流一本账：回合兜底从这条流的第一句开始计时，不跨流复用。"""
+        return _TurnBudget.start(
+            TtsDeliveryLedger(
+                task_timeout_s=self._task_timeout_s,
+                turn_timeout_s=self._turn_timeout_s,
+                max_retries=self._task_retries,
+            )
+        )
+
     async def _tts(
         self, text_stream: AsyncIterator[str], voice_ref: VoiceRef
     ) -> AsyncIterator[AudioChunk]:
         if self._prefetch_sentences == 0:
-            async for chunk in self._tts_serial(text_stream, voice_ref):
+            async for chunk in self._tts_serial(text_stream, voice_ref, self._new_budget()):
                 yield chunk
             return
 
@@ -157,11 +194,12 @@ class VoiceGateway:
         #
         # 每槽单独排队而不是先攒整句：供应商中途失败时，已经吐出的块仍按原顺序到达
         # 调用方、之后才报错（「不撤回已吐音频」的不变式与串行版一致）。
+        budget = self._new_budget()
         pending: "asyncio.Queue[_SentenceSlot | None]" = asyncio.Queue()
         window = asyncio.Semaphore(1 + self._prefetch_sentences)
         feeder_error: list[BaseException | None] = [None]
         feeder = asyncio.create_task(
-            self._feed_sentences(text_stream, voice_ref, pending, window, feeder_error)
+            self._feed_sentences(text_stream, voice_ref, pending, window, feeder_error, budget)
         )
         current: _SentenceSlot | None = None
         try:
@@ -203,17 +241,85 @@ class VoiceGateway:
             await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _tts_serial(
-        self, text_stream: AsyncIterator[str], voice_ref: VoiceRef
+        self, text_stream: AsyncIterator[str], voice_ref: VoiceRef, budget: _TurnBudget
     ) -> AsyncIterator[AudioChunk]:
-        """严格串行路径（``prefetch_sentences=0``）：句 k 全吐完才开始句 k+1。"""
+        """严格串行路径（``prefetch_sentences=0``）：句 k 全吐完才开始句 k+1。
+
+        超时降级在这里同样生效——回退开关只回退「并行」，不回退「一句吊死拖垮整回合」
+        的保护。
+        """
         splitter = SentenceSplitter()
         async for text in text_stream:
             for sentence in splitter.feed(text):
-                async for chunk in self._one_sentence(sentence, voice_ref):
+                async for chunk in self._synthesize(sentence, voice_ref, budget):
                     yield chunk
         for sentence in splitter.flush():
-            async for chunk in self._one_sentence(sentence, voice_ref):
+            async for chunk in self._synthesize(sentence, voice_ref, budget):
                 yield chunk
+
+    async def _synthesize(
+        self, sentence: str, voice_ref: VoiceRef, budget: _TurnBudget
+    ) -> AsyncIterator[AudioChunk]:
+        """一句的超时保护合成：正常出声照吐，超时按 ``TtsDeliveryLedger`` 的判据降级。
+
+        降级 = 这一句一个字节都不（再）出，然后**继续**：不抛错、不卡后面的句子。
+        字幕早在 ``speech.seg`` 发过，所以「文本直发」是自动成立的；缺口只由
+        ``sentences_dropped`` 记账。供应商故障（非超时）不经过这里——它照旧从
+        ``_one_sentence`` 抛给调用方，故障切换的审计不被降级污染。
+        """
+        if not budget.allow(attempt=1):
+            self._drop(sentence, reason="turn budget")
+            return
+        attempt = 1
+        while True:
+            emitted = False
+            try:
+                async for chunk in self._guarded(self._one_sentence(sentence, voice_ref), budget):
+                    emitted = True
+                    yield chunk
+                return
+            except TimeoutError as exc:
+                log.warning(
+                    "tts task timeout sentence=%r attempt=%d emitted=%s after_ms=%s",
+                    _clip(sentence), attempt, emitted,
+                    int((time.monotonic() - budget.started) * 1000),
+                )
+                if not budget.retry(attempt=attempt, exc=exc, emitted=emitted):
+                    self._drop(sentence, reason=f"timeout (attempt {attempt})")
+                    return
+                attempt += 1
+
+    async def _guarded(
+        self, chunks: AsyncIterator[AudioChunk], budget: _TurnBudget
+    ) -> AsyncIterator[AudioChunk]:
+        """给每一次「等下一个音频块」上表。
+
+        表只套在**等待**上：出块之后重新计时。这样 200 字的长句（合成本来就要按音频
+        长度吐块）不会被误杀，而冷连接的「首块迟迟不来」和合成中途吊死会被切掉——
+        实测 ``first_frame_ms`` min 1.2 / max 12.6 的差异正是前者。
+
+        超时是 ``asyncio.timeout_at`` 取消 ``__anext__`` 得到的 TimeoutError：它会把
+        CancelledError 送进供应商生成器（它的 ``finally`` 因此能关连接），与我们自己要
+        被取消时走的 CancelledError 是两条路，不会混。
+        """
+        agen = chunks.__aiter__()
+        while True:
+            deadline = budget.next_deadline()
+            try:
+                if deadline is None:
+                    chunk = await agen.__anext__()
+                else:
+                    async with asyncio.timeout_at(deadline):
+                        chunk = await agen.__anext__()
+            except StopAsyncIteration:
+                return
+            except TimeoutError:
+                # 半路停住的合成必须关干净：它占着供应商的连接。
+                aclose = getattr(agen, "aclose", None)
+                if aclose is not None:
+                    await aclose()
+                raise
+            yield chunk
 
     async def _drain_slot(self, slot: _SentenceSlot) -> AsyncIterator[AudioChunk]:
         """按序吐完一个槽的全部音频；槽内错误在已吐块之后重抛（与串行版一致）。"""
@@ -232,15 +338,16 @@ class VoiceGateway:
         pending: "asyncio.Queue[_SentenceSlot | None]",
         window: asyncio.Semaphore,
         feeder_error: list[BaseException | None],
+        budget: _TurnBudget,
     ) -> None:
         """断句 + 排槽。文本流出错也先让已排的槽播完，错误最后由主循环重抛。"""
         splitter = SentenceSplitter()
         try:
             async for text in text_stream:
                 for sentence in splitter.feed(text):
-                    await self._offer(sentence, voice_ref, pending, window)
+                    await self._offer(sentence, voice_ref, pending, window, budget)
             for sentence in splitter.flush():
-                await self._offer(sentence, voice_ref, pending, window)
+                await self._offer(sentence, voice_ref, pending, window, budget)
         except asyncio.CancelledError:
             # 取消必须能穿透（与 _one_sentence 同一条纪律）。
             raise
@@ -256,18 +363,28 @@ class VoiceGateway:
         voice_ref: VoiceRef,
         pending: "asyncio.Queue[_SentenceSlot | None]",
         window: asyncio.Semaphore,
+        budget: _TurnBudget,
     ) -> None:
         # 先抢名额再排槽：在途（正在播 + 已排未播）的合成永远不超过 1 + prefetch 句。
         await window.acquire()
         slot = _SentenceSlot(queue=asyncio.Queue(maxsize=MAX_BUFFERED_CHUNKS))
-        slot.task = asyncio.create_task(self._produce(sentence, voice_ref, slot))
+        if not budget.allow(attempt=1):
+            # 回合兜底过期：这一句干脆不起合成。槽照排（占名额、立即排空），
+            # 顺序与背压都不变——降级只影响这一句有没有声音。
+            self._drop(sentence, reason="turn budget")
+            slot.queue.put_nowait(_SlotEnd(None))
+            pending.put_nowait(slot)
+            return
+        slot.task = asyncio.create_task(self._produce(sentence, voice_ref, slot, budget))
         pending.put_nowait(slot)
 
-    async def _produce(self, sentence: str, voice_ref: VoiceRef, slot: _SentenceSlot) -> None:
-        """合成一句，把块推进槽的有界队列。故障切换、缓存与「未吐字节才重试」都在
-        ``_one_sentence`` 里——与串行版共用同一段逻辑，不分叉。"""
+    async def _produce(
+        self, sentence: str, voice_ref: VoiceRef, slot: _SentenceSlot, budget: _TurnBudget
+    ) -> None:
+        """合成一句（带超时降级），把块推进槽的有界队列。故障切换、缓存与
+        「未吐字节才重试」都在 ``_one_sentence`` 里——与串行版共用同一段逻辑，不分叉。"""
         try:
-            async for chunk in self._one_sentence(sentence, voice_ref):
+            async for chunk in self._synthesize(sentence, voice_ref, budget):
                 # 队列满时停在这里：预取的是提前合成，不是无限攒音频。
                 await slot.queue.put(_SlotChunk(chunk))
             await slot.queue.put(_SlotEnd(None))
@@ -322,6 +439,15 @@ class VoiceGateway:
                 cache_key(voice_ref, provider_name, text),
                 tuple(collected),
             )
+
+    def _drop(self, sentence: str, *, reason: str) -> None:
+        """这一句没有音频了。记账 + 一行日志，然后照常往下走——不抛错。
+
+        日志行是给现网 grep 用的（方案 §2.3 要求 `tts task timeout`）；
+        `sentences_dropped` 是给「这一回合的音频链上有洞」留的可查口径。
+        """
+        self.sentences_dropped += 1
+        log.warning("tts sentence dropped sentence=%r reason=%s", _clip(sentence), reason)
 
     async def precache(self, phrases: Iterable[str], voice_ref: VoiceRef) -> int:
         """预热固定短句（问候语）。返回写入缓存条数。
@@ -473,6 +599,45 @@ class VoiceGateway:
             oldest = next(iter(self._cache))
             self._cache.pop(oldest, None)
         self._cache[key] = chunks
+
+
+@dataclass
+class _TurnBudget:
+    """一条音频流的超时账本：`TtsDeliveryLedger` 的判据 + 这条流自己的起点。
+
+    回合兜底从**这条流的第一句**计时，不是从网关创建计时——网关是常驻的，跨回合复用
+    一本账会让第二句之后的所有回合一律「预算耗尽」。
+    """
+
+    ledger: TtsDeliveryLedger
+    started: float
+    turn_deadline: float | None
+
+    @classmethod
+    def start(cls, ledger: TtsDeliveryLedger) -> "_TurnBudget":
+        now = time.monotonic()
+        return cls(ledger=ledger, started=now, turn_deadline=ledger.turn_deadline(now))
+
+    def remaining(self) -> float | None:
+        return self.ledger.remaining_budget(self.turn_deadline, time.monotonic())
+
+    def allow(self, *, attempt: int) -> bool:
+        return self.ledger.allow_attempt(attempt=attempt, remaining_budget_s=self.remaining())
+
+    def retry(self, *, attempt: int, exc: BaseException | None, emitted: bool) -> bool:
+        return self.ledger.retry_on_timeout(
+            attempt=attempt, exc=exc, remaining_budget_s=self.remaining(), emitted=emitted
+        )
+
+    def next_deadline(self) -> float | None:
+        """下一个音频块最迟该到、以及这一次等待最长可以停多久。"""
+        return self.ledger.attempt_deadline(time.monotonic())
+
+
+def _clip(text: str, limit: int = 40) -> str:
+    """日志里的句子截断：一整段转写会把日志行冲垮。"""
+    text = text.strip()
+    return text if len(text) <= limit else text[:limit] + "…"
 
 
 def _as_provider_error(exc: Exception, provider_name: str, direction: str) -> VoiceProviderError:
