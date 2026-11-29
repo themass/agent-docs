@@ -77,19 +77,80 @@ def test_a_follow_up_quoting_the_candidates_number_counts_as_quoting():
 
 
 def test_a_follow_up_with_no_number_and_no_words_still_fails():
-    # The number rule must not become a free pass: a re-ask quoting nothing,
-    # following a non-answer, is exactly what the check is for.
+    # The number rule must not become a free pass. (Rewritten 2026-11-29: the candidate
+    # turn is now a real answer — after a deflection there is nothing to quote and a new
+    # question is the right move, which the deflection test below pins separately.)
     events = [
         say(GREETING),
-        hear("我没有补充了，请继续。"),
+        hear("我做过一场发帖打卡活动，活动期间发帖作者数环比 +18%。"),
         call("jc_mock_ask", stem="请分享一次你在数据复盘时需要做出取舍的经历", kind="followup"),
         say("请分享一次你在数据复盘时需要做出取舍的经历？"),
-        hear("我没有补充了，请继续。"),
+        hear("我印象很深的一次是决定要不要砍掉一个渠道。"),
         call("jc_mock_open_qa"),
         say("我问完了，你有什么想问的？"),
         call("jc_mock_end", reason="completed"),
     ]
     assert "follow_up_quotes_the_candidate" in names(failures(check_interviewer(events)))
+
+
+def test_a_follow_up_after_a_deflected_answer_may_ask_a_fresh_question():
+    # Production acceptance 2026-11-29: 25 of the 41 flagged follow-ups were asked right
+    # after the candidate deflected ("没有补充", "请继续"). There is no content to quote;
+    # asking a new question is the playbook's move, and the checklist was calling it a
+    # defect 25 times.
+    events = [
+        say(GREETING),
+        hear("这段经历我不太方便细讲。"),
+        call("jc_mock_ask", stem="好，那我们换一个：讲一次你和一个不太配合的合作方推进项目的经历",
+             kind="followup"),
+        say("好，那我们换一个：讲一次你和一个不太配合的合作方推进项目的经历？"),
+        hear("我讲一个跨部门对账的项目。"),
+        call("jc_mock_open_qa"),
+        say("我问完了，你有什么想问的？"),
+        call("jc_mock_end", reason="completed"),
+    ]
+    assert "follow_up_quotes_the_candidate" not in names(failures(check_interviewer(events)))
+
+
+def test_a_follow_up_grounded_by_a_pointing_word_counts_as_quoting():
+    # Same run: 8 follow-ups grounded the question in the answer by reference —
+    # "根据这个发现，…", "这张表里的数字是怎么来的" — sharing no four-character run with
+    # what the candidate said. A demonstrative plus a noun the candidate used is pointing
+    # at their words, not inventing new ones.
+    events = [
+        say(GREETING),
+        hear("我复盘后发现最大的问题是凌晨的批量任务把白天的接口拖慢了。"),
+        call("jc_mock_ask", stem="根据这个发现，你们把调整固化到什么流程里了", kind="followup"),
+        say("根据这个发现，你们把调整固化到什么流程里了？"),
+        hear("我们把任务错峰写进了发布 checklist。"),
+        call("jc_mock_open_qa"),
+        say("我问完了，你有什么想问的？"),
+        call("jc_mock_end", reason="completed"),
+    ]
+    assert "follow_up_quotes_the_candidate" not in names(failures(check_interviewer(events)))
+
+
+def test_a_follow_up_that_repeats_an_earlier_question_is_caught_by_its_own_check():
+    # The other 9 of the 41: the follow-up re-asked a question already on the record,
+    # verbatim or near-verbatim. That is a real defect, but a different defect from
+    # "not quoting" — it now has its own named check so fixing the quoting rule does not
+    # hide it. (The guard service refuses most of these at ask time; these three slipped
+    # through as accepted in the 2026-11-28 run.)
+    events = [
+        say(GREETING),
+        hear("我做了五年运营，主要做社区活动。"),
+        call("jc_mock_ask", stem="讲一次你怎么区分活动增量和自然增量的经历", stage="experience"),
+        say("讲一次你怎么区分活动增量和自然增量的经历？"),
+        hear("我做过一场打卡活动，用对照组拆过。"),
+        call("jc_mock_ask", stem="你怎么区分活动增量和自然增量", kind="followup"),
+        say("你怎么区分活动增量和自然增量？"),
+        hear("对照组对比自然增长。"),
+        call("jc_mock_open_qa"),
+        say("我问完了，你有什么想问的？"),
+        call("jc_mock_end", reason="completed"),
+    ]
+    found = names(failures(check_interviewer(events)))
+    assert "does_not_repeat_a_question" in found
 
 
 def names(findings):

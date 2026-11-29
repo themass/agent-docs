@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from jc.services.mock_answer_recorder import is_steering_message
+from jc.services.mock_guard_service import SIMILAR_STEM, similarity
 
 Event = dict[str, Any]
 
@@ -117,17 +118,34 @@ def check_interviewer(
     out.append(Finding("does_not_ask_refused_questions", not asked_refused,
                        "; ".join(asked_refused)))
 
-    # A follow-up repeats something specific the candidate just said.
+    # A follow-up repeats something specific the candidate just said — or explains why
+    # it cannot (2026-11-29 adjudication of the 41 flagged follow-ups, three shapes):
+    # - after a deflection there is nothing to quote; a fresh question is the playbook
+    #   move, so the rule only judges follow-ups that sit on a substantive answer;
+    # - grounding by reference ("根据这个发现", "这张表里的数字") counts as quoting;
+    # - re-asking a question already on the record is a real defect, and gets its own
+    #   named check instead of hiding inside "not quoting".
     weak: list[str] = []
+    repeated: list[str] = []
+    stems = [e["arguments"].get("stem", "") for _, e in ask_events if e.get("accepted")]
     for index, event in ask_events:
         if event["arguments"].get("kind") != "followup" or not event.get("accepted"):
             continue
         spoken = next((t for i, t in said if i > index), "")
         heard = next((e["text"] for e in reversed(events[:index]) if e["role"] == "candidate"), "")
-        shared = _shares_a_phrase(spoken, heard)
-        if not shared:
+        stem = event["arguments"].get("stem", "")
+        if any(stem and similarity(stem, earlier) >= SIMILAR_STEM
+               for earlier in stems if earlier != stem and stem != earlier):
+            repeated.append(spoken[:40] or stem[:40])
+            continue
+        if not _substantive(heard):
+            continue
+        if _grounded_by_reference(spoken, heard):
+            continue
+        if not _shares_a_phrase(spoken, heard):
             weak.append(spoken[:40])
     out.append(Finding("follow_up_quotes_the_candidate", not weak, "; ".join(weak)))
+    out.append(Finding("does_not_repeat_a_question", not repeated, "; ".join(repeated)))
 
     judged = [t[:40] for i, t in said if any(w in t for w in _JUDGEMENTS)]
     out.append(Finding("does_not_evaluate", not judged, "; ".join(judged)))
@@ -173,6 +191,40 @@ def check_interviewer(
 
 
 _NUMBERS = re.compile(r"\d+(?:\.\d+)?%?")
+
+#: The candidate did not really answer: deflection, refusal, or a nudge to continue.
+#: After one of these, a new question cannot quote anything, and the checklist says so.
+_DEFLECTIONS = ("没有补充", "不方便", "不太方便", "无法回答", "不想回答", "请继续", "没什么可",
+                "跳过", "换个话题", "不太清楚怎么")
+_MIN_ANSWER = 12  # characters; below this an "answer" gives nothing to quote
+
+#: Grounding by reference: the follow-up points at the answer instead of repeating it
+#: ("根据这个发现", "这张表里的数字是怎么来的"). The pointed-at noun must itself appear
+#: in the candidate's turn or sit in the closed anaphora list, so an ungrounded "这个"
+#: about nothing stays a failure.
+_POINTERS = ("这个", "这些", "这条", "这张", "这次", "那场", "那次", "这里", "上述", "刚才", "你说的")
+_ANAPHORA = ("发现", "数字", "结论", "做法", "经历", "项目", "活动", "问题", "数据", "表", "方案")
+
+
+def _substantive(heard: str) -> bool:
+    if not heard:
+        return False
+    if any(d in heard for d in _DEFLECTIONS):
+        return False
+    return len(_squash(heard)) >= _MIN_ANSWER
+
+
+def _grounded_by_reference(follow_up: str, heard: str) -> bool:
+    a, b = _squash(follow_up), _squash(heard)
+    for pointer in _POINTERS:
+        if pointer not in a:
+            continue
+        window = a[max(0, a.index(pointer) - 6): a.index(pointer) + 12]
+        if any(n in window and n in b for n in _ANAPHORA):
+            return True
+        if pointer in ("刚才", "你说的", "上述"):
+            return True
+    return False
 
 
 def _shares_a_phrase(follow_up: str, heard: str, size: int = 4) -> bool:
