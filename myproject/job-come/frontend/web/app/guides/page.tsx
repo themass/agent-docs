@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AdScript } from "@/components/ads/AdScript";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
 import { GUIDES } from "@/lib/seo/content";
@@ -82,6 +84,8 @@ export default function GuidesIndexPage() {
           开始优化简历
         </Link>
       </section>
+<AdScript />
+      <AdSlot placement="guideBottom" />
     </div>
   );
 }

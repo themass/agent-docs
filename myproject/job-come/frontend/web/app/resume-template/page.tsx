@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
+import { AdScript } from "@/components/ads/AdScript";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
 import { PRODUCT_NAME } from "@/lib/brand";
@@ -102,6 +104,9 @@ export default function ResumeTemplatePage() {
         description={`下面是 ${PRODUCT_NAME} 现有的三套版式，图片是用产品真实的渲染引擎生成的——不是你看到的示意图，是导出 PDF 时的同一段代码。`}
       />
 
+<AdScript />
+      <AdSlot placement="toolTop" />
+
       <section className="space-y-6">
         {TEMPLATES.map((template, index) => (
           <article key={template.id} className="card overflow-hidden">
@@ -167,6 +172,8 @@ export default function ResumeTemplatePage() {
           ))}
         </dl>
       </section>
+
+<AdSlot placement="toolBottom" />
 
       <section className="card flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">

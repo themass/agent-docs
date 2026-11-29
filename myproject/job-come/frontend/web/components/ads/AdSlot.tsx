@@ -1,0 +1,19 @@
+import { AD_SLOT_IDS, type AdPlacement } from "@/lib/ads/slots";
+import { ADSENSE_CLIENT } from "@/lib/legal";
+
+import { AdSlotClient } from "./AdSlotClient";
+
+/**
+ * One display ad unit at a placement that the whitelist (lib/ads/slots.ts) allows.
+ *
+ * With no publisher id configured (`NEXT_PUBLIC_ADSENSE_CLIENT` empty — the
+ * default), nothing renders at all: no `<ins>`, no request, nothing the privacy
+ * policy has to explain. Same switch pattern as AnalyticsScript.
+ *
+ * The 90px floor on the client unit is only a minimum so an empty slot does not
+ * collapse the page; Google's responsive format picks the real height.
+ */
+export function AdSlot({ placement }: { placement: AdPlacement }) {
+  if (!ADSENSE_CLIENT) return null;
+  return <AdSlotClient slot={AD_SLOT_IDS[placement]} />;
+}

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AdScript } from "@/components/ads/AdScript";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
 import { TrackLink } from "@/components/analytics/TrackLink";
@@ -180,6 +182,9 @@ export default function HomePage() {
           </TrackLink>
         }
       />
+
+<AdScript />
+      <AdSlot placement="landing" />
 
       <section className="card space-y-3 px-5 py-4">
         <h2 className="text-sm font-semibold text-ink-900">怎么用</h2>

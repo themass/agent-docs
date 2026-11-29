@@ -1,5 +1,8 @@
 import Link from "next/link";
 
+import { AdScript } from "@/components/ads/AdScript";
+import { AdSlot } from "@/components/ads/AdSlot";
+
 export default function NotFound() {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
@@ -9,6 +12,8 @@ export default function NotFound() {
       <Link href="/" className="btn btn-sm btn-primary mt-2">
         回到首页
       </Link>
+      <AdScript />
+      <AdSlot placement="notFound" />
     </div>
   );
 }

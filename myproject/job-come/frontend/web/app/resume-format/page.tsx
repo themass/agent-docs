@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AdScript } from "@/components/ads/AdScript";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
 import { PRODUCT_NAME } from "@/lib/brand";
@@ -160,6 +162,9 @@ export default function ResumeFormatPage() {
         </ol>
       </section>
 
+      <AdScript />
+      <AdSlot placement="toolTop" />
+
       <section className="card space-y-3 px-5 py-4">
         <h2 className="text-sm font-semibold text-ink-900">可选版式</h2>
         <ul className="space-y-1.5">
@@ -204,6 +209,8 @@ export default function ResumeFormatPage() {
           ))}
         </dl>
       </section>
+
+      <AdSlot placement="toolBottom" />
 
       <section className="card flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">

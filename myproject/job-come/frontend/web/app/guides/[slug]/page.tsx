@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { AdScript } from "@/components/ads/AdScript";
+import { AdSlot } from "@/components/ads/AdSlot";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ALL_GUIDES, guideBySlug, guideUrl } from "@/lib/seo/content";
 import { SITE_URL, faqJsonLd, pageMetadata } from "@/lib/seo/site";
@@ -147,6 +149,9 @@ export default async function GuidePage({ params }: Params) {
           </ul>
         </nav>
       ) : null}
+
+<AdScript />
+      <AdSlot placement="guideBottom" />
 
       <section className="card flex flex-wrap items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
