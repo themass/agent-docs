@@ -26,6 +26,7 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from companion.db.schema import character_her, her_pack
+from companion.service.roles.renderer_policy import PUBLISHABLE_RENDERERS
 
 HER_STATUSES = ("draft", "published", "retired")
 
@@ -188,14 +189,25 @@ def validate_payload(payload: Any) -> dict[str, Any]:
     return payload
 
 
-def publish_gates(payload: dict[str, Any], her_id: str) -> None:
-    """status=published 的额外闸（§3 1d）。draft 登记宽、上架严。
+def publish_gates(payload: dict[str, Any], her_id: str, renderer: str) -> None:
+    """status=published 的额外闸（§3 1d + renderer 白名单）。draft 登记宽、上架严。
 
     「hash 只证明完整性，不证明有权分发」：
     - 缺 rights 字段 = 不能 publish；
     - commercial_use=false 的包不得进入生产 seed（published 即生产可见）。
+    renderer 白名单（2026-11-30 协调会话约束，实机取证——判据在 renderer 列本身，
+    不解析 her_id：her_id 是标识符，不是可反解的安全边界）：
+    - published 行会经 /v1/hers 到端上，而 release 的 resolveCallStage
+      （HerEngineChoice.kt:18-19）把服务端 renderer 直接映射舞台引擎**没有闸**——
+      renderer=vrm/spine 的包一旦上架，release 通话页就按 WebView 渲染形象
+      （事故面 + spine-webgl 专有运行时许可风险）。draft/lab 构建不受限。
     违反直接抛，不静默降级。
     """
+    if renderer.strip().lower() not in PUBLISHABLE_RENDERERS:
+        raise HerPayloadError(
+            f"{her_id}: renderer {renderer!r} 不在可发布白名单 "
+            f"{sorted(PUBLISHABLE_RENDERERS)}——端上引擎映射无闸，"
+            f"vrm/spine/talkinghead 等不得 publish（取证见 renderer_policy 模块）")
     rights = payload.get("rights")
     if not isinstance(rights, dict) or not rights:
         raise HerPayloadError(
@@ -312,9 +324,10 @@ class SqlHerPackStore:
         if status not in HER_STATUSES:
             raise ValueError(f"unknown her status: {status}")
         if status == "published":
-            # 上架闸（§3 1d）：rights 缺席 / commercial_use=false 都进不了生产。
-            # 放在 upsert 而不是只放在 CLI——卡播种、产线、手改库共用这一个写入口。
-            publish_gates(payload, her_id)
+            # 上架闸（§3 1d + renderer 白名单）：rights 缺席 / commercial_use=false /
+            # renderer 不在白名单都进不了生产。放在 upsert 而不是只放在 CLI——
+            # 卡播种、产线、手改库共用这一个写入口。
+            publish_gates(payload, her_id, renderer)
         now = datetime.now(UTC)
         async with self._engine.begin() as conn:
             row = (await conn.execute(select(her_pack).where(her_pack.c.her_id == her_id))

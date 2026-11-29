@@ -80,8 +80,27 @@ async def test_payload_status_or_renderer_change_bumps_once_each(sqlite_engine):
     assert published.pack_version == 3 and published.status == "published"
     retired = await store.upsert(her_id="h1", renderer="rive",
                                  payload=_payload(tagline="换了标语"),
-                                 status="published", source="card")
+                                 status="draft", source="card")
+    # renderer 变也是内容变；白名单外（rive）只能停在 draft——见下面发布闸测试。
     assert retired.pack_version == 4 and retired.renderer == "rive"
+
+
+async def test_published_outside_renderer_whitelist_is_refused(sqlite_engine):
+    """写入口硬闸（2026-11-30）：renderer=vrm/spine 不得 publish。
+
+    端上 release 的 resolveCallStage（HerEngineChoice.kt）把服务端 renderer 直接
+    映射舞台引擎没有闸——published 即线上通话页 WebView 事故面。draft 不受限。
+    """
+    store = SqlHerPackStore(sqlite_engine)
+    for bad in ("vrm", "spine", "talkinghead"):
+        with pytest.raises(HerPayloadError, match="白名单"):
+            await store.upsert(her_id=f"{bad}-h", renderer=bad, payload=_payload(),
+                               status="published", source="manual")
+        assert await store.load(f"{bad}-h") is None
+    # 同 renderer 走 draft 照旧收（lab 登记不受限）。
+    rec = await store.upsert(her_id="vrm-h", renderer="vrm", payload=_payload(),
+                             status="draft", source="manual")
+    assert rec.status == "draft"
 
 
 async def test_bad_payload_is_refused_at_the_write_door(sqlite_engine):

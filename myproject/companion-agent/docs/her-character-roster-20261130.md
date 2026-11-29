@@ -110,7 +110,7 @@ PY'
 
 ```bash
 sudo -u web bash -lc 'cd /home/web/webroot/companion-agent/server && \
-  PYTHONPATH=src .venv/bin/python tools/seed_character_packs.py'
+  PYTHONPATH=src .venv/bin/python -m tools.seed_character_packs'
 # 期望：seeded 4 pack(s): linche, shenzhiwei, sudai, taotao
 ```
 
@@ -118,10 +118,22 @@ sudo -u web bash -lc 'cd /home/web/webroot/companion-agent/server && \
 
 ```bash
 sudo -u web bash -lc 'cd /home/web/webroot/companion-agent/server && \
-  PYTHONPATH=src .venv/bin/python tools/seed_her_packs.py'
+  PYTHONPATH=src .venv/bin/python -m tools.seed_her_packs'
 ```
 
 ### 4.3 发布四张 live2d 包（真 TOS + 注册；`--pack-id` 决定 her_id）
+
+> **renderer 硬约束（2026-11-30 协调会话，实机取证 HerEngineChoice.kt:18-19）**：只发
+> ``renderer ∈ {simple, live2d}``。端上 release 的 ``resolveCallStage``/
+> ``engineIdForRenderer`` 把服务端 renderer 直接映射舞台引擎（vrm→VRM、spine→SPINE）
+> **没有闸**——发一个 renderer=vrm/spine 的 pack，release 通话页就走 WebView 渲染形象
+> （事故面 + spine-webgl 专有运行时许可风险）。talkinghead/rive/duix/tao 同样不发。
+> 代码闸有三道，共用同一判据：①写入口 ``upsert→publish_gates``
+> （``companion/service/roles/renderer_policy.PUBLISHABLE_RENDERERS``——所有写路径的底线，
+> draft 不受限）；②``tools/publish_her_pack``（CLI 早报错）；③名册
+> ``her_presentations.validate_presentation``。publish 前自查：
+> ``PYTHONPATH=src .venv/bin/python -m tools.seed_her_presentations --check``
+> 输出里 renderer 前缀只允许 simple-/live2d-。
 
 > 注意：`publish_her_pack` 顶层 `from tools.` —— **必须 `-m tools.publish_her_pack` 跑**
 > （直跑 `tools/publish_her_pack.py` 会 ModuleNotFoundError，memory 已录）。

@@ -49,6 +49,7 @@ from tools.build_her_pack import (  # noqa: E402  （load_env 必须先跑）
 from tools.her_registry import (  # noqa: E402
     LICENSE_VOCAB,
     PUBLISHABLE_LICENSES,
+    PUBLISHABLE_RENDERERS,
     RENDERER_VOCAB,
 )
 
@@ -77,6 +78,15 @@ async def publish(*, store, objects, tos_key_prefix: str, files: dict[str, bytes
     """完整发布链。返回 receipt（打印与 run log 都用它）。"""
     if renderer not in RENDERER_VOCAB:
         raise PublishError(f"renderer {renderer!r} 不在词表 {sorted(RENDERER_VOCAB)}")
+    # 发布闸（2026-11-30 协调会话硬约束）：词表比端上安全能力宽——release 的
+    # resolveCallStage（HerEngineChoice.kt:18-19）把服务端 renderer 直接映射舞台
+    # 引擎没有闸，vrm/spine 会让 release 通话页走 WebView（事故面 + spine-webgl
+    # 专有运行时许可风险）。端上补闸前，{simple, live2d} 之外一律不发。
+    if renderer not in PUBLISHABLE_RENDERERS:
+        raise PublishError(
+            f"renderer {renderer!r} 不在可发布白名单 {sorted(PUBLISHABLE_RENDERERS)}——"
+            f"端上引擎映射无闸，vrm/spine/talkinghead 等不发（取证见 her_presentations"
+            f".PUBLISHABLE_RENDERERS 注释）")
     if accept and license_id not in PUBLISHABLE_LICENSES:
         raise PublishError(
             f"accept refused: license {license_id!r} 过不了可发布硬闸 "

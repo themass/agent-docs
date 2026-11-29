@@ -143,3 +143,45 @@ def test_rich_existing_row_still_passes_the_gate():
     assert ok
     ok, _ = installable(p, {"object_key": "companion/hers/taotao-v1/v1.zip"}, None)
     assert ok
+
+
+# ---- renderer 发布白名单（2026-11-30 协调会话硬约束） ---------------------------
+
+def test_roster_only_uses_publishable_renderers():
+    """在册内容只用 {simple, live2d}。
+
+    端上 release 的 ``resolveCallStage``（HerEngineChoice.kt:18-19）把服务端
+    renderer 直接映射舞台引擎且没有闸：发一个 renderer=vrm/spine 的 pack，
+    release 通话页就走 WebView 渲染（事故面 + spine-webgl 专有运行时许可风险）。
+    """
+    from tools.her_presentations import PUBLISHABLE_RENDERERS
+
+    used = {p.renderer for p in PRESENTATIONS}
+    assert used <= PUBLISHABLE_RENDERERS, f"在册 renderer 越界：{sorted(used)}"
+    assert PUBLISHABLE_RENDERERS == frozenset({"simple", "live2d"})
+
+
+def test_validate_rejects_renderer_outside_the_publish_whitelist():
+    """vrm/spine/talkinghead 写进目录当场拒——不是「先写着」，端上补闸前不发。"""
+    from dataclasses import replace
+
+    from tools.her_presentations import PresentationError, validate_presentation
+
+    base = next(p for p in PRESENTATIONS if p.renderer == "live2d")
+    for bad in ("vrm", "spine", "talkinghead", "rive"):
+        p = replace(base, renderer=bad, her_id=f"{bad}-linche-v1")
+        try:
+            validate_presentation(p)
+        except PresentationError as exc:
+            assert "白名单" in str(exc) or "vrm" in str(exc) or bad in str(exc)
+        else:
+            raise AssertionError(f"renderer={bad} 应当被发布白名单闸拒绝")
+
+
+def test_src_write_entry_and_tools_gate_share_the_same_whitelist():
+    """her_registry 按设计不 import companion（纯数据层），所以白名单存在两份——
+    这份测试把它们钉成同一个集合，漂了 CI 先红。"""
+    from companion.service.roles.renderer_policy import PUBLISHABLE_RENDERERS as SRC
+    from tools.her_registry import PUBLISHABLE_RENDERERS as TOOLS
+
+    assert SRC == TOOLS == frozenset({"simple", "live2d"})

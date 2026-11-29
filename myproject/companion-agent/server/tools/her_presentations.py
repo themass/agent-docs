@@ -61,6 +61,12 @@ ROSTER_DOC = ("https://github.com/themass/agent-docs/blob/main/"
 #: 可发布级许可证（与 tools/her_registry.py 同一硬闸口径）。
 PUBLISHABLE_LICENSES = frozenset({"own", "cc0-1.0"})
 
+#: 可发布 renderer 白名单——单源在 ``tools/her_registry.PUBLISHABLE_RENDERERS``
+#: （publish 链与名册共用同一判据；约束来历与取证注释也在那里：端上 release 的
+#: HerEngineChoice.resolveCallStage 把服务端 renderer 直接映射舞台引擎没有闸，
+#: vrm/spine 会让 release 通话页走 WebView——事故面 + spine-webgl 许可风险）。
+from tools.her_registry import PUBLISHABLE_RENDERERS  # noqa: E402  （纯数据层，无副作用）
+
 #: 端上 fx 面板的中文名（对账 StageFxOptions 的 label；只用于目录可读性）。
 FX_NAMES = {
     "fx_spotlight": "追光", "fx_sparkle": "星光点点", "fx_sunlight": "日光",
@@ -250,6 +256,10 @@ def validate_presentation(p: HerPresentation) -> None:
     match = _HER_ID.fullmatch(p.her_id)
     if match is None:
         raise PresentationError(f"her_id {p.her_id!r} 不符合命名桥 <renderer>-<role>-v<k>")
+    if p.renderer not in PUBLISHABLE_RENDERERS:
+        raise PresentationError(f"renderer {p.renderer!r} 不在可发布白名单 "
+                                f"{sorted(PUBLISHABLE_RENDERERS)}（端上 resolveCallStage 无闸，"
+                                f"vrm/spine 会让 release 通话页走 WebView——见常量注释）")
     if match["role"] != p.role_id:
         raise PresentationError(f"her_id {p.her_id!r} 里的角色段 != role_id {p.role_id!r}（"
                                 f"端上按 her_id 反推角色，漂一次列表就少一张卡）")

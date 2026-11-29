@@ -46,6 +46,15 @@ RENDERER_VOCAB = frozenset(
 #: 结论（persona/her 分层 §6.4【已定 D-LIC】）；vrm/spine/talkinghead/tao/rive 引擎仍在 lab。
 PRODUCTION_RENDERERS = frozenset({"simple"})
 
+#: 可发布 renderer 白名单（publish 硬闸；2026-11-30 协调会话约束，实机取证）。
+#: 与上面的判读信号不同层：这是「我们发什么」的闸。端上 release 的
+#: ``resolveCallStage``（HerEngineChoice.kt:18-19）把服务端 her 的 renderer 直接
+#: 映射舞台引擎**没有闸**——线上发一个 renderer=vrm/spine 的 pack，release
+#: 通话页就按 WebView 渲染形象（事故面 + spine-webgl 专有运行时许可风险）。
+#: 端上补闸之前只发 {simple, live2d}；端上修掉映射后这里跟着扩，
+#: 扩之前回看那两条取证。draft 登记不受限（lab 构建照旧），published 才走这条闸。
+PUBLISHABLE_RENDERERS = frozenset({"simple", "live2d"})
+
 #: 可发布级许可证（硬闸——人工验收也不能越）。own = 本仓库自产美术；
 #: cc0-1.0 = 上游明示 CC0 且仓库内有出处凭证。
 PUBLISHABLE_LICENSES = frozenset({"own", "cc0-1.0"})
@@ -383,9 +392,11 @@ async def seed_repo_hers(store, entries: tuple[HerEntry, ...] = ENTRIES,
                          accept: frozenset[str] = frozenset()) -> list[dict[str, Any]]:
     """把清单注册进 ca_her_pack（source="manual"）。**draft-first**：默认全部 status=draft。
 
-    accept 里列的 her_id 走人工验收上架：仍受许可证硬闸——license_blocked 的即使
-    在 accept 里也拒上架（返回 reason 里写 hard gate），因为法律项不是产品验收能豁免。
-    幂等由 SqlHerPackStore.upsert 保证（内容没变不写、不顶 pack_version）。
+    accept 里列的 her_id 走人工验收上架：仍受两道**硬闸**——许可证与 renderer
+    白名单（2026-11-30 协调会话约束）：即使被 --accept 也拒上架，因为前者是法律项、
+    后者是端上引擎映射无闸的实机事故面（vrm/spine 会让 release 通话页走 WebView，
+    见 PUBLISHABLE_RENDERERS 注释）。幂等由 SqlHerPackStore.upsert 保证
+    （内容没变不写、不顶 pack_version）。
 
     **不建 ca_character_her 绑定**：卡播种（seed_from_cards）已把角色绑到它自己的 her；
     这里的形象是「同一个她可以换形象」的候选池，换绑是协调动作，不由本脚本做。
@@ -403,6 +414,11 @@ async def seed_repo_hers(store, entries: tuple[HerEntry, ...] = ENTRIES,
             if license_blocked(entry):            # 硬闸：验收不能越许可证
                 status = "draft"
                 forced = "accept refused: license hard gate"
+            elif entry.renderer not in PUBLISHABLE_RENDERERS:
+                # 硬闸（2026-11-30 协调会话）：published 行会经 /v1/hers 到端上，
+                # 而端上引擎映射无闸——vrm/spine 上架即通话页 WebView 事故。
+                status = "draft"
+                forced = "accept refused: renderer hard gate (release 引擎映射无闸)"
             else:
                 status = "published"
                 forced = "accepted"

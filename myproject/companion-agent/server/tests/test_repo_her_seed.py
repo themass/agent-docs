@@ -155,8 +155,13 @@ async def test_seed_registers_everything_as_draft_by_default(sqlite_engine):
     assert [r["pack_version"] for r in second] == [1] * len(second)
 
 
-async def test_accept_publishes_only_license_clean_rows(sqlite_engine, tmp_path):
-    """验收上架：许可证干净的可 published；许可证硬闸的即使 --accept 也留 draft 并说明。"""
+async def test_accept_publishes_only_license_and_renderer_clean_rows(sqlite_engine, tmp_path):
+    """验收上架：许可证干净**且 renderer 在白名单**的可 published；任一硬闸命中留 draft。
+
+    renderer 半是 2026-11-30 收紧的（旧裁决允许验收越过 renderer 软闸）：端上 release
+    的 resolveCallStage 把服务端 renderer 直接映射舞台引擎没有闸，vrm/spine 一旦
+    published 就是 release 通话页的 WebView 事故面——不再是「产品可推进」的软信号。
+    """
     rel = next(x for x in ENTRIES if x.her_id == "simple-demo-avatar-v1").source_paths[0]
     (tmp_path / rel).parent.mkdir(parents=True)
     (tmp_path / rel).write_bytes(b"d7af-not-real-but-enough")
@@ -165,10 +170,11 @@ async def test_accept_publishes_only_license_clean_rows(sqlite_engine, tmp_path)
         store, ENTRIES, tmp_path,
         accept=frozenset({"simple-demo-avatar-v1", "vrm-hairsample-female"}))}
 
-    ok = reports["simple-demo-avatar-v1"]            # own ∧ 纸偶可渲染 ∧ hash 现算
+    ok = reports["simple-demo-avatar-v1"]            # own ∧ renderer 白名单 ∧ hash 现算
     assert ok["status"] == "published" and ok["note"] == "accepted"
-    vrm = reports["vrm-hairsample-female"]           # CC0 许可干净，可验收（renderer 仍 lab）
-    assert vrm["status"] == "published"
+    vrm = reports["vrm-hairsample-female"]           # CC0 许可干净，但 renderer 硬闸拦下
+    assert vrm["status"] == "draft"
+    assert vrm["note"] == "accept refused: renderer hard gate (release 引擎映射无闸)"
 
     rec = await store.load("simple-demo-avatar-v1")
     assert rec is not None and rec.status == "published"
