@@ -358,10 +358,12 @@ run_daily() {
   echo "   输出: ${REPORT_DIR}/${YEAR}/${MONTH}/${TARGET_DATE}.md"
   echo ""
 
+  local daily_fresh=1
   "$CS_PYTHON" "$CS_GENERATE_DAILY_REPORT" \
     --date "$TARGET_DATE" \
     --report-dir "$REPORT_DIR" \
     --limit 25 || {
+      daily_fresh=0
       if [ -s "${REPORT_DIR}/${YEAR}/${MONTH}/${TARGET_DATE}.md" ]; then
         echo "⚠️  GitHub Trending 抓取失败，复用已存在的非空日报继续执行: ${REPORT_DIR}/${YEAR}/${MONTH}/${TARGET_DATE}.md"
       else
@@ -373,6 +375,15 @@ run_daily() {
     echo ""
     echo "✅ 日报已生成: ${REPORT_DIR}/${YEAR}/${MONTH}/${TARGET_DATE}.md"
     dispatch_report "${REPORT_DIR}/${YEAR}/${MONTH}/${TARGET_DATE}.md"
+    if [ "${CONTENT_STUDIO_WP_DAILY_ENABLED:-0}" = "1" ]; then
+      if [ "$daily_fresh" != "1" ]; then
+        echo "WordPress 分发已停止：日报不是本次生成" >&2
+        return 1
+      fi
+      "$CS_PYTHON" "$PROFILE_DIR/skills/content-studio/knowledge-library/scripts/wordpress_daily.py" \
+        --date "$TARGET_DATE" --report "${REPORT_DIR}/${YEAR}/${MONTH}/${TARGET_DATE}.md" \
+        --state-db "${CONTENT_STUDIO_WP_STATE_DB:-$PROFILE_DIR/state/wordpress-daily.sqlite3}" || return 1
+    fi
     if [ "${CONTENT_STUDIO_SKIP_AUTO_VIDEO:-0}" != "1" ]; then
       echo ""
       echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
