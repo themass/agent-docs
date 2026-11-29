@@ -1,9 +1,25 @@
-# Google AdSense 广告位设计（5 个单元）
+# Google AdSense 广告位设计（5 个单元）——**已归档：政策禁止，不要接入**
 
-扩展 **只支持 Google AdSense**，通过 **服务器上的 HTML + iframe** 展示（MV3 不能在扩展页直接加载 `pagead` 脚本）。
+> **2026-11-29 决定：这条路不走。** 本文档保留作为设计记录，`AD_EMBED_BASE_URL`
+> 与 `AD_ENABLED_SURFACES` 已钉为空（`ads-config.self-check.ts` 断言二者为空，
+> 且即使传入 base URL 也不启用任何面）。不要把占位 slot 填成真实值上线。
+>
+> 政策依据：
+> 1. AdSense 广告位政策：不得通过「toolbars, browser extensions, and desktop
+>    applications」分发 Google 广告；AdSense 代码只能放在网页和经批准的 WebView 里。
+> 2. Chrome Web Store 政策：「Currently, AdSense may not be used to serve ads in
+>    Products.」
+> 3. AdSense 政策 FAQ（support.google.com/adsense/answer/3394713）明确禁止本文
+>    采用的形状——自己控制的带广告页面 + 自己的 app 用 iframe 加载它——
+>    「如果你同时控制带广告的页面和加载它的 app，我们会采取行动」。
+>
+> 变现改走 web 面：ok123find.top 博客（Auto ads）与 jc.sspacee.com 公开内容页
+> （手动单元，见 job-come `lib/ads/slots.ts`）。若以后要在扩展内变现，只能走
+> 非 Google 网络或自营推广位，并逐条核对 Chrome Web Store 的广告政策。
 
-`AD_EMBED_BASE_URL` 为空时：**不渲染任何广告位**（无空白框）。  
-接入时在 AdSense 后台创建 **5 个展示广告单元**，与下表一一对应。
+扩展 **只支持 Google AdSense**，通过 **服务器上的 HTML + iframe** 展示（MV3 不能在扩展页直接加载 `pagead` 脚本）。——这条机制本身正是上面第 1、3 条禁止的做法。
+
+`AD_EMBED_BASE_URL` 为空时：**不渲染任何广告位**（无空白框）。当前**永久为空**。
 
 ---
 

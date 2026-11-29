@@ -1,8 +1,7 @@
 /**
- * Google AdSense only (hosted iframe pages — see docs/store-assets/ads/AD_SLOTS.md).
- *
- * Leave empty until HTML + AdSense units are live. Then set base and rebuild.
- * Example: `http://file.ok123find.top/file/ads`
+ * AdSense in a browser extension is prohibited — this file is a policy lock, not a
+ * rollout waiting for slot ids. See docs/store-assets/ads/AD_SLOTS.md for the ruling
+ * and its sources (2026-11-29). Keep the base empty and the surface list empty.
  */
 export const AD_EMBED_BASE_URL = ''
 
@@ -51,11 +50,11 @@ const SURFACE_HTML: Record<AdSurface, string> = {
 }
 
 /**
- * Surfaces rendered once `AD_EMBED_BASE_URL` is set.
- * Wave 1: settings, toolkit, screenshot. Add `agentFeed` for the empty-state
- * slot only. Leave `agentThinking` out — in-run ads stay off.
+ * Empty by policy: AdSense forbids distributing its ads through browser extensions,
+ * and forbids the shape this design used (your page with ads + your app framing it).
+ * Do not add surfaces here; the self-check asserts this list stays empty.
  */
-export const AD_ENABLED_SURFACES: readonly AdSurface[] = ['options', 'ocr', 'screenshot']
+export const AD_ENABLED_SURFACES: readonly AdSurface[] = []
 
 export function adEmbedUrl(surface: AdSurface): string | null {
   const base = AD_EMBED_BASE_URL.trim().replace(/\/$/, '')
