@@ -1,5 +1,12 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
+import { AdScript } from "@/components/ads/AdScript";
+import { AdSlot } from "@/components/ads/AdSlot";
+import { feedSlotAfterTurn, showsChatFeed } from "@/lib/ads/feed";
+import { getMembership, type Membership } from "@/lib/api/membership";
+
 import { AgentPhotoAction } from "./AgentPhotoAction";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { UserMark } from "@/components/agent/UserMark";
@@ -87,8 +94,26 @@ export function AgentConversation({
 }: Props) {
   const { context: authContext } = useAuth();
   const userLabel = authContext?.user?.display_name || authContext?.user?.email || null;
+
+  // The in-chat feed shows to free accounts only (lib/ads/feed.ts): a member paying
+  // for this product must never see an ad inside it. Fetch is once per mount; a
+  // failure leaves `null`, which means no ad. The base tag rides along only when a
+  // feed is actually possible, so VIP chat pages load no Google script at all.
+  const [membership, setMembership] = useState<Membership | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getMembership()
+      .then((m) => alive && setMembership(m))
+      .catch(() => alive && setMembership(null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const feedOn = showsChatFeed(membership);
   return (
-    <AgentConversationKit
+    <>
+      {feedOn ? <AdScript /> : null}
+      <AgentConversationKit
       variant={variant}
       labels={thinkingLabel ? withThinkingLabel(thinkingLabel) : jobComeConversationLabels}
       chrome={{
@@ -102,6 +127,12 @@ export function AgentConversation({
       state={buildState(agent, disabled, placeholder, focusHint)}
       events={buildEvents(agent)}
       items={mapItems(agent.items)}
+      renderBetweenTurns={
+        feedOn
+          ? (turnIndex) =>
+              feedSlotAfterTurn(turnIndex) ? <AdSlot key={`feed-${turnIndex}`} placement="chatFeed" /> : null
+          : undefined
+      }
       beforeComposer={
         <AgentPhotoAction
           key={agent.sessionId}
@@ -113,5 +144,6 @@ export function AgentConversation({
       }
       classNames={classNames}
     />
+    </>
   );
 }

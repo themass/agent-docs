@@ -18,6 +18,7 @@ export function AgentConversation({
   items,
   classNames,
   beforeComposer,
+  renderBetweenTurns,
 }: AgentConversationProps) {
   const errorClass = classNames?.error ?? "shrink-0 px-3 pb-1 text-xs text-danger-600";
 
@@ -32,6 +33,7 @@ export function AgentConversation({
         onConfirm={events.onConfirm}
         confirmingId={state.confirmingId}
         onRetry={events.onRetry}
+        renderBetweenTurns={renderBetweenTurns}
       />
       {beforeComposer}
       <AgentInputDock

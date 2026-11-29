@@ -23,7 +23,13 @@ export const AD_SLOT_IDS = {
   landing: "5750881396",
   /** 404 page. */
   notFound: "8194753893",
+  /** In-feed unit inside the agent conversations (free accounts only). */
+  chatFeed: "8066440588",
 } as const;
+
+/** Format key for the in-feed unit, straight from the console snippet; fluid layout
+ *  is what makes the ad match the message list instead of a fixed rectangle. */
+export const AD_FEED_LAYOUT_KEY = "-gw-3+1f-3d+2z";
 
 export type AdPlacement = keyof typeof AD_SLOT_IDS;
 
@@ -33,6 +39,10 @@ const EXACT: Record<string, AdPlacement> = {
   "/resume-template": "toolTop",
   "/resume-format": "toolTop",
   "/guides": "guideBottom",
+  // The agent chats carry the in-feed unit (free accounts only, after every second
+  // turn — lib/ads/feed.ts). The consent banner follows, because adSurfaceAt does.
+  "/resume-agent": "chatFeed",
+  "/coach-agent": "chatFeed",
 };
 
 /** Which placement a path gets, if any. The single whitelist both slots and the

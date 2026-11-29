@@ -1,4 +1,4 @@
-import { AD_SLOT_IDS, type AdPlacement } from "@/lib/ads/slots";
+import { AD_FEED_LAYOUT_KEY, AD_SLOT_IDS, type AdPlacement } from "@/lib/ads/slots";
 import { ADSENSE_CLIENT } from "@/lib/legal";
 
 import { AdSlotClient } from "./AdSlotClient";
@@ -15,5 +15,16 @@ import { AdSlotClient } from "./AdSlotClient";
  */
 export function AdSlot({ placement }: { placement: AdPlacement }) {
   if (!ADSENSE_CLIENT) return null;
+  if (placement === "chatFeed") {
+    // In-feed: fluid so the unit matches the message list's width and rhythm.
+    return (
+      <AdSlotClient
+        slot={AD_SLOT_IDS.chatFeed}
+        format="fluid"
+        layoutKey={AD_FEED_LAYOUT_KEY}
+        minHeight="0"
+      />
+    );
+  }
   return <AdSlotClient slot={AD_SLOT_IDS[placement]} />;
 }

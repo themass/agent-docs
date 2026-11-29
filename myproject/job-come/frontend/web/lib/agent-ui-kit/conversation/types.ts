@@ -127,6 +127,13 @@ export type AgentConversationChrome = {
 export type AgentConversationProps = {
   /** Host-owned contextual actions; the kit has no business-specific dependencies. */
   beforeComposer?: ReactNode;
+  /**
+   * Optional node after a completed turn, given the 0-based turn index.
+   * The conversation kit stays ad-agnostic: it never decides what goes between
+   * turns, it only offers the seam. The business layer decides (see
+   * components/agent/AgentConversation.tsx and lib/ads/feed.ts).
+   */
+  renderBetweenTurns?: (turnIndex: number) => ReactNode;
   variant?: "default" | "sidebar";
   labels: AgentConversationLabels;
   chrome: AgentConversationChrome;

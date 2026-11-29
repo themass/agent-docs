@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 
 import { AgentThinkingIndicator } from "../AgentThinkingIndicator";
 import { AgentTurnCard } from "./AgentTurnCard";
@@ -21,6 +21,7 @@ export type AgentConversationThreadProps = {
   ) => void;
   confirmingId?: string | null;
   onRetry?: (itemId: string) => void;
+  renderBetweenTurns?: (turnIndex: number) => React.ReactNode;
 };
 
 export function AgentConversationThread({
@@ -32,6 +33,7 @@ export function AgentConversationThread({
   onConfirm,
   confirmingId = null,
   onRetry,
+  renderBetweenTurns,
 }: AgentConversationThreadProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -88,16 +90,18 @@ export function AgentConversationThread({
               </div>
             )
           ) : (
-            turns.map((turn) => (
-              <AgentTurnCard
-                key={turn.id}
-                turn={turn}
-                labels={labels}
-                chrome={chrome}
-                onConfirm={onConfirm}
-                confirmingId={confirmingId}
-                onRetry={onRetry}
-              />
+            turns.map((turn, i) => (
+              <Fragment key={turn.id}>
+                <AgentTurnCard
+                  turn={turn}
+                  labels={labels}
+                  chrome={chrome}
+                  onConfirm={onConfirm}
+                  confirmingId={confirmingId}
+                  onRetry={onRetry}
+                />
+                {renderBetweenTurns?.(i)}
+              </Fragment>
             ))
           )}
 

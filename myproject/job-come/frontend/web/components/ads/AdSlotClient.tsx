@@ -12,7 +12,18 @@ import { getAdsConsent, type AdsConsent } from "@/lib/consent";
  * mounts effects twice in development and a double push asks Google for two ads
  * in one slot.
  */
-export function AdSlotClient({ slot }: { slot: string }) {
+export function AdSlotClient({
+  slot,
+  format = "auto",
+  layoutKey,
+  minHeight = "90px",
+}: {
+  slot: string;
+  format?: "auto" | "fluid";
+  /** Only the fluid (in-feed) format carries one; it pins the matched layout. */
+  layoutKey?: string;
+  minHeight?: string;
+}) {
   const pushed = useRef(false);
   const [consent, setConsent] = useState<AdsConsent | null | undefined>(undefined);
 
@@ -39,10 +50,11 @@ export function AdSlotClient({ slot }: { slot: string }) {
   return (
     <ins
       className="adsbygoogle block w-full"
-      style={{ display: "block", minHeight: "90px" }}
+      style={{ display: "block", minHeight }}
       data-ad-slot={slot}
-      data-ad-format="auto"
-      data-full-width-responsive="true"
+      data-ad-format={format}
+      {...(layoutKey ? { "data-ad-layout-key": layoutKey } : {})}
+      {...(format === "auto" ? { "data-full-width-responsive": "true" } : {})}
     />
   );
 }
