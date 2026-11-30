@@ -3741,7 +3741,64 @@ Wakeup 种类：`wake`（空闲唤醒 drain inbox）· `resume`（HITL 续跑）
 客户端应 **长连 SSE**；`POST /chat/` 仅触发，**不**再返回事件流。
 
 ---
+1. ✅ **WakeupDispatcher 调用 `pop_wakeup` 成功拿到这条唤醒记录的瞬间，这条 wakeup 信号就已经从 wakeup 队列删掉了（Lua 原子出队，消费即清）**，不管后面 `chat_service.run()` 成功还是失败、session 能不能抢到锁，**这条 wakeup 信号不会留在队列里二次分发**[AgentScope](https://docs.agentscope.io/en/versions/2.0.10dev/release-notes?f_link_type=f_linkinlinenote&flow_extra=eyJpbmxpbmVfZGlzcGxheV9wb3NpdGlvbiI6MCwiZG9jX3Bvc2l0aW9uIjowLCJkb2NfaWQiOiJjOTQxN2I2ZTZjNTNkY2Q3LWVhZjEzZDMxZWYwODM3YmEifQ%3D%3D)
+>
+> 重点区分：**wakeup 队列（门铃信号）被清；但是 session inbox（HintBlock 消息本体）完全不动，还在 Redis 的 `inbox:{sid}` list 里**。
+2. ✅ **如果此时 session 本来就在运行中：`chat_service.run` 第一步抢 session 分布式锁，抢锁失败 → 直接 return，本轮唤醒直接丢弃，不会启动第二轮 agent 循环，不会打断正在跑的那一轮**。
+>
+> 正在跑的那一轮继续跑完，不受这个唤醒的影响。
 
+---
+
+## 完整时序（session 正在运行的场景）
+
+```
+Producer → inbox_push(HintBlock) + enqueue_wakeup(sid)
+    ↓
+WakeupDispatcher 消费循环：await bus.pop_wakeup()
+    → Lua脚本：RPOP，这条wakeup从全局wakeup list移除（队列清理完成）
+    → 拿到 session_id，丢进 _handle_wakeup
+    ↓
+await chat_service.run(session_id)
+    ↓
+ChatService.run 入口：尝试 acquire session 分布式锁（Redis SET NX / 锁租约）
+    ❌ 锁已被当前正在执行的run持有 → acquire返回False
+    → 打印日志，直接退出，不进入中间件链、不会触发 InboxMiddleware、不会drain inbox
+```
+
+>
+> 一句话：**wakeup 信号已经被吃掉扔掉了；但是 inbox 里的 HintBlock 还躺在原地，不会丢**。
+
+## 那这个 HintBlock 什么时候被消费？
+
+两种后续机会：
+
+1. 当前正在跑的这一轮 run **跑完、释放 session 锁之后**，如果这期间又有新的 enqueue_wakeup，会再次触发唤醒，下一次 run 进来就会 drain_inbox 把 HintBlock 捞出来注入；
+2. 用户手动发一次 `/chat` POST，同样会走 `ChatService.run`、抢锁、InboxMiddleware drain inbox。
+
+>
+> 这就是官方 release note 里说的：**wakeup 只是触发器，inbox 才是消息持久载体；唤醒信号丢了没关系，消息不丢**[AgentScope](https://docs.agentscope.io/en/versions/2.0.10dev/release-notes?f_link_type=f_linkinlinenote&flow_extra=eyJpbmxpbmVfZGlzcGxheV9wb3NpdGlvbiI6MCwiZG9jX3Bvc2l0aW9uIjowLCJkb2NfaWQiOiJjOTQxN2I2ZTZjNTNkY2Q3LWVhZjEzZDMxZWYwODM3YmEifQ%3D%3D)
+
+## 两个容易混淆的队列（一定要分开）
+
+表格
+
+| 队列 | 作用 | 消费行为 | 并发冲突时 |
+| --- | --- | --- | --- |
+| wakeup queue（全局 list） | 只存 `session_id` 门铃信号 | pop_wakeup Lua 原子出队，**消费即删** | 信号被拿走删掉，run 因为锁失败放弃执行；信号永久消失 |
+| session inbox（每个 session 独立 list） | 存 HintBlock（工具返回 / 定时 /team 消息） | drain_inbox 是 run 拿到锁之后才清空 | 锁失败时，inbox 完全不动，HintBlock 保留 |
+
+## 补充：版本 2.0.7 之后的增强（consumer 标记，解决 “堆积 Hint 一直等不到唤醒”）
+
+早期版本有个坑：持续有新 hint 不断 push、session 一直处于 running 状态，wakeup 信号被吃掉，hint 一直积压在 inbox 没人碰。
+v2.0.7 引入了 inbox consumer 注册机制：
+
+- run 启动时注册自己是这个 inbox 的 consumer；
+- 生产者在 enqueue_wakeup 前先判断：**已经有 consumer 在跑，就不再发 wakeup**；
+- 正在跑的 run 在收尾阶段会主动 drain 一次 inbox，把本轮执行期间新到的 hint 一并消费，避免 hint 卡住。
+
+>
+> 这个是生产者侧的优化，**不改变上面的基础逻辑：pop_wakeup 拿到就删信号、run 靠 session 锁防并发**
 ### 6. Channel（IM 渠道）{#part-channel}
 
 **一句话**：把飞书 / 钉钉 / Discord 等平台消息 **归一成 `ChannelEvent`**，经 **`ChannelGateway` 入站** 触发 `ChatService`；**出站** 由跑 Agent 的节点用 **`ChannelClients.deliver`** 读 `session_events` 流并调平台 REST **发回聊天**。  
