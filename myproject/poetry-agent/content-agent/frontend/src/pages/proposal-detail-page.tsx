@@ -3,6 +3,7 @@ import { applyProposal, getProposal, getProposalDiff, reviewProposal } from '../
 import type { DiffChange, ItemDecisionValue, Proposal, ProposalDiff } from '../api/types';
 import { useAnnounce } from '../components/announcer';
 import { AsyncView } from '../components/async-view';
+import { CheckGlyph, HoldButton } from '../components/hold-button';
 import { Button } from '../components/ui';
 import { PageHeader } from '../components/page-header';
 import { ProposalStatusMark } from '../components/status';
@@ -40,6 +41,8 @@ import { ChangeCard, CLASS_TOKEN } from './change-card';
 interface Flash {
   tone: 'ok' | 'info';
   text: string;
+  /** 批准成功时,勾画进标题(挂上即自绘)。 */
+  mark?: 'check';
 }
 
 // ---------- 整体评审对话框 ----------
@@ -65,6 +68,7 @@ function ReviewDialog({
   const [commentError, setCommentError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [holdHint, setHoldHint] = useState<string | null>(null);
 
   const executable = executableIndexes(changes);
   const approved = countApprovedExecutable(changes, decisions);
@@ -90,7 +94,7 @@ function ReviewDialog({
       });
       const text = approving ? '已批准。批准只是允许写进草稿,还没写,更没有上线。' : '已驳回。';
       announce(text);
-      onDone({ tone: 'ok', text });
+      onDone({ tone: 'ok', text, ...(approving ? { mark: 'check' as const } : {}) });
     } catch (e) {
       setError(e);
       announce(`没提交成:${describeError(e).message}`, true);
@@ -142,14 +146,28 @@ function ReviewDialog({
             </VStack>
           </Banner>
         ) : null}
-        <HStack gap={2}>
+        <HStack gap={2} align="center">
           <Button label="返回" blocked={pending} onClick={onClose} />
-          <Button
-            label={pending ? '正在提交…' : approving ? '确认批准' : '确认驳回'}
-            variant="primary"
-            blocked={pending}
-            onClick={() => void submit()}
-          />
+          {approving ? (
+            <Button
+              label={pending ? '正在提交…' : '确认批准'}
+              variant="primary"
+              blocked={pending}
+              onClick={() => void submit()}
+            />
+          ) : (
+            // 驳回不可逆:参考 ui-moments 的 hold-to-confirm,按住灌满才提交(见 components/hold-button.tsx)。
+            // 误触时也顺手把「评语必填」暴露出来,不让人按住之后才发现还差评语。
+            <HoldButton
+              label="确认驳回(按住 1 秒)"
+              onConfirm={() => void submit()}
+              onHint={hint => {
+                setHoldHint(hint);
+                if (hint && comment.trim() === '') setCommentError('驳回得写一句为什么。');
+              }}
+            />
+          )}
+          {holdHint ? <Text color="secondary" role="status">{holdHint}</Text> : null}
         </HStack>
       </VStack>
     </Dialog>
@@ -449,7 +467,15 @@ export function ProposalDetailPage({ proposalId }: { proposalId: string }) {
         }
       />
       {flash ? (
-        <Banner status={flash.tone === 'ok' ? 'success' : 'info'} title={flash.text} container="section" />
+        <Banner
+          status={flash.tone === 'ok' ? 'success' : 'info'}
+          title={
+            flash.mark === 'check'
+              ? <HStack gap={1.5} align="center"><CheckGlyph size={18} /><span>{flash.text}</span></HStack>
+              : flash.text
+          }
+          container="section"
+        />
       ) : null}
       <AsyncView result={result} loadingLabel="正在加载改动…" errorTitle="加载失败">
         {({ proposal, diff }) => (

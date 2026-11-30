@@ -1,0 +1,78 @@
+/* Poetry Studio 微交互层。
+ * copy-modify 自 github.com/guanmo-ai/ui-moments(MIT, gallery/originals/{actions,inputs,index}.html)。
+ * tang-paper 的 CSS 是 `astryx theme build` 生成的,不带自定义 keyframes;动画编排放这层,
+ * 颜色仍然只用主题令牌 —— 这里不改调色板、不改间距,只加"动"。
+ * 减少动效:动画全停,但按住确认的计时是 JS 的,摩擦仍在(参考实现同样的决定)。 */
+
+:root {
+  /* 参考实现的两条曲线:出场过冲 + 收尾减速 */
+  --od-spring: cubic-bezier(.3, 1.45, .5, 1);
+  --od-ease: cubic-bezier(.16, 1, .3, 1);
+}
+
+/* ---- 逐条决定(stroke checklist, inputs.html todo-pop)----
+   选中"批/驳这一条"时圆点先弹一下;勾随后在表头画出来(见 .od-draw)。
+   每项独立,不排队。 */
+[data-decision-group] input[type="radio"]:checked {
+  animation: od-pop .4s var(--od-spring);
+}
+@keyframes od-pop {
+  0% { scale: .7; }
+  60% { scale: 1.15; }
+  100% { scale: 1; }
+}
+
+/* ---- 勾画进来(actions.html check morph 的 stroke 部分)----
+   挂上即自绘:一条 stroke 从纸里拉出,不是淡入。 */
+.od-draw {
+  display: inline-block;
+  color: var(--color-success, currentColor);
+  flex: none;
+}
+.od-draw path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  animation: od-draw-in .35s var(--od-ease) .1s forwards;
+}
+@keyframes od-draw-in {
+  to { stroke-dashoffset: 0; }
+}
+
+/* 驳回已定的标记:不用红色单独承载含义(旁边永远有文字)。 */
+.od-reject-mark {
+  display: inline-block;
+  color: var(--color-text-secondary);
+  font-weight: 700;
+  line-height: 1;
+  animation: od-pop .4s var(--od-spring);
+}
+
+/* ---- 按住确认(hold-to-confirm, index.html)----
+   驳回这种不可逆操作:按钮从左往右灌进度,灌满才真的提交;
+   短于阈值的点击不提交,只出一句提示。进度是 HoldButton 写在自己
+   background-image 上的线性渐变(Astryx Button 占用了 ::before/::after
+   做按压层,不能用伪元素)。这里只管抖字。 */
+.od-hold[data-holding="on"] {
+  /* 参考实现:灌到一半多一点,文字开始轻微发抖(110ms 一圈,延迟 600ms) */
+  animation: od-tremble .11s linear .6s infinite;
+}
+@keyframes od-tremble {
+  0% { translate: 0 0; }
+  25% { translate: .6px -.4px; }
+  50% { translate: -.5px .4px; }
+  75% { translate: .4px .3px; }
+  100% { translate: 0 0; }
+}
+
+/* 减少动效:状态标记直接到位(勾不画、点不弹、字不抖);计时不在这层,停不掉也不该停。 */
+@media (prefers-reduced-motion: reduce) {
+  [data-decision-group] input[type="radio"]:checked,
+  .od-reject-mark,
+  .od-hold[data-holding="on"] { animation: none; }
+  .od-draw path { animation: none; stroke-dashoffset: 0; }
+}

@@ -126,18 +126,43 @@ describe('提案审核页', () => {
     });
   });
 
-  it('整体驳回必须写评语', async () => {
+  it('整体驳回必须写评语:快速点击不提交,只出按住提示 + 字段错误', async () => {
     const spy = mockBff(detailRoutes());
     renderApp('#/proposals/proposal_1');
     await userEvent.click(await screen.findByRole('button', { name: /整体驳回/ }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: '确认驳回' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: /确认驳回/ }));
+    // 不可逆操作的摩擦:快速点击被当误触,出一句「按住不放」的说明(role=status;
+    // 对话框里 TextArea 的错误消息也是 status,按文案取)。
+    expect(within(dialog).getByText(/按住不放 1 秒/)).toBeInTheDocument();
     // 字段错误进 aria-describedby,不再是正文里的裸文本。
     const comment = within(dialog).getByLabelText('评语(必填)');
     expect(comment).toHaveAttribute('aria-invalid', 'true');
     // Field 的说明在 helper 与错误消息串同一个 aria-describedby,错误文案仍在其中。
     expect(comment).toHaveAccessibleDescription(/驳回得写一句为什么。/);
     expect(callsTo(spy, 'POST', '/review')).toHaveLength(0);
+  });
+
+  it('整体驳回要按住满 1 秒才提交:请求带 actor 与评语', async () => {
+    const spy = mockBff([
+      ...detailRoutes(),
+      { method: 'POST', path: '/proposals/proposal_1/review', reply: { ...PROPOSAL, status: 'REJECTED' } },
+    ]);
+    renderApp('#/proposals/proposal_1');
+    await userEvent.click(await screen.findByRole('button', { name: /整体驳回/ }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText(/评语/), '证据不够');
+    const hold = within(dialog).getByRole('button', { name: /确认驳回/ });
+    await userEvent.pointer({ keys: '[MouseLeft>]', target: hold });
+    // hold-to-confirm:按住超过灌满时长(1100ms)才触发提交。
+    await new Promise(resolve => setTimeout(resolve, 1300));
+    await userEvent.pointer({ keys: '[/MouseLeft]', target: hold });
+    await waitFor(() => expect(callsTo(spy, 'POST', '/review')).toHaveLength(1));
+    expect(callsTo(spy, 'POST', '/review')[0]?.body).toMatchObject({
+      decision: 'REJECT',
+      actor: { actor_id: 'studio-editor', role: 'CONTENT_EDITOR' },
+      comment: '证据不够',
+    });
   });
 
   it('对话框:焦点陷阱 + Esc 关闭并还原焦点', async () => {
@@ -168,7 +193,10 @@ describe('提案审核页', () => {
     await userEvent.click(await screen.findByRole('button', { name: /整体驳回/ }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText(/评语/), '不采用');
-    await userEvent.click(within(dialog).getByRole('button', { name: '确认驳回' }));
+    const hold = within(dialog).getByRole('button', { name: /确认驳回/ });
+    await userEvent.pointer({ keys: '[MouseLeft>]', target: hold });
+    await new Promise(resolve => setTimeout(resolve, 1300));
+    await userEvent.pointer({ keys: '[/MouseLeft]', target: hold });
     expect(await within(dialog).findByText(/第 1 项/)).toBeInTheDocument();
   });
 
