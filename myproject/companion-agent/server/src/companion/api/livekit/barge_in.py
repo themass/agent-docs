@@ -79,6 +79,14 @@ class BargeInRelay:
         self.ignored = 0
 
     async def __call__(self, args: dict[str, Any]) -> None:
+        # 取证缺口（interruption-forensics-20261130 §3/§7.5）：成功路径原先完全静默，
+        # C2/C4/C6 三次「她正在播却被掐」因此无法回放打断时刻端侧上报了什么，
+        # 「扬声器回声」还是「环境非语音噪声」二选一永远定不了。args 原样落一行
+        # （speech_id/played_ms/reason/heard_text 有无全在里面）+ epoch 时间戳，
+        # 下次取证可直接算距 tts first 的毫秒。放在冷却判定**之前**：被冷却挡掉的
+        # 连发同样是指征（VAD 抖动连发的形态本身就是证据）。
+        logger.info("barge in received ts=%.3f args=%r", time.time(), args)
+
         if not barge_args_ok(args):
             self.ignored += 1
             return

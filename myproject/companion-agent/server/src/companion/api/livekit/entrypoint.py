@@ -63,7 +63,13 @@ VOICE_INTERRUPTION_BACKCHANNEL_BOUNDARY: tuple[float, float] = (2.0, 1.0)
 # 190d782a：SDK 默认 preemptive_generation=True，STT 变体每来一条就 cancel+新开 llm_node。
 VOICE_PREEMPTIVE_GENERATION_ENABLED = False
 # 略拉长 endpointing，减少连续 final 叠成多轮 user turn。
-VOICE_ENDPOINTING_MIN_DELAY = 0.75
+# 0.75 → 1.2：2026-11-30 打断取证（interruption-forensics-20261130 §2，主因）坐实
+# min_delay=0.75 对当前 ASR 链过激——框架 WARNING「transcript arrives after turn has
+# been committed. consider raising 'min_delay' … to accommodate a slow stt」在可见窗口
+# 内出现 3 次，即火山 ASR final 落在端点提交之后；ooOB 会话里第一个 ≥0.75s 停顿就提交
+# 回合，llm_node 刚起（还没合成出第一个字）就被紧随的 ASR final / VAD speaking 掐掉，
+# 三回合全部 said=''，该会话零语音输出。1.2 落在取证建议的灰度区间之上、max_delay=4.0 之内。
+VOICE_ENDPOINTING_MIN_DELAY = 1.2
 VOICE_ENDPOINTING_MAX_DELAY = 4.0
 # 见 touch_input.DEFAULT_TOUCH_WARMUP_S；入口挂 relay 时传入。
 
