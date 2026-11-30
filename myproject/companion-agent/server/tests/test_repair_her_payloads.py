@@ -89,14 +89,25 @@ async def test_repair_then_rewrite_passes_the_write_entry(sqlite_engine):
     assert (await store.load("simple-linche-v1")).pack_version == 3  # 2 → 3，只顶一次
 
 
-def test_cli_entry_is_runnable(subprocess_cli_cap=None):
+def test_cli_entry_is_runnable():
     """``-m tools.repair_her_payloads`` 必须真跑起来（async main 要 asyncio.run——
     演练第一跑就是因为入口直接 SystemExit(main()) 报了 coroutine-never-awaited）。
-    无数据库地址时走「返回 2」分支：证明 argv 解析与 async 入口都通，不碰任何库。"""
-    import subprocess, sys, os
+    无数据库地址时走「返回 2」分支：证明 argv 解析与 async 入口都通，不碰任何库。
+
+    子进程的 env 要**整族**清掉：``settings.database_url`` 除整串外还会从
+    ``COMPANION_DB_HOST/NAME/…`` 拼装，套件里别的测试设过那些键时，只清
+    COMPANION_DATABASE_URL 会让子进程拿到拼装出的地址、走成功分支（返回 0），
+    这条测试就在全量跑里假红（单跑绿）。
+    """
+    import os
+    import subprocess
+    import sys
+
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    env = {**os.environ, "PYTHONPATH": os.path.join(root, "src"),
-           "COMPANION_DATABASE_URL": "", "COMPANION_MYSQL_URL": ""}
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("COMPANION_DATABASE_URL", "COMPANION_MYSQL_URL",
+                                "COMPANION_DB_", "COMPANION_TEST_"))}
+    env["PYTHONPATH"] = os.path.join(root, "src")
     r = subprocess.run([sys.executable, "-m", "tools.repair_her_payloads", "--check"],
                        capture_output=True, text=True, cwd=root, env=env, timeout=60)
     assert r.returncode == 2, r.stderr

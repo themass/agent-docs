@@ -182,7 +182,9 @@ def test_payload_model_ref_locks_to_client_contract():
 # ---- 完整链：sqlite 上首建 v1、重跑版本不动、坏 manifest 不落库 ------------------
 
 async def _deploy(sqlite_engine, tmp_path, **over):
-    opts = {"role_id": "linche", "renderer": "layered", "pack_id": "linche-layers-v1",
+    # renderer 用裁决词 simple（纸偶；2026-11-28「不引入 layered」）。M0 期这里写的
+    # layered 是词表漂移——publish 白名单（2026-11-30）落地后它连写入口都过不去。
+    opts = {"role_id": "linche", "renderer": "simple", "pack_id": "linche-layers-v1",
             "version": 1, "name": "林澈·分层实验", "tagline": "M0 演练",
             "files": _files(), "entry_point": "manifest.json",
             "cdn_base": "https://cdn.invalid", "out_dir": tmp_path,
@@ -196,7 +198,7 @@ async def _deploy(sqlite_engine, tmp_path, **over):
 
 async def test_deploy_creates_v1_published_manual_and_default_binding(sqlite_engine, tmp_path):
     rec = await _deploy(sqlite_engine, tmp_path)
-    assert rec.her_id == "layered-linche-layers-v1"      # D-HID：<renderer>-<asset>
+    assert rec.her_id == "simple-linche-layers-v1"       # D-HID：<renderer>-<asset>
     assert rec.pack_version == 1
     assert rec.status == "published" and rec.source == "manual"   # N12：M0 用 manual
     store = SqlHerPackStore(sqlite_engine)
@@ -217,13 +219,13 @@ async def test_deploy_rerun_does_not_bump_pack_version(sqlite_engine, tmp_path):
     first = await _deploy(sqlite_engine, tmp_path)
     again = await _deploy(sqlite_engine, tmp_path)
     assert first.pack_version == 1 and again.pack_version == 1
-    assert (await store.load("layered-linche-layers-v1")).pack_version == 1
+    assert (await store.load("simple-linche-layers-v1")).pack_version == 1
 
 
 async def test_manifest_violation_never_reaches_the_db(sqlite_engine, tmp_path):
     with pytest.raises(AssetPackError):
         await _deploy(sqlite_engine, tmp_path, entry_point="not-in-tree.json")
-    assert await SqlHerPackStore(sqlite_engine).load("layered-linche-layers-v1") is None
+    assert await SqlHerPackStore(sqlite_engine).load("simple-linche-layers-v1") is None
 
 
 async def test_deploy_without_rights_never_reaches_the_db(sqlite_engine, tmp_path):
@@ -232,7 +234,7 @@ async def test_deploy_without_rights_never_reaches_the_db(sqlite_engine, tmp_pat
 
     with pytest.raises(HerPayloadError, match="rights"):
         await _deploy(sqlite_engine, tmp_path, rights=None)
-    assert await SqlHerPackStore(sqlite_engine).load("layered-linche-layers-v1") is None
+    assert await SqlHerPackStore(sqlite_engine).load("simple-linche-layers-v1") is None
 
 
 async def test_deploy_writes_the_pack_zip_into_out_dir(sqlite_engine, tmp_path):

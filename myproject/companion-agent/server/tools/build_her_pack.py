@@ -251,8 +251,9 @@ async def build(argv: list[str] | None = None) -> int:
     parser.add_argument("--pack-id", default=None,
                         help="默认取 source-zip 文件名去掉 .zip（N10：asset = pack_id）")
     parser.add_argument("--version", type=int, default=1)
-    parser.add_argument("--renderer", default="layered",
-                        help=f"端上引擎（{list(ENGINE_TYPES)} 的小写）")
+    parser.add_argument("--renderer", default="simple",
+                        help=f"renderer 词表词（{sorted(RENDERER_TO_ENGINE)}；纸偶=simple——"
+                             f"2026-11-28 裁决不另起 layered，M0 期的 layered 默认是漂移）")
     parser.add_argument("--entry-point", default="manifest.json")
     parser.add_argument("--role-id", default="linche", help="默认绑定的角色")
     parser.add_argument("--name", default=None)
