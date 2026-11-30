@@ -30,7 +30,6 @@
 
 import argparse
 import asyncio
-import re
 import sys
 from typing import Any
 
@@ -209,14 +208,6 @@ async def main(argv: list[str] | None = None) -> int:
             role = await store.role_for_her(rec.her_id)
             if role:
                 visible[role] = visible.get(role, 0) + 1
-        # 过渡期诚实对账（只报告，不判据）：现网端上还在按命名桥过滤，若某行绑定
-        # 角色但 id 不合桥约定，今天的端上会少这张卡——打一行警告，提醒改端不提醒改数据。
-        unbridged = [rec.her_id for rec in published
-                     if await store.role_for_her(rec.her_id)
-                     and not _bridged(rec.her_id, rec.renderer)]
-        if unbridged:
-            print("过渡警告：这些行有绑定但现网端上的命名桥过滤会看不见（等端上切 "
-                  "role 字段）：" + ", ".join(unbridged), file=sys.stderr)
     finally:
         await engine.dispose()
 
@@ -232,19 +223,6 @@ async def main(argv: list[str] | None = None) -> int:
     if short:
         print(f"不足 2 张：{', '.join(short)}", file=sys.stderr)
     return 1 if (refused or short) else 0
-
-
-def _bridged(her_id: str, renderer: str) -> bool:
-    """现网端上还认不认这个 id（命名桥 ``(.+)-v\\d+``，前缀取报告字段 renderer）。
-
-    **过渡警告专用，不是判据**（§3.1a：服务端不得从 her_id 反推角色——数据侧的
-    权威是 ca_character_her 绑定，/v1/hers 已把 ``role`` 发出去）。这里只回答
-    「今天这版端上会不会看不见这张卡」，端上切 role 字段后整段删掉。
-    """
-    prefix = renderer.strip().lower() + "-"
-    if not her_id.startswith(prefix):
-        return False
-    return re.fullmatch(r"(.+)-v\d+", her_id[len(prefix):]) is not None
 
 
 if __name__ == "__main__":
