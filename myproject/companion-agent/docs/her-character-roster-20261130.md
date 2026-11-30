@@ -116,9 +116,35 @@ sudo -u web bash -lc 'cd /home/web/webroot/companion-agent/server && \
 
 ### 4.2 播种卡桥接默认 her（现状两行不变，新角色两行新增）
 
+**先决条件：存量归一（4.2.0）**。2026-11-30 上线实测：生产两条 simple-* 行的
+payload 是 1b/1d 之前的旧契约形态——``touch_zones`` 裸区（无 reactions）、
+``rights.provenance_url`` 空。写入口（``validate_payload``/``_validate_rights``）
+此后对**任何**再 upsert 都拒，而 ``seed_her_packs`` 每次部署都跑、且合并库里现有行
+→ 整条 §4.2 卡死。归一按内容真值，不是让校验闭嘴：
+
+```bash
+# 先部署含 tools/repair_her_payloads 的 main（webroot git merge --ff-only，工具不用重启 api）
+sudo -u web bash -lc 'cd /home/web/webroot/companion-agent/server && \
+  PYTHONPATH=src .venv/bin/python -m tools.repair_her_payloads --check'
+# 报告形如：[DRY] simple-linche-v1 (simple, published v2) — touch_zones → []、rights.provenance_url → 名册文档
+sudo -u web bash -lc 'cd /home/web/webroot/companion-agent/server && \
+  PYTHONPATH=src .venv/bin/python -m tools.repair_her_payloads --apply'
+# 期望：2 行 WRITTEN（pack_version 各 +1，可接受）；再跑一次 → 「没有旧契约行——全部合规」
+```
+
+simple（纸偶）的 zones 归一为**空**：它没有 motion 资产、也没有内置 per-zone slot
+词表可引用——给它编 motion_id/cue 就是假装会响。1b 对空 zones 不设义务，
+``touch_zones=[]`` 是纸偶唯一合规形态；触摸区登记等端上 wardrobe/mapper 落地再做。
+（非 simple 行若带裸区，工具**只报告不自动编**——motion_id 必须引用包里真实存在的
+motion group，人工对账修。）
+
+然后：
+
 ```bash
 sudo -u web bash -lc 'cd /home/web/webroot/companion-agent/server && \
   PYTHONPATH=src .venv/bin/python -m tools.seed_her_packs'
+# 归一后期望：seeded 4 her binding(s): linche->simple-linche-v1, shenzhiwei->…, sudai->…, taotao->…
+#（旧两行内容未变则不顶 pack_version；新两行 v1）
 ```
 
 ### 4.3 发布四张 live2d 包（真 TOS + 注册；`--pack-id` 决定 her_id）

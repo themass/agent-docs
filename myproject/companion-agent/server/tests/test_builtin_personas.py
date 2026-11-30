@@ -54,19 +54,25 @@ def test_declared_ids_are_within_the_on_device_vocabularies():
 
 
 def test_simple_cards_declare_no_effects_because_the_layered_stage_has_no_fx_path():
-    """诚实闸：simple（纸偶）走 LayeredAvatar，没有 Lottie 特效层（CompanionRoute 841-851）。
+    """诚实闸：simple（纸偶）走 LayeredAvatar，没有 Lottie 特效层（CompanionRoute 841-851），
+    也没有 motion 资产/内置 slot 词表可引用——FX/贴纸/触摸区全是空头支票。
 
-    给 simple 卡写特效数 = 谎。这条测试把「为什么 simple 卡没有计数行」写成一个决定，
-    而不是一个疏忽。特效只出现在走 DigitalHumanLabHost 的 renderer 上。
+    给 simple 卡写特效数 = 谎；给它的触摸区写 motion reactions 同样 = 假装会响。
+    1b 对**空 zones** 不设 reactions 义务——touch_zones=[] 是纸偶唯一合规形态。
+    这条测试把「为什么 simple 卡没有计数行、也没有触摸区」写成决定，不是疏忽。
+    （2026-11-30 生产链教训：我们曾给 simple 行写过旧契约裸 zones，§4.2 被写入口
+    校验当场拒死——见 tools/repair_her_payloads.py。）
     """
     simple = [p for p in PRESENTATIONS if p.renderer == "simple"]
     assert simple, "每角色的默认形象就是 simple 那张"
     for p in simple:
-        assert not p.effects and not p.stickers, f"{p.her_id}: simple 舞台没有特效渲染路径"
+        assert not p.effects and not p.stickers and not p.touch_zones, \
+            f"{p.her_id}: simple 舞台没有特效/motion 路径"
     dynamic = [p for p in PRESENTATIONS if p.renderer != "simple"]
     assert dynamic, "每角色还得有一张走 LabHost 的动态形象（特效挂在那里）"
     for p in dynamic:
         assert p.effects, f"{p.her_id}: 动态形象没声明特效，FX 计数就永远是空的"
+        assert p.touch_zones, f"{p.her_id}: 动态形象没有触摸区声明（motion 在包里真实存在）"
 
 
 def test_her_ids_follow_the_renderer_role_variant_bridge():

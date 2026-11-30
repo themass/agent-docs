@@ -1,0 +1,89 @@
+"""存量 payload 归一工具（tools/repair_her_payloads）的回归钉。
+
+钉三件事：
+1. simple 的旧契约裸 zones（无 reactions）→ 归一为 **空 zones**，不是补 motion
+   cues——纸偶包里没有 motion 资产，补了就是假装会响（内容真值优先）。
+2. rights.provenance_url 为空 → 补名册文档；其余键不动。
+3. 非 simple 的坏 zones **不自动编** motion_id——只报告（工具不臆造引用）。
+外加：repair 后重跑无变化（幂等），且修好的行能过 1b/1d 写入口。
+"""
+
+from tools.repair_her_payloads import repair_payload
+
+LEGACY_ZONES = [
+    {"id": "hand", "label": "手", "priority": 0, "rects": [[0.1, 0.3, 0.3, 0.62]]},
+    {"id": "head", "label": "头", "priority": 2, "rects": [[0.34, 0.04, 0.66, 0.34]]},
+]
+
+
+def _payload(**extra) -> dict:
+    data = {"name": "林澈 · 日常", "tagline": "纸偶立绘",
+            "model_ref": {"renderer": "simple", "asset": "linche-v1"},
+            "effects": [], "stickers": [],
+            "rights": {"license_id": "own", "provenance_url": "",
+                       "commercial_use": True, "scope_note": "占位形象"}}
+    data.update(extra)
+    return data
+
+
+def test_simple_legacy_zones_collapse_to_empty_not_invented_motion():
+    fixed, notes = repair_payload("simple", _payload(touch_zones=LEGACY_ZONES))
+    assert fixed is not None and fixed["touch_zones"] == []
+    assert fixed["rights"]["provenance_url"]  # 顺带把 1d 空 provenance 补上
+    assert any("motion" in n for n in notes)
+
+
+def test_live2d_legacy_zones_are_reported_not_auto_fixed():
+    """motion_id 必须引用包里真实存在的 motion group——工具不臆造。"""
+    fixed, notes = repair_payload("live2d", _payload(
+        model_ref={"asset": "linche-v1", "version": 1, "hash": "ab" * 32},
+        touch_zones=LEGACY_ZONES))
+    # provenance 可以修，但 zones 不能被编：整行不动（None），人工对账。
+    assert fixed is not None          # provenance 那一项仍要修
+    assert fixed["touch_zones"] == LEGACY_ZONES
+    assert any("人工对账" in n for n in notes)
+
+
+def test_clean_payload_is_left_alone():
+    clean = _payload(rights={"license_id": "own", "provenance_url": "https://x",
+                             "commercial_use": True, "scope_note": "ok"})
+    fixed, notes = repair_payload("simple", clean)
+    assert fixed is None and notes == []
+
+
+async def test_repair_then_rewrite_passes_the_write_entry(sqlite_engine):
+    """修好的 payload 必须能真的过 upsert（闸才是最终判据），且幂等。"""
+    from companion.service.roles.hers import SqlHerPackStore, validate_payload
+    from tools.repair_her_payloads import scan_and_repair
+
+    store = SqlHerPackStore(sqlite_engine)
+    # 旧行无法经写入口进库（会被 1b 拒）——直接 SQL 注入旧形态，模拟存量。
+    import sqlalchemy as sa
+    from companion.db.schema import her_pack
+    from datetime import UTC, datetime
+    legacy = _payload(touch_zones=LEGACY_ZONES)
+    now = datetime.now(UTC)
+    async with store._engine.begin() as conn:
+        await conn.execute(sa.insert(her_pack).values(
+            her_id="simple-linche-v1", renderer="simple", payload=legacy,
+            status="published", source="card", pack_version=2,
+            created_at=now, updated_at=now))
+
+    # 写入口此刻确实拒这行（协调会话撞到的现象）
+    try:
+        validate_payload(legacy)
+        raise AssertionError("旧 payload 本该被 1b 拒")
+    except Exception as exc:
+        assert "reactions" in str(exc)
+
+    reports = await scan_and_repair(store, apply=True)
+    assert [r["her_id"] for r in reports] == ["simple-linche-v1"]
+    assert reports[0]["written"]
+    after = await store.load("simple-linche-v1")
+    assert after.payload["touch_zones"] == []
+    assert after.payload["rights"]["provenance_url"]
+
+    # 幂等：再扫无话可说；版本不再顶（写内容变了才有 +1，第二次没变）
+    again = await scan_and_repair(store, apply=True)
+    assert again == []
+    assert (await store.load("simple-linche-v1")).pack_version == 3  # 2 → 3，只顶一次

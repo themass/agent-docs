@@ -149,9 +149,11 @@ class HerPresentation:
 
 
 #: 内置触摸分区（与端上 ``TouchZoneRouter.builtIn`` 同一套语义词与优先序：小的赢）。
-#: motion 反引用 live2d 包真实存在的 motion group（layout.model3.json 实测
-#: Blink/Idle/Nod/Shake/Talk）。内置词表没有 per-zone 内置 slot 之前，cycle 不声明
-#: （cycle 需要 slot，端上会忽略——比不声明更糟的是假装会响）。
+#: **只挂到走 LabHost 的 renderer**：motion 反引用 live2d 包真实存在的 motion group
+#: （layout.model3.json 实测 Blink/Idle/Nod/Shake/Talk）。simple（纸偶）没有 motion
+#: 资产也没有内置 per-zone slot 词表可对——给它声明 motion 就是假装会响，所以 simple
+#: 的 touch_zones 为空（1b 写入口对空 zones 不设 reactions 义务，见 validate_payload）。
+#: cycle 需要 slot、variant 需要 slot+token：端上出词表之前同样不声明。
 _DEFAULT_ZONES = (
     TouchZone("hand", "手", 0, ((0.10, 0.30, 0.30, 0.62), (0.70, 0.30, 0.90, 0.62)),
               reactions=({"kind": "motion", "motion_id": "Shake", "weight": 1},)),
@@ -170,10 +172,14 @@ def _entry(role_id: str, renderer: str, variant: int, name: str, tagline: str,
            *, is_default: bool, effects: tuple[Decoration, ...] = (),
            stickers: tuple[Decoration, ...] = (), scope_note: str,
            provenance_url: str = ROSTER_DOC) -> HerPresentation:
+    # simple 不带 _DEFAULT_ZONES：那套 reactions 引用的是 live2d 包里的 motion
+    # group（Shake/Idle/…），纸偶包里根本没有——声明了就是假装会响。simple 的
+    # 触摸区等端上 wardrobe/mapper 落地再登记（空 zones 是 1b 允许的诚实形态）。
+    zones = () if renderer == "simple" else _DEFAULT_ZONES
     return HerPresentation(
         role_id=role_id, her_id=f"{renderer}-{role_id}-v{variant}", renderer=renderer,
         name=name, tagline=tagline, is_default=is_default, effects=effects,
-        stickers=stickers, touch_zones=_DEFAULT_ZONES, provenance_url=provenance_url,
+        stickers=stickers, touch_zones=zones, provenance_url=provenance_url,
         scope_note=scope_note)
 
 
@@ -280,10 +286,14 @@ def validate_presentation(p: HerPresentation) -> None:
         if item.id not in CLIENT_STICKER_IDS:
             raise PresentationError(f"贴纸 {item.id!r} 不在端上在册贴纸里")
 
-    # 诚实闸：simple（纸偶）舞台没有 Lottie 特效层，声明特效就是空头支票。
-    if p.renderer == "simple" and (p.effects or p.stickers):
-        raise PresentationError(f"{p.her_id}: simple 舞台没有特效渲染路径，"
-                                f"FX/贴纸只能声明在走 LabHost 的 renderer 上")
+    # 诚实闸：simple（纸偶）没有 Lottie 特效层（CompanionRoute 841-851），也没有可
+    # 引用的 motion 资产或内置 per-zone slot 词表——FX/贴纸/触摸区都是空头支票。
+    # simple 的 touch_zones 必须为空（1b 对空 zones 不设 reactions 义务，这是唯一
+    # 不说谎的形态）；等端上 wardrobe/mapper 出词表再登记。2026-11-30 生产事故链
+    # 里我们曾给 simple 行写过旧契约 zones——那正是 §4.2 撞校验的根源。
+    if p.renderer == "simple" and (p.effects or p.stickers or p.touch_zones):
+        raise PresentationError(f"{p.her_id}: simple 舞台没有特效/motion 路径，"
+                                f"FX/贴纸/触摸区只能声明在走 LabHost 的 renderer 上")
 
     zone_ids = set()
     priorities = set()
