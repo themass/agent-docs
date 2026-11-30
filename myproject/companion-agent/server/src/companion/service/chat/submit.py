@@ -24,6 +24,8 @@ log = logging.getLogger("companion.chat.submit")
 
 # 启动一个回合的回调（由 bootstrap 注入，内部把 TurnRunner 放到后台任务里跑）。
 StartTurn = Callable[..., Awaitable[None]]
+# 排空回调（同 bootstrap 注入给 TurnRunner 的那个）：提交侧兜底用，见 _drain_if_stranded。
+DrainAfter = Callable[..., Awaitable[None]]
 
 LOCK_RETRIES = 3
 
@@ -49,6 +51,7 @@ class SubmitService:
         max_restarts: int = 2,
         process_name: str | None = None,
         sessions: SessionStore | None = None,
+        drain: DrainAfter | None = None,
     ) -> None:
         self._messages = messages
         self._sessions = sessions
@@ -58,6 +61,7 @@ class SubmitService:
         self._steer_budget = steer_budget
         self._max_restarts = max_restarts
         self._process = process_name or f"pid{os.getpid()}"
+        self._drain = drain
 
     @property
     def process_name(self) -> str:
@@ -128,6 +132,8 @@ class SubmitService:
                 client_message_id=client_message_id, text=text)
             await self._control.publish_many(session_id=session_id, events=[
                 created, ("input.queued", {"message_id": message.id, "queue_position": item.id})])
+            await self._note_or_drain_stranded(owner_id=owner_id, session_id=session_id,
+                                               character_id=character_id, turn_id=turn_id)
             return SubmitResult("accepted", Disposition.QUEUED, message.id, turn_id)
 
         # 抢锁反复失败：保守地排队，不丢输入。
@@ -136,6 +142,8 @@ class SubmitService:
             client_message_id=client_message_id, text=text)
         await self._control.publish_many(session_id=session_id, events=[
             created, ("input.queued", {"message_id": message.id, "queue_position": item.id})])
+        await self._note_or_drain_stranded(owner_id=owner_id, session_id=session_id,
+                                           character_id=character_id, turn_id=None)
         return SubmitResult("accepted", Disposition.QUEUED, message.id, None)
 
     async def rerun(self, *, owner_id: int, session_id: int, character_id: str, text: str,
@@ -145,6 +153,48 @@ class SubmitService:
         ``alt_of``：被重新生成的那条助手回复。新回复会作为它的另一个候选保存（左右滑动切换）。"""
         return await self._start(owner_id=owner_id, session_id=session_id, character_id=character_id,
                                  text=text, message_ids=message_ids, alt_of=alt_of)
+
+    async def _note_or_drain_stranded(self, *, owner_id: int, session_id: int, character_id: str,
+                                      turn_id: str | None) -> None:
+        """``Disposition.QUEUED`` 带回**空 turn_id** ⇒ 没有任何回合欠这条队列一次排空。
+
+        判据来自 Redis Lua：锁存在才可能 QUEUED，而 `turn_id` 是从回合状态哈希读的——
+        空串意味着哈希不在。两种成因都在现网出现过：
+
+        1. 上一回合的 ``finish_turn``（pipeline `transaction=False`）里，本次判定恰好插在
+           「DEL 回合状态」与「释放锁」之间（ooOB，interruption-forensics-20261130 §7.6
+           item 3：msg 2241 排队 123 s、0 deltas 后被语音超时掐掉）。那条回合收尾时的
+           排空**先于**本条入队，之后再没有任何人排空它。
+        2. 持锁的是非回合持有者（``history:`` / ``summary:``）：它们放锁时不排空。
+
+        所以这里兜底：锁已放开 → 当场排空（用户不用等清扫间隔）；锁还在别人手里 →
+        记一行交给 recovery 的搁浅清扫，绝不此刻抢排空（撞锁只会把条目退回 queued 并
+        白烧一次 drain_attempts，三次后条目被判 failed）。判定带回 turn_id 时什么都不做：
+        那是 D §6.4 的正常路径，收尾排空归那条回合。
+
+        排空失败不能把提交本身变成错误：输入已经落库并发过事件，兜底失败只记日志
+        （条目还在队列里，清扫下一轮接手）。
+        """
+        if turn_id:
+            return
+        try:
+            held = await self._control.lock_held(session_id=session_id)
+        except Exception:  # noqa: BLE001 —— 判不了就交给清扫，不赌
+            log.exception("queued-without-owner lock check failed session=%s", session_id)
+            return
+        if held:
+            log.info("queued message has no turn owner session=%s and the lock is still held "
+                     "-> recovery sweeper", session_id)
+            return
+        if self._drain is None:
+            log.info("queued message has no turn owner session=%s; no drain hook wired "
+                     "-> recovery sweeper", session_id)
+            return
+        log.info("queued message has no turn owner session=%s -> draining now", session_id)
+        try:
+            await self._drain(owner_id=owner_id, session_id=session_id, character_id=character_id)
+        except Exception:  # noqa: BLE001
+            log.exception("stranded drain after submit failed session=%s", session_id)
 
     async def _redrive_duplicate(self, *, owner_id: int, session_id: int, character_id: str,
                                  existing: Any) -> SubmitResult:

@@ -467,3 +467,64 @@ async def test_health_with_odd_args_does_not_break_the_next_message():
 
     # 之后的一条 cue 照常发得出去。
     assert await bridge.cue_emotion("joy") is True
+
+
+# ------------------------------------------------------ 周期计数（forensics §7.5）
+
+
+async def test_counters_line_reports_the_receiver_buckets_with_deltas(caplog):
+    """一行看清「收到了多少、丢在哪」——收/发断流要能从相邻两行的增量直接读出来。
+
+    ooOB 归因里最贵的一段是「端侧到底还在发吗」：客户端计数只有 telemetry.health
+    自报一条，服务端自己的 Receiver 计数原先永远不打。
+    """
+    import logging
+
+    bridge = _bridge()
+    bridge.log_counters()   # 首拍只立基线，不打行
+    await _feed(bridge, _packet(_hello_bytes(), identity=CLIENT))
+    await _feed(bridge, _packet(b"not json", identity=CLIENT))          # dropped_bad
+    await _feed(bridge, _packet(json.dumps({
+        "v": 2, "t": "presentation.teleport", "id": "x", "seq": 1, "ep": "ep-a", "args": {},
+    }).encode(), identity=CLIENT, topic=TOPIC_CUE))                     # dropped_unknown
+
+    with caplog.at_level(logging.INFO, logger="companion.api.livekit.protocol_bridge"):
+        bridge.log_counters()
+
+    lines = [r.getMessage() for r in caplog.records if "bridge counts" in r.getMessage()]
+    assert len(lines) == 1
+    msg = lines[0]
+    assert f"sid={bridge.sid}" in msg
+    assert "received=3" in msg and "+3" in msg
+    assert "applied=1" in msg
+    assert "bad=1" in msg and "unknown=1" in msg
+
+
+async def test_counters_delta_exposes_a_quiet_uplink(caplog):
+    """没有新包时增量是 +0：v2 客户端会周期发 telemetry.health，持续 +0 即上行断流。"""
+    import logging
+
+    bridge = _bridge()
+    bridge.log_counters()
+    with caplog.at_level(logging.INFO, logger="companion.api.livekit.protocol_bridge"):
+        bridge.log_counters()
+
+    lines = [r.getMessage() for r in caplog.records if "bridge counts" in r.getMessage()]
+    assert len(lines) == 1                      # 第一次调用没有基线，不重复打
+    assert "received=0+0" in lines[0]
+
+
+async def test_counters_loop_logs_periodically_and_stops_on_cancel(caplog):
+    """周期循环：每拍一行，取消即停——房间生命周期由入口管，这里只钉循环本身。"""
+    import asyncio
+    import logging
+
+    bridge = _bridge()
+    with caplog.at_level(logging.INFO, logger="companion.api.livekit.protocol_bridge"):
+        task = asyncio.create_task(bridge.run_counters_loop(interval=0.02))
+        await asyncio.sleep(0.09)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    lines = [r.getMessage() for r in caplog.records if "bridge counts" in r.getMessage()]
+    assert len(lines) >= 2

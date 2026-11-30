@@ -30,6 +30,22 @@ from companion.service.roles.renderer_policy import PUBLISHABLE_RENDERERS
 
 HER_STATUSES = ("draft", "published", "retired")
 
+#: her_id 的词表（§3 1a，2026-11-30 裁决）：**不透明标识符**——命名风格可以继续是
+#: ``<renderer>-<asset>``，但服务端与客户端都不得从中解析 renderer / asset / version /
+#: role。引擎只读 ``renderer`` 列，版本只读 ``pack_version`` 列，角色只读
+#: ``ca_character_her`` 绑定（对外就是 ``/v1/hers`` 的 ``role`` 字段）。
+#: 字符集与长度借 BongoCat 的可移植规则（crates/bongocat-model/src/limits.rs:66-104）：
+#: 1–64 字节、``[A-Za-z0-9._-]``、不得首尾点、拒绝 Windows 保留名——这些是跨
+#: 文件系统/下载链/URL 路径的最低公约，不是风格偏好。违反就拒，不修正不降级。
+HER_ID_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+#: Windows 设备名。``con.txt`` 这类「保留名带扩展名」同样是设备名，所以按第一段判。
+_HER_ID_RESERVED = frozenset({
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+})
+
 #: 区 id 的词表——与端侧 WardrobeTouchReactions.ZONE_ID（^ [a-z][a-z0-9_.-]{0,63} $）
 #: 同一套。语义 id 同时是防抖、仲裁与上报 agent 的 key（§3 1b i）：词表漂一次，
 #: 服务端声明、端侧路由、上报词表三处同时塌，所以两处必须逐字符一致。
@@ -45,6 +61,27 @@ RIGHTS_KEYS = frozenset({"license_id", "provenance_url", "commercial_use", "scop
 
 class HerPayloadError(ValueError):
     """payload 结构不合法（写入口拒绝）。"""
+
+
+def validate_her_id(her_id: Any) -> str:
+    """her_id 的词表闸（§3 1a）。违反就抛——不修正、不截断、不降级。
+
+    id 是**不透明标识符**：这里只管它能不能安全地穿过文件系统、下载链和 URL
+    路径（1–64 字节、``[A-Za-z0-9._-]``、不首尾点、非 Windows 设备名），
+    不管也不许拆它——从 id 里取 renderer/asset/version/role 在任何地方都是禁止项。
+    """
+    if not isinstance(her_id, str) or not HER_ID_RE.fullmatch(her_id):
+        raise HerPayloadError(
+            "her_id must match ^[A-Za-z0-9._-]{1,64}$ "
+            "(opaque identifier, §3 1a)"
+            + ("" if isinstance(her_id, str) else f", got {type(her_id).__name__}")
+            + (f": {her_id!r}" if isinstance(her_id, str) else ""))
+    if her_id.startswith(".") or her_id.endswith("."):
+        raise HerPayloadError(f"her_id must not start or end with a dot: {her_id!r}")
+    head = her_id.split(".", 1)[0].upper()
+    if head in _HER_ID_RESERVED:
+        raise HerPayloadError(f"her_id is a Windows device name: {her_id!r}")
+    return her_id
 
 
 def _validate_zone(zone: Any, index: int) -> dict[str, Any]:
@@ -321,6 +358,7 @@ class SqlHerPackStore:
         写入口严进，读路径才宽出。status 变算内容变（上线/撤回要对账得到）。
         """
         validate_payload(payload)
+        validate_her_id(her_id)
         if status not in HER_STATUSES:
             raise ValueError(f"unknown her status: {status}")
         if status == "published":
@@ -354,7 +392,12 @@ class SqlHerPackStore:
     # ---- 绑定 ----------------------------------------------------------------
 
     async def bind(self, *, role_id: str, her_id: str, is_default: bool = True) -> None:
-        """绑定角色与 her。重复绑定同一对不写；改 is_default 才写。"""
+        """绑定角色与 her。重复绑定同一对不写；改 is_default 才写。
+
+        her_id 走同一道词表闸（§3 1a）：绑定表里的脏 id 会被端上当成合法标识符用，
+        校验只在 pack 写入口是不够的——bind 是第二条写入口。
+        """
+        validate_her_id(her_id)
         now = datetime.now(UTC)
         async with self._engine.begin() as conn:
             row = (await conn.execute(select(character_her)

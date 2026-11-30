@@ -37,6 +37,7 @@ from sqlalchemy import and_, select, update
 from companion.db.schema import chat_message, chat_turn
 from companion.db.sql import _now
 from companion.db.port import QueueStore
+from companion.service.chat.drain import DrainService
 from companion.service.chat.submit import SubmitService
 from companion.service.turn.control import TurnControlPort
 
@@ -130,6 +131,9 @@ class TurnRecovery:
         # 重驱动撞上「会话正忙」时把输入转成排队。必须有这一手：本方法在重驱动之前
         # 就已经清掉了 Redis 回合状态，下一轮扫描不会再捞到它——不排队就是永久丢失。
         self._queue = queue
+        # 搁浅队列的排空器（见 sweep_stranded_queue）。用的就是本类已经持有的 queue + submit，
+        # 与 HTTP 侧 ChatApi.drainer 是同一套状态机，不需要额外的组合根接线。
+        self._drainer = DrainService(queue=queue, submit=submit)
 
     async def sweep(self) -> SweepOutcome:
         orphans = await self._control.orphan_turns()
@@ -152,6 +156,51 @@ class TurnRecovery:
             log.warning("turn recovery: %d orphan turn(s) closed, %d redriven, %d deferred (busy)",
                         closed, redriven, busy)
         return SweepOutcome(len(orphans), closed, redriven, busy)
+
+    async def sweep_stranded_queue(self, *, limit: int = 50) -> int:
+        """排空「没有任何回合主人」的 queued 条目，返回起成新回合的会话数。
+
+        **为什么必须有这一道**（ooOB，interruption-forensics-20261130 §7.6 item 3）：
+        排空原本只有两个触发点——回合收尾（`turn_runner._finish_body`）和 HTTP 的
+        failed→queued 人工恢复。`Disposition.QUEUED` 带回**空 turn_id** 时（锁在、
+        回合状态哈希已被上一回合的 `finish_turn` 删掉——pipeline `transaction=False` 让
+        判定恰好落在「DEL 哈希」与「放锁」之间；或持锁的是 `history:` / `summary:`），
+        那条回合收尾排空**在先**、本条入队**在后**：这条输入从入队起就没人欠它一个回合。
+        msg 2241 因此排队 123 秒、0 个 delta，最后被语音侧超时掐掉。
+
+        候选从 `ca_chat_queue` 反查（只有它知道哪些会话欠着输入）。判活与孤儿回合同源：
+        - **锁在**：占场者会接手——回合收尾排空（D §6.4），非回合持锁者则由提交侧的兜底
+          （`submit._note_or_drain_stranded`）或下一轮清扫处理。此刻抢排空只会撞锁、
+          把条目原样退回 queued 并白烧一次 drain_attempts。
+        - **锁不在**：会话空闲，没人欠这条队列任何东西——当场排空。
+
+        与 `sweep()` 的分工：那个管「回合状态哈希残留」（进程死掉），这个管「队列残留」
+        （进程活着但判定落在了收尾排空之后）。一轮清扫先跑孤儿回合：孤儿被重驱动或
+        busy 转排队后，条目由本方法在**下一轮**接手（本轮锁多半还在别人手里）。
+        """
+        sessions = await self._queue.queued_sessions(limit=limit)
+        if not sessions:
+            return 0
+        started = 0
+        for owner_id, session_id in sessions:
+            try:
+                if await self._control.lock_held(session_id=session_id):
+                    continue
+                character_id = await self._role_of(owner_id=owner_id, session_id=session_id)
+                if not character_id:
+                    log.warning("stranded queue: session=%s has queued input but no character_id "
+                                "— left in queue", session_id)
+                    continue
+                outcome = await self._drainer.drain(owner_id=owner_id, session_id=session_id,
+                                                    character_id=character_id)
+            except Exception:  # noqa: BLE001 —— 一个会话的失败不能让整轮清扫退出
+                log.exception("stranded queue sweep failed session=%s", session_id)
+                continue
+            if outcome.started:
+                started += 1
+                log.warning("stranded queue: session=%s had queued input with no turn owner "
+                            "-> drained %d item(s)", session_id, outcome.count)
+        return started
 
     async def _one(self, orphan: dict[str, Any]) -> str | None:
         session_id = int(orphan["session_id"])

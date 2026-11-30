@@ -110,6 +110,64 @@ class ProtocolBridge:
         #: ``control.barge_in``（端侧检测到用户开口）的消费者。可以是同步或 async。
         #: None 时计入 ``unhandled``——目录声明了、代码没接上，必须看得见（§14.3）。
         self.on_barge: Callable[[dict[str, Any]], Any] | None = None
+        # 周期计数日志的上一份快照（见 log_counters）。首拍与全零基线比，增量即全量。
+        self._counters_last: dict[str, int] = {}
+
+    def log_counters(self) -> None:
+        """一行收侧计数（§14.3 / forensics §7.5 观测缺口）：收到多少、应用多少、丢在哪。
+
+        **为什么要服务端自己打**：此前收侧计数只有客户端 ``telemetry.health`` 自报一条
+        （``client health …``）。「端侧还在发吗、还是我这边不收」在 journal 里永远分不
+        出来——ooOB 归因里最贵的一段就是它。这行与相邻一行的增量直接回答：
+        v2 客户端会周期发 ``telemetry.health``，所以上行健康时 ``received`` 持续增长；
+        连续多拍 ``+0`` 就是上行断流（网络、SDK 静默或客户端死了）。
+
+        ``+N`` 是距上一拍的增量。首拍只立基线不打行——进程刚起的一拍全是 0，
+        没有信息量还会把「循环没跑」伪装成「跑过一次」。
+        """
+        current = {
+            "received": self.receiver.received,
+            "applied": self.receiver.applied,
+            "dup": self.receiver.dropped_dup,
+            "stale": self.receiver.dropped_stale,
+            "expired": self.receiver.dropped_expired,
+            "unknown": self.receiver.dropped_unknown,
+            "unauth": self.receiver.dropped_unauthorized,
+            "bad": self.receiver.dropped_bad,
+        }
+        last = self._counters_last
+        self._counters_last = current
+        if not last:
+            return
+        deltas = {k: current[k] - last.get(k, 0) for k in current}
+        if not any(deltas.values()):
+            # 全零增量也打（received=0+0 与 received=30+0 是不同的结论）：
+            # 「一条没收到」必须是可见事实，而不是日志缺失。
+            pass
+        logger.info(
+            "bridge counts sid=%s received=%d+%d applied=%d+%d dropped[dup=%d stale=%d expired=%d "
+            "unknown=%d unauth=%d bad=%d] unsent=%d unhandled=%d",
+            self.sid,
+            current["received"], deltas["received"],
+            current["applied"], deltas["applied"],
+            current["dup"], current["stale"], current["expired"],
+            current["unknown"], current["unauth"], current["bad"],
+            sum(self.unsent.values()), sum(self.unhandled.values()),
+        )
+
+    async def run_counters_loop(self, *, interval: float) -> None:
+        """按 ``interval`` 秒打一行 :meth:`log_counters`，直到被取消。
+
+        生命周期归入口管（房间结束就 cancel），这里只保证循环本身：任何一拍失败都
+        不能终止计数（下一拍继续），取消则干净退出——与 ``_HANDSHAKES`` 同一套「后台
+        旁路不拖停主链」的原则。
+        """
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                self.log_counters()
+            except Exception:  # noqa: BLE001 —— 计数是旁路，坏一拍不能停掉整个循环
+                logger.warning("bridge counters failed", exc_info=True)
 
     # ------------------------------------------------------------------ 发送
 

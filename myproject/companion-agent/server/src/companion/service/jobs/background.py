@@ -170,10 +170,17 @@ class BackgroundJobs:
             name="initiative"))
         # 孤儿回合清扫。两个入口都覆盖：api 内嵌 jobs（COMPANION_JOBS_IN_API）与
         # worker_jobs 独立进程都带 platform，所以都挂得上这一条。
+        # 同一轮里再扫一遍搁浅队列（`Disposition.QUEUED` 且 turn_id 为空的条目原本
+        # 没有任何人会来排空 —— ooOB，interruption-forensics-20261130 §7.6 item 3）。
+        # 先孤儿后搁浅：孤儿被重驱动或 busy 转排队后，条目由下一轮的搁浅清扫接手。
         recovery = getattr(platform, "turn_recovery", None)
         if recovery is not None:
+            async def _recovery_round() -> None:
+                await recovery.sweep()
+                await recovery.sweep_stranded_queue()
+
             self._tasks.append(asyncio.create_task(
-                _every(self._stop, TURN_RECOVERY_SEC, recovery.sweep, "turn-recovery", self.heartbeat),
+                _every(self._stop, TURN_RECOVERY_SEC, _recovery_round, "turn-recovery", self.heartbeat),
                 name="turn-recovery"))
         log.info("background jobs started (owner=%s, tasks=%d)", owner, len(self._tasks))
 
