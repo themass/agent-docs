@@ -87,3 +87,18 @@ async def test_repair_then_rewrite_passes_the_write_entry(sqlite_engine):
     again = await scan_and_repair(store, apply=True)
     assert again == []
     assert (await store.load("simple-linche-v1")).pack_version == 3  # 2 → 3，只顶一次
+
+
+def test_cli_entry_is_runnable(subprocess_cli_cap=None):
+    """``-m tools.repair_her_payloads`` 必须真跑起来（async main 要 asyncio.run——
+    演练第一跑就是因为入口直接 SystemExit(main()) 报了 coroutine-never-awaited）。
+    无数据库地址时走「返回 2」分支：证明 argv 解析与 async 入口都通，不碰任何库。"""
+    import subprocess, sys, os
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = {**os.environ, "PYTHONPATH": os.path.join(root, "src"),
+           "COMPANION_DATABASE_URL": "", "COMPANION_MYSQL_URL": ""}
+    r = subprocess.run([sys.executable, "-m", "tools.repair_her_payloads", "--check"],
+                       capture_output=True, text=True, cwd=root, env=env, timeout=60)
+    assert r.returncode == 2, r.stderr
+    assert "COMPANION_DATABASE_URL" in r.stderr
+    assert "never awaited" not in r.stderr + r.stdout

@@ -22,6 +22,7 @@ provenance 非空——于是此后任何再 upsert（``seed_her_packs`` 每次�
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
 
 from tools.her_presentations import ROSTER_DOC
@@ -121,4 +122,4 @@ async def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(asyncio.run(main()))
