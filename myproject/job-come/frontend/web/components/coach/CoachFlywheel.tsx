@@ -330,9 +330,10 @@ export function CoachFlywheel({
                     >
                       <span className="flex items-center gap-2">
                         <span className="text-sm font-semibold text-ink-900">{option.label}</span>
-                        <span className="text-xs text-ink-500">
-                          对照 {option.benchmark} · {option.years}
-                        </span>
+                        {/* The P-series comparison is internal calibration only — the
+                            server still returns `benchmark`, but candidates read P5/P6
+                            as a real standard we do not have (REVIEW-LEVEL-READINESS 一). */}
+                        <span className="text-xs text-ink-500">{option.years}</span>
                         {recommendation.recommended === option.key ? (
                           <span className="badge badge-brand ml-auto">推荐</span>
                         ) : null}
@@ -346,7 +347,7 @@ export function CoachFlywheel({
               </div>
               <p className="mt-1.5 text-xs text-ink-500">
                 {recommendation.reason ?? "档案里的经历没有可读的起止时间，请自己选一个级别。"}
-                级别决定问题问到多深，不改变评分标准。对照 P 序列只是参考，不是阿里的官方标准。
+                级别决定问题问到多深，不改变评分标准。
               </p>
             </>
           ) : recommendationFailed ? (
