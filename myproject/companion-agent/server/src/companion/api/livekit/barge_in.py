@@ -140,5 +140,20 @@ class BargeInRelay:
 
         if interrupted or cancelled:
             self.accepted += 1
+            # §7.4 的成功路径收口行：received 行只有 args 原样，这行把判定结果并排放好，
+            # 三条日志（tts first / received / applied）不必对时间戳就能串成时间线。
+            # ``since_tts_first`` 由 publisher 记的首个 TTS 帧时刻算出——落在「已声明、
+            # 未出声」窗口里的打断（endpointing 误掐）在这行直接可见（值为 -）。
+            # 鸭子取法：没有该方法的假对象/旧装配记成 -，不缺整行。
+            since = getattr(self._speech, "seconds_since_tts_first", lambda: None)()
+            heard = parse_heard(args)
+            logger.info(
+                "barge applied speech_id=%s played_ms=%s heard=%s since_tts_first=%s turn=%s",
+                prefix.speech_id if prefix is not None else (args.get("speech_id") or "-"),
+                _played_ms(args) if _played_ms(args) is not None else "-",
+                "yes" if heard.key_present else "no",
+                f"{int(since * 1000)}" if since is not None else "-",
+                prefix.turn_id if prefix is not None else "-",
+            )
         else:
             self.ignored += 1

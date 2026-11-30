@@ -377,6 +377,21 @@ class SqlQueueStore:
                 chat_queue.c.status == "queued")).order_by(chat_queue.c.id))).mappings().all()
         return [_queue(r) for r in rows]
 
+    async def queued_sessions(self, *, limit: int = 50) -> list[tuple[int, int]]:
+        """还有 queued 条目的 (owner_id, session_id) 对 —— 搁浅队列清扫的候选来源。
+
+        排空需要 owner 与 character，只有队列表知道「哪些会话欠着一条没跑的输入」，
+        所以清扫从这张表反查，而不是遍历会话表（线上事故里躺着的正是这张表的行）。
+        """
+        async with self._auto.connect() as conn:
+            rows = (await conn.execute(
+                select(chat_queue.c.owner_id, chat_queue.c.session_id)
+                .where(chat_queue.c.status == "queued")
+                .group_by(chat_queue.c.owner_id, chat_queue.c.session_id)
+                .order_by(chat_queue.c.session_id).limit(limit)
+            )).all()
+        return [(int(r[0]), int(r[1])) for r in rows]
+
     async def transition(self, *, item_id: int, from_status: str, to_status: str,
                          turn_id: str | None = None) -> bool:
         if (from_status, to_status) not in self.ALLOWED:

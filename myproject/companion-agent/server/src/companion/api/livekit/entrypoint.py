@@ -55,6 +55,28 @@ TOPIC_ACTION = "companion.action"
 #: 3 秒里被 GC 回收，超时回落永远不会发生。
 _HANDSHAKES: set[asyncio.Task[Any]] = set()
 
+#: 收侧周期计数的后台任务（forensics §7.5：收/发断流此前不可观测）。同样要自己留引用；
+#: 房间结束由 shutdown 回调取消——不取消的话它会跟着事件循环永远跑下去。
+_COUNTERS: set[asyncio.Task[Any]] = set()
+
+#: 收侧计数行间隔。v2 客户端自己会周期发 telemetry.health，一拍之内没有新包
+#: （`received=…+0`）连续出现就是上行断流的正面证据。30 s：一晚每房间约 1.7k 行，
+#: 比 `client health` 自报行还稀疏，journal 里不会淹没别的东西。
+COUNTERS_INTERVAL_S = 30.0
+
+
+def _stop_counters(task: "asyncio.Task[Any]") -> Any:
+    """shutdown 回调：取消计数循环。返回协程（LiveKit 会 await 它），幂等。"""
+
+    async def _stop() -> None:
+        task.cancel()
+        try:
+            await task
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001 —— 停机路径不抛
+            pass
+
+    return _stop
+
 # LiveKit 打断默认 min_words=0、min_duration=0.5；叠麦/短 VAD 会在首句 TTS 出声前 interrupt。
 VOICE_INTERRUPTION_MIN_WORDS = 2
 VOICE_INTERRUPTION_MIN_DURATION = 0.9
@@ -445,6 +467,14 @@ class RoomEntrypoint:
         # 在任务表里留个引用，避免被 GC 提前回收（asyncio 只持弱引用）。
         _HANDSHAKES.add(handshake)
         handshake.add_done_callback(_HANDSHAKES.discard)
+
+        # 收侧周期计数（forensics §7.5）：每 30 s 一行 bridge counts，相邻两行的增量
+        # 直接回答「端侧还在发吗」——此前 journal 里只有客户端自报的 telemetry.health。
+        # 房间结束必须取消：这条循环否则永远跑着，且下一个房间的日志会和它混在一起。
+        counters = asyncio.create_task(bridge.run_counters_loop(interval=COUNTERS_INTERVAL_S))
+        _COUNTERS.add(counters)
+        counters.add_done_callback(_COUNTERS.discard)
+        ctx.add_shutdown_callback(_stop_counters(counters))
 
         # 房间说话人解析一次，语音栈与质检记录都用它：TTS 用它出声，记录用它写 tts_voice。
         # 分成两处各自解析会出现「说的是 A、记的是 B」这种事后没法查的错。

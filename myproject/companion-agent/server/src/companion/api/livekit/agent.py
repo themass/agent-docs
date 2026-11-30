@@ -44,6 +44,9 @@ class _NoSpeech:
     async def cancel(self, reason: str = "user_barge_in", played_ms: int | None = None):
         return None
 
+    def note_tts_first(self) -> None:
+        return None
+
 
 class _NoCues:
     """没注入 AnchoredCuePublisher 时的空实现。"""
@@ -333,6 +336,12 @@ def build_agent_class() -> type:
                             "tts first turn=%s first_frame_ms=%d peak=%.4f",
                             turn_id or "-", int((time.monotonic() - tts_started) * 1000), frame_peak(frame),
                         )
+                        # 打断取证（forensics §7.4）：把首帧时刻交给 publisher，
+                        # ``barge applied`` 行据此直接打出「距 tts first 的毫秒」。
+                        # 鸭子容错：旧装配/测试假对象没这个方法时跳过，不缺日志。
+                        note = getattr(self._speech, "note_tts_first", None)
+                        if note is not None:
+                            note()
                     rate = int(getattr(frame, "sample_rate", 0) or 0)
                     channels = int(getattr(frame, "num_channels", 1) or 1)
                     if rate and channels:

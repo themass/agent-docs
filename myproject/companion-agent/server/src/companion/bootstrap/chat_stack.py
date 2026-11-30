@@ -52,7 +52,11 @@ def build_chat_api(
         await drainer_ref["drainer"].drain(owner_id=owner_id, session_id=session_id, character_id=character_id)
 
     submit = SubmitService(messages=messages, queue=queue, control=control, start_turn=start_turn,
-                           process_name=process_name, sessions=sessions if fence_sessions else None)
+                           process_name=process_name, sessions=sessions if fence_sessions else None,
+                           # 兜底排空：QUEUED 且 turn_id 为空时没有任何回合欠这条队列一次排空
+                           # （ooOB 根因，见 submit._note_or_drain_stranded）。drainer 在下方
+                           # 才建，所以走 ref 字典——与 runner 同一个手法。
+                           drain=drain_after)
     runner_ref["runner"] = TurnRunner(control=control, messages=messages, queue=queue, produce=produce,
                                       drain=drain_after, tracker=drain, after_turn=after_turn,
                                       uploads=uploads)

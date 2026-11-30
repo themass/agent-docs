@@ -345,6 +345,16 @@ class RedisTurnControl:
             out.extend(_parse_events(entries))
         return out
 
+    async def lock_held(self, *, session_id: int) -> bool:
+        """会话锁此刻是否存在——**任何人**（回合进程、history:、summary:）都算。
+
+        排空的兜底（recovery 的搁浅队列清扫）要区分「有人占场、他收尾/放锁后会排空」
+        和「谁都不欠这条队列一个回合」。只看 `active_turn` 不够：非回合持锁者没有
+        回合状态哈希，`active_turn` 返回 None，但此刻抢排空只会撞锁、白烧一次
+        drain_attempts。
+        """
+        return bool(await self._r.exists(lock_key(session_id)))
+
     async def active_turn(self, *, session_id: int) -> dict[str, str] | None:
         if not await self._r.exists(lock_key(session_id)):
             return None

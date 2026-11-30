@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -82,6 +83,26 @@ class SpeechPublisher:
         # 发过 ``thinking`` 还没收回：回合开着，但可能一段都没声明（未握手 / 全空白）。
         # finish 时即便没有 speech 也要把状态收回到 idle，否则端侧卡在 thinking。
         self._state_open = False
+        # 本条 speech 的第一个 TTS 帧的时刻（monotonic 秒）。打断取证要「barge 距
+        # tts first 多少毫秒」（interruption-forensics-20261130 §7.4）：agent 的
+        # ``tts first`` 行与 ``barge applied`` 行各打各的时间戳，靠对时间戳串联既
+        # 费劲又对不上跨进程的情况。时刻由 ``note_tts_first`` 在 tts_node 首帧处记一次。
+        self._tts_first_mono: float | None = None
+
+    def note_tts_first(self) -> None:
+        """本条 speech 的第一个 TTS 帧到了。只记第一次（同一句多帧不移动锚点）。"""
+        if self._tts_first_mono is None:
+            self._tts_first_mono = time.monotonic()
+
+    def seconds_since_tts_first(self) -> float | None:
+        """距本条 speech 首个 TTS 帧的秒数；本条还没合成出第一个字时为 ``None``。
+
+        ``None`` 本身就是判据：barge 落在「已声明、未出声」的窗口里——正是
+        endpointing 误打断（min_delay 过激）的形态。
+        """
+        if self._tts_first_mono is None:
+            return None
+        return time.monotonic() - self._tts_first_mono
 
     @property
     def open_speech_id(self) -> str | None:

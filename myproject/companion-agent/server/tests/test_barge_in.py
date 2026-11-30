@@ -283,3 +283,57 @@ async def test_barge_in_without_handler_still_counts_unhandled():
     )
     await _feed(bridge, payload, topic=TOPIC_CTL)
     assert bridge.unhandled == {"control.barge_in": 1}
+
+
+@pytest.mark.asyncio
+async def test_relay_logs_a_success_line_with_the_barge_timeline(caplog):
+    """成功路径必须留下一行能直接算「距 tts first」的记录（forensics §7.4）。
+
+    ``barge in received`` 只有 args 原样；这行把 speech_id、played_ms、heard 有无
+    与距本条 speech 首个 TTS 帧的毫秒并排放好——三条日志（tts first / received /
+    applied）不用对时间戳就能串成一条打断时间线。
+    """
+    import logging
+
+    from companion.api.livekit.speech_publisher import SpokenPrefix
+
+    session = _Session()
+    speech = _Speech()
+    speech.prefix = SpokenPrefix(speech_id="sp_1", turn_id="T9", text="听到了", chars=3)
+    # 5.123 s ≈ 首帧之后 5123 ms 被掐：publisher 侧的锚点由 note_tts_first 记，
+    # 测试直接喂一个固定读数。
+    speech.seconds_since_tts_first = lambda: 5.123
+    pipeline = _Pipeline()
+    control = _Control()
+    relay = BargeInRelay(session, speech, pipeline=pipeline, control=control, cooldown_s=0.0)
+
+    with caplog.at_level(logging.INFO, logger="companion.api.livekit.barge_in"):
+        await relay({"speech_id": "sp_1", "played_ms": 730, "reason": "vad", "heard_text": "听到了"})
+
+    applied = [r.getMessage() for r in caplog.records if "barge applied" in r.getMessage()]
+    assert len(applied) == 1
+    msg = applied[0]
+    assert "speech_id=sp_1" in msg and "played_ms=730" in msg and "heard=yes" in msg
+    assert "since_tts_first=5123" in msg and "turn=T9" in msg
+
+
+@pytest.mark.asyncio
+async def test_relay_success_line_degrades_to_dashes(caplog):
+    """老端没有 heard 键、publisher 没记过 tts first：字段记成 no / -，而不是缺行。
+
+    冷却挡掉的连发不打 applied 行——只有真的动手了才有一行。
+    """
+    import logging
+
+    session = _Session()
+    speech = _Speech()  # 假对象没有 seconds_since_tts_first —— duck 类型必须容住
+    relay = BargeInRelay(session, speech)  # 默认 0.4s 冷却
+
+    with caplog.at_level(logging.INFO, logger="companion.api.livekit.barge_in"):
+        await relay({"played_ms": 120, "reason": "vad"})
+        await relay({"reason": "vad"})  # 冷却内：不产生第二行
+
+    applied = [r.getMessage() for r in caplog.records if "barge applied" in r.getMessage()]
+    assert len(applied) == 1
+    assert "speech_id=-" in applied[0] and "heard=no" in applied[0]
+    assert "since_tts_first=-" in applied[0]
