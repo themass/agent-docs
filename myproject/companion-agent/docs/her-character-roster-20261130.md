@@ -199,15 +199,36 @@ sudo -u web bash -lc 'cd /home/web/webroot/companion-agent/server && \
 
 已有 simple-* 行会被合并（补 touch_zones/rights → 顶一次 pack_version，这是对账要的）。
 
-### 4.5 验收（真 token；端上缓存 5 分钟）
+### 4.5 验收（分级；端上缓存 5 分钟）
+
+> **smoke token 缺口（2026-11-30 上线实测）**：本仓**没有** smoke token 基础设施——
+> `~/.config/ca-smoke/token` 在 104 与 Mac 上都不存在，此前命令照抄会卡死。
+> 生产鉴权是 `redis_token`（Java 登录真 token），**不得**为了验收从别处掏用户 token
+> （凭据纪律）。所以下面按可得性分三级，任一级绿即算验收面成立：
+>
+> - **L1 库面盘点（默认，无凭据）**：`tools/repair_her_payloads --check` 之外，
+>   用部署自带 env 直接查 `ca_her_pack`/`ca_character_her`（§终态盘点口径：
+>   published=8、每角色绑定含 default=simple）。这与 `/v1/hers` 的
+>   published-only 代码口径一致，是最强可得证据。
+> - **L2 回环 HTTP（无公网鉴权）**：`tools/drill_hers_api.py`（127.0.0.1，allow_all）
+>   挂真路由跑一遍 curl——证明路由/分页/签名 URL/persona join 活着。
+> - **L3 公网带真 token**：有真 token 时才跑；没有就只跑「无 token 应 401」
+>   这一条（证明路由活着，不算内容验收）。
+> - **最终 E2E = App 列表**（用户真机）：「她是谁」4 人、「她长什么样」每人 2 张。
+>
+> **待决**：要不要建一个专用只读 smoke 账号 + token 落 `~/.config/ca-smoke/token`
+> 归用户/协调裁决——不是本 runbook 能自造的东西。
 
 ```bash
-curl -s -H "Authorization: Bearer $(cat ~/.config/ca-smoke/token)" \
+# L3（有真 token 时；TOKEN=... 由你 export，别写死文件路径）
+curl -s -H "Authorization: Bearer $TOKEN" \
   "https://api.sspacee.com/v1/characters?limit=50" | jq '.total, [.items[].id]'
 # 期望 total≥4；含 shenzhiwei / taotao
-curl -s -H "Authorization: Bearer $(cat ~/.config/ca-smoke/token)" \
+curl -s -H "Authorization: Bearer $TOKEN" \
   "https://api.sspacee.com/v1/hers?limit=50" \
   | jq '.total, (.items | group_by(.id | capture("^(?<r>[a-z]+)-(?<role>.+)-v\\d+$").role) | map({role: .[0].role, n: length}))'
+# 无 token 的存活探针（不验内容）：
+curl -s -o /dev/null -w '%{http_code}\n' "https://api.sspacee.com/v1/characters?limit=50"   # 期望 401
 ```
 
 进程级 `HerCatalog` 缓存在播种进程外不失效——**API 进程要重启一次**（deploy.sh --restart
