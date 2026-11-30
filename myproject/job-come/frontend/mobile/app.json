@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "JobCome",
+    "slug": "jobcome",
+    "scheme": "jobcome",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.jobcome.app",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.jobcome.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#F7F8FA",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": true
+    },
+    "plugins": [
+      ["expo-router", { "root": "src/app" }],
+      ["expo-secure-store", { "configureAndroidBackup": true }],
+      "expo-document-picker"
+    ],
+    "experiments": { "typedRoutes": true },
+    "web": { "favicon": "./assets/favicon.png" }
+  }
+}

@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useState } from 'react';
+import * as DocumentPicker from 'expo-document-picker';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ApiError } from '../../api/client';
+import { activateProfile, getProfile, listProfiles, uploadResume, type Profile, type ProfileListItem } from '../../api/profileApi';
+import { useAuth } from '../../auth/AuthProvider';
+import { theme } from '../../theme';
+
+const ACCEPTED_TYPES = [
+  'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain', 'image/jpeg', 'image/png', 'image/webp',
+];
+const POLL_INTERVAL_MS = 5000;
+
+export default function ProfileRoute() {
+  const { activeProfileId, setActiveProfileId } = useAuth();
+  const [profiles, setProfiles] = useState<ProfileListItem[]>([]);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const refreshProfiles = useCallback(async () => {
+    const result = await listProfiles();
+    setProfiles(result.profiles);
+    const id = result.active_profile_id ?? activeProfileId ?? result.profiles[0]?.id ?? null;
+    if (id) {
+      if (id !== activeProfileId && !result.active_profile_id) setActiveProfileId(id);
+      setProfile(await getProfile(id));
+    } else setProfile(null);
+  }, [activeProfileId, setActiveProfileId]);
+
+  useEffect(() => {
+    let mounted = true;
+    listProfiles().then(async (result) => {
+      if (!mounted) return;
+      setProfiles(result.profiles);
+      const id = result.active_profile_id ?? activeProfileId ?? result.profiles[0]?.id ?? null;
+      if (id) {
+        if (id !== activeProfileId && !result.active_profile_id) setActiveProfileId(id);
+        const detail = await getProfile(id);
+        if (mounted) setProfile(detail);
+      }
+    }).catch((cause: unknown) => {
+      if (mounted) setError(cause instanceof Error ? cause.message : '暂时无法读取档案。');
+    }).finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, [activeProfileId, setActiveProfileId]);
+
+  useEffect(() => {
+    const source = profile?.sources?.[0];
+    if (!profile || !source || ['done', 'failed'].includes(source.parse_status.toLowerCase())) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      getProfile(profile.id).then((next) => { if (!cancelled) setProfile(next); })
+        .catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : '读取解析状态失败。'); });
+    }, POLL_INTERVAL_MS);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [profile]);
+
+  async function chooseResume() {
+    setError(null);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: ACCEPTED_TYPES, multiple: false, copyToCacheDirectory: true });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      setBusy(true);
+      const uploaded = await uploadResume({ uri: asset.uri, name: asset.name, size: asset.size, mimeType: asset.mimeType });
+      setProfile(uploaded);
+      setActiveProfileId(uploaded.id);
+      await refreshProfiles();
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : cause instanceof Error ? cause.message : '上传失败，请重试。');
+    } finally { setBusy(false); }
+  }
+
+  async function selectProfile(id: string) {
+    setError(null); setBusy(true);
+    try { const selected = await activateProfile(id); setProfile(selected); setActiveProfileId(id); await refreshProfiles(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : '切换档案失败。'); }
+    finally { setBusy(false); }
+  }
+
+  const source = profile?.sources?.[0];
+  const parseState = source?.parse_status?.toLowerCase();
+  return <SafeAreaView style={styles.safe} edges={['top']}><ScrollView contentContainerStyle={styles.content}>
+    <Text style={styles.kicker}>YOUR PROFILE</Text><Text style={styles.title}>简历档案</Text><Text style={styles.subtitle}>整理职业经历，让每次求职都有清晰起点。</Text>
+    {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
+    {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在读取档案…</Text></View> : null}
+    {!loading && !profile ? <View style={styles.empty}><View style={styles.fileIcon}><Text style={styles.fileIconText}>＋</Text></View><Text style={styles.cardTitle}>先从一份简历开始</Text><Text style={styles.cardBody}>支持 PDF、Word、TXT、JPG、PNG 或 WebP，单个文件最大 15 MB。上传后会自动整理为档案草稿。</Text><Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={[styles.primaryButton, busy && styles.dim]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>从手机选择简历</Text>}</Pressable></View> : null}
+    {profile ? <>
+      <View style={styles.profileCard}><View style={styles.profileTop}><View style={styles.profileAvatar}><Text style={styles.profileAvatarText}>{(profile.payload.contact.name || 'J').slice(0, 1)}</Text></View><View style={styles.profileHeadline}><Text style={styles.cardTitle}>{profile.payload.contact.name || '待完善的职业档案'}</Text><Text style={styles.profileEmail}>{profile.payload.contact.email || '简历档案 · 草稿'}</Text></View><View style={styles.statusPill}><Text style={styles.statusText}>{parseState === 'done' ? '已整理' : parseState === 'failed' ? '需重试' : '处理中'}</Text></View></View>
+        {profile.payload.summary ? <Text style={styles.summary}>{profile.payload.summary}</Text> : null}
+        <View style={styles.metrics}><Metric value={String(profile.payload.experiences?.length ?? 0)} label="工作经历" /><Metric value={String(profile.payload.education?.length ?? 0)} label="教育经历" /><Metric value={String(profile.payload.skills?.length ?? 0)} label="技能" /></View>
+        {parseState && !['done', 'failed'].includes(parseState) ? <View style={styles.progress}><ActivityIndicator color={theme.colors.primary} /><View style={styles.progressCopy}><Text style={styles.progressTitle}>正在整理你的简历</Text><Text style={styles.muted}>完成后会自动显示解析结果，请稍候。</Text></View></View> : null}
+        {parseState === 'failed' ? <View style={styles.failed}><Text style={styles.failedTitle}>这份简历暂时没能解析</Text><Text style={styles.failedText}>{source?.parse_error || '原文件已保留，可以重新上传再试一次。'}</Text><Pressable accessibilityRole="button" onPress={() => void chooseResume()} style={styles.retry}><Text style={styles.retryText}>重新上传</Text></Pressable></View> : null}
+        {source?.file_name ? <View style={styles.source}><Text style={styles.sourceLabel}>最近上传</Text><Text numberOfLines={1} style={styles.sourceName}>{source.file_name}</Text></View> : null}
+      </View>
+      <Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{busy ? '正在上传…' : '上传另一份简历'}</Text></Pressable>
+      {profiles.length > 1 ? <View style={styles.otherProfiles}><Text style={styles.sectionTitle}>其他档案</Text>{profiles.filter((item) => item.id !== activeProfileId).map((item) => <Pressable key={item.id} onPress={() => void selectProfile(item.id)} style={styles.profileRow}><Text style={styles.profileRowTitle}>{item.contact_name || '未命名档案'}</Text><Text style={styles.chevron}>›</Text></Pressable>)}</View> : null}
+    </> : null}
+  </ScrollView></SafeAreaView>;
+}
+function Metric({ value, label }: { value: string; label: string }) { return <View style={styles.metric}><Text style={styles.metricValue}>{value}</Text><Text style={styles.metricLabel}>{label}</Text></View>; }
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: theme.colors.background }, content: { paddingHorizontal: 21, paddingTop: 16, paddingBottom: 30 },
+  kicker: { color: theme.colors.primary, fontSize: 10, fontWeight: '800', letterSpacing: 1.8 }, title: { color: theme.colors.ink, fontSize: 28, fontWeight: '700', marginTop: 8 }, subtitle: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, marginTop: 6, marginBottom: 20 },
+  empty: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 20, alignItems: 'center', padding: 23, paddingVertical: 30 }, fileIcon: { width: 54, height: 54, borderRadius: 17, backgroundColor: theme.colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 15 }, fileIconText: { color: theme.colors.primary, fontSize: 28, fontWeight: '400' }, cardTitle: { color: theme.colors.ink, fontSize: 17, fontWeight: '700' }, cardBody: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 9 },
+  primaryButton: { alignSelf: 'stretch', minHeight: 51, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary, borderRadius: 13, marginTop: 21 }, primaryButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' }, dim: { opacity: 0.65 },
+  profileCard: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 19, padding: 17 }, profileTop: { flexDirection: 'row', alignItems: 'center' }, profileAvatar: { width: 47, height: 47, borderRadius: 16, backgroundColor: theme.colors.primarySoft, alignItems: 'center', justifyContent: 'center' }, profileAvatarText: { color: theme.colors.primary, fontSize: 18, fontWeight: '800' }, profileHeadline: { flex: 1, marginLeft: 12 }, profileEmail: { color: theme.colors.muted, fontSize: 12, marginTop: 4 }, statusPill: { backgroundColor: '#F1F3F9', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 }, statusText: { color: theme.colors.primary, fontSize: 10, fontWeight: '700' }, summary: { color: theme.colors.ink, fontSize: 13, lineHeight: 20, marginTop: 16 },
+  metrics: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 17, paddingTop: 15 }, metric: { flex: 1, alignItems: 'center' }, metricValue: { color: theme.colors.ink, fontSize: 19, fontWeight: '700' }, metricLabel: { color: theme.colors.muted, fontSize: 10, marginTop: 4 }, progress: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.colors.primarySoft, borderRadius: 13, padding: 13, marginTop: 15 }, progressCopy: { flex: 1, gap: 4 }, progressTitle: { color: theme.colors.ink, fontSize: 12, fontWeight: '700' }, muted: { color: theme.colors.muted, fontSize: 11 }, failed: { backgroundColor: '#FEF3F2', borderRadius: 13, padding: 13, marginTop: 15 }, failedTitle: { color: theme.colors.danger, fontSize: 13, fontWeight: '700' }, failedText: { color: '#7A271A', fontSize: 12, lineHeight: 18, marginTop: 6 }, retry: { alignSelf: 'flex-start', marginTop: 9, paddingVertical: 5 }, retryText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' }, source: { borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 14, paddingTop: 12 }, sourceLabel: { color: theme.colors.muted, fontSize: 10, fontWeight: '700' }, sourceName: { color: theme.colors.ink, fontSize: 12, marginTop: 5 },
+  secondaryButton: { minHeight: 49, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.primary, borderRadius: 13, marginTop: 12 }, secondaryButtonText: { color: theme.colors.primary, fontSize: 13, fontWeight: '700' }, otherProfiles: { marginTop: 25 }, sectionTitle: { color: theme.colors.ink, fontSize: 16, fontWeight: '700', marginBottom: 9 }, profileRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, borderRadius: 13, paddingHorizontal: 15, paddingVertical: 13, marginBottom: 8 }, profileRowTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '600' }, chevron: { color: theme.colors.muted, fontSize: 22 }, loading: { alignItems: 'center', gap: 11, paddingVertical: 55 }, errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+});

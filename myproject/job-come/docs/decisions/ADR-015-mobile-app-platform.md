@@ -1,6 +1,6 @@
 # ADR-015（方案）：Android / iOS 商店版采用 Expo + React Native，Web 保持独立
 
-- **状态**：Proposed（推荐方案，待平台路线确认）
+- **状态**：Accepted（2026-11-30：用户决定立即按 Expo + React Native 推进 Android/iOS 原生应用）
 - **日期**：2026-11-30
 - **相关**：[ADR-012（响应式 Web）](ADR-012-mobile-responsive-web.md)、[ADR-013（i18n）](ADR-013-i18n-next-intl-as-needed.md)、[ADR-014（英文面试试点）](ADR-014-english-interview-experience.md)
 
@@ -50,7 +50,7 @@ JC 已有 Next.js 15 + React 的 Web 产品，当前手机版工作是把现有 
 
 ### 0. 原生技术探针（短周期）
 
-- 建立 Expo app，验证 iOS/Android 构建、开发设备运行、登录态、SecureStore、API 请求、文件上传/预览、深链。
+- **进行中**：已建立 Expo app，并实现 Cookie 登录/会话恢复、SecureStore、原生简历选择上传和解析状态轮询、申请列表与阶段更新、文字模拟面试作答及报告阅读；档案编辑/简历预览、推送授权与真机验证仍待完成。
 - 以一条真实闭环为验收：登录 → 上传合成简历 → 展示解析状态/结果 → 退出并恢复登录。
 - 明确 Apple Developer / Google Play Console 账号、签名、隐私政策、数据安全表单及商店素材责任人。
 

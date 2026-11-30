@@ -1,0 +1,39 @@
+import { clearCookies, readCookieHeader, updateCookiesFromResponse } from '../auth/cookieStore';
+
+const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/$/, '');
+
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number, public readonly code?: string) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!API_BASE) throw new Error('请设置 EXPO_PUBLIC_API_BASE_URL（地址需以 /api/v1 结尾）。');
+  const headers = new Headers(init.headers);
+  const cookie = await readCookieHeader();
+  if (cookie) headers.set('Cookie', cookie);
+  if (typeof init.body === 'string' && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  } catch {
+    throw new Error('无法连接服务，请检查网络和服务器地址。');
+  }
+  await updateCookiesFromResponse(response.headers);
+  if (response.status === 401) await clearCookies();
+  if (!response.ok) {
+    let message = `请求失败（${response.status}）。`;
+    let code: string | undefined;
+    try {
+      const body = await response.json() as { message?: string; detail?: string; code?: string };
+      message = body.message ?? body.detail ?? message;
+      code = body.code;
+    } catch { /* Keep status-based copy for non-JSON errors. */ }
+    throw new ApiError(message, response.status, code);
+  }
+  if (response.status === 204) return undefined as T;
+  return await response.json() as T;
+}
