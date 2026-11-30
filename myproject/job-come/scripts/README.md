@@ -100,3 +100,4 @@ git checkout 6ad4632 -- myproject/job-come/scripts/      # 或者整个目录取
 | 其它 | `calibrate_resume_pages.py`（重新测量页数预算）、`seed_demo.py`（演示账号） |
 
 `docs/` 里仍有些文档提到它们，比如 `QA-TESTING.md` 和 `TECH-RESUME-WRITING.md`。那些描述的是当时的验收做法，不代表现在还能运行。
+| `jc-purge.py` | 按 email 模式删除测试账号及其全部关联数据（27 张表 + 对象存储 blob）。**默认 DRY-RUN**，`--apply` 才删；`--i-know-which-db NAME` 必填且必须与 DSN 实际指向的库一致，否则拒绝（防指错库）。命中 admin 账号或空/裸 `%` 模式直接中止。DSN、密码、password_hash 一律不打印。用完先跑 dry-run 核对计数 |
