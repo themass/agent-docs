@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /app/
+Disallow: /api/
+Disallow: /assets/
+
+Sitemap: https://studio.sspacee.com/sitemap.xml

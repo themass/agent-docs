@@ -4,7 +4,7 @@
  * - /api/student/v1/*:   not handled here; data/repo.js owns offline reads so the UI can say "offline"
  * - /agent/*:            never cached (a learner's words must not sit in a cache)
  */
-const VERSION = 'xs-v4';
+const VERSION = 'xs-v5';
 const SHELL = ['/', '/index.html', '/src/main.js', '/src/styles/app.css', '/public/tokens.css', '/public/runtime-config.js'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
