@@ -191,18 +191,19 @@ async def test_voice_session_disables_preemptive_generation():
 
 async def test_voice_session_widens_endpointing():
     from companion.api.livekit.entrypoint import (
-        VOICE_ENDPOINTING_MAX_DELAY,
-        VOICE_ENDPOINTING_MIN_DELAY,
+        VOICE_ENDPOINTING_MAX_DELAY_DEFAULT,
+        VOICE_ENDPOINTING_MIN_DELAY_DEFAULT,
     )
     from livekit.agents import AgentSession
 
     options = build_session_options(mode="voice", voice_factory=None)
     ep = options["turn_handling"]["endpointing"]
-    assert ep["min_delay"] == VOICE_ENDPOINTING_MIN_DELAY
-    assert ep["max_delay"] == VOICE_ENDPOINTING_MAX_DELAY
-    assert ep["min_delay"] >= 0.65
+    assert ep["min_delay"] == VOICE_ENDPOINTING_MIN_DELAY_DEFAULT
+    assert ep["max_delay"] == VOICE_ENDPOINTING_MAX_DELAY_DEFAULT
+    # 灰度起点从 0.65 抬到 0.9：取证坐实 0.75 对火山 ASR 链过激（见 entrypoint 注释）。
+    assert ep["min_delay"] >= 0.9
     session = AgentSession(**options)
-    assert session.options.endpointing["min_delay"] == VOICE_ENDPOINTING_MIN_DELAY
+    assert session.options.endpointing["min_delay"] == VOICE_ENDPOINTING_MIN_DELAY_DEFAULT
 
 
 def test_touch_warmup_blocks_early_touch_turns():

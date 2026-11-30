@@ -63,14 +63,43 @@ VOICE_INTERRUPTION_BACKCHANNEL_BOUNDARY: tuple[float, float] = (2.0, 1.0)
 # 190d782a：SDK 默认 preemptive_generation=True，STT 变体每来一条就 cancel+新开 llm_node。
 VOICE_PREEMPTIVE_GENERATION_ENABLED = False
 # 略拉长 endpointing，减少连续 final 叠成多轮 user turn。
-# 0.75 → 1.2：2026-11-30 打断取证（interruption-forensics-20261130 §2，主因）坐实
-# min_delay=0.75 对当前 ASR 链过激——框架 WARNING「transcript arrives after turn has
-# been committed. consider raising 'min_delay' … to accommodate a slow stt」在可见窗口
-# 内出现 3 次，即火山 ASR final 落在端点提交之后；ooOB 会话里第一个 ≥0.75s 停顿就提交
-# 回合，llm_node 刚起（还没合成出第一个字）就被紧随的 ASR final / VAD speaking 掐掉，
-# 三回合全部 said=''，该会话零语音输出。1.2 落在取证建议的灰度区间之上、max_delay=4.0 之内。
-VOICE_ENDPOINTING_MIN_DELAY = 1.2
-VOICE_ENDPOINTING_MAX_DELAY = 4.0
+# 现网曾写死 0.75：2026-11-30 打断取证（interruption-forensics-20261130 §2，主因）坐实
+# 它对当前火山 ASR 链过激——框架 WARNING「transcript arrives after turn has been
+# committed. consider raising 'min_delay' … to accommodate a slow stt」在可见窗口出现
+# 3 次；ooOB 会话里第一个 ≥0.75s 停顿就提交回合，llm_node 刚起（还没合成出第一个字）
+# 就被紧随的 ASR final / VAD speaking 掐掉，三回合全部 said=''，该会话零语音输出。
+# 取值不再写死在这里：走 Settings（COMPANION_VOICE_ENDPOINTING_MIN_DELAY / _MAX_DELAY），
+# 灰度调档与一键回滚都不改代码。生效方式：每个房间是独立 job 进程、各自构造 Settings，
+# 但 job 进程的环境是从 worker 进程继承的（forkserver 派生链），而 worker 启动时
+# load_env 已把 .env 当时的值写进自己的环境（且环境变量优先于文件）——所以改 .env
+# 必须重启 companion-voice worker 才吃到新值。重启=部署动作，要用户单独授权；
+# 上线时要执行的那一步与灰度阶梯见 docs/d6-endpointing-first-audio-20261201.md。
+VOICE_ENDPOINTING_MIN_DELAY_DEFAULT = 1.0
+VOICE_ENDPOINTING_MAX_DELAY_DEFAULT = 4.0
+
+
+def _endpointing_delays() -> tuple[float, float]:
+    """装配本房间的 endpointing (min_delay, max_delay)。
+
+    读的是 Settings（进程环境 / .env），所以灰度与回滚不改代码。两个方向都要闸：
+    ``min_delay >= max_delay`` 在框架侧行为未定义（提交时刻变成"到 max 才提交"或更早，
+    取决于实现分支），比拒绝启动更难查——所以夹回 max 的一半并留一行 WARNING，
+    房间照常服务，配错看得见。
+    """
+    from companion.config import settings
+
+    minimum = float(settings.companion_voice_endpointing_min_delay)
+    maximum = float(settings.companion_voice_endpointing_max_delay)
+    if maximum <= 0:
+        maximum = VOICE_ENDPOINTING_MAX_DELAY_DEFAULT
+    if minimum >= maximum:
+        logger.warning(
+            "endpointing min_delay=%.2f >= max_delay=%.2f — 夹到 %.2f（配置错误：min 必须小于 max）",
+            minimum, maximum, maximum / 2)
+        minimum = maximum / 2
+    if minimum < 0:
+        minimum = 0.0
+    return minimum, maximum
 # 见 touch_input.DEFAULT_TOUCH_WARMUP_S；入口挂 relay 时传入。
 
 
@@ -281,10 +310,11 @@ def build_session_options(*, mode: str = "text", voice_factory: Any = None,
     if mode == "voice":
         # Continuous VAD activity can hold soft-pause playback indefinitely.
         # Keep hard interruptions, including the explicit client barge-in relay.
+        min_delay, max_delay = _endpointing_delays()
         options["turn_handling"] = {
             "endpointing": {
-                "min_delay": VOICE_ENDPOINTING_MIN_DELAY,
-                "max_delay": VOICE_ENDPOINTING_MAX_DELAY,
+                "min_delay": min_delay,
+                "max_delay": max_delay,
             },
             "preemptive_generation": {
                 "enabled": VOICE_PREEMPTIVE_GENERATION_ENABLED,

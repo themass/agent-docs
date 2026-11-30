@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
@@ -87,6 +88,11 @@ class ProtocolBridge:
         self.epoch = uuid.uuid4().hex[:16]
         self.sid = sid or uuid.uuid4().hex[:12]
         self.legacy_timeout = legacy_timeout
+        #: 握手计时的起点：bridge 构造于 ``RoomEntrypoint._run`` 里、紧接 ``attach``，
+        #: 所以它就是「进房」。新端实锤 `hello_sent` 重试 n=3→7 才 ack（≈12s），
+        #: 此前服务端只有 `protocol negotiated` 的时间戳——hello 到底多久才到没有字段可读。
+        #: 首句慢的最上游（D6 处置 §7-3）从 ``since_attach_ms`` 起可直接读。
+        self._born = time.monotonic()
         self.local_identity = local_identity
         self._send = send
         self._seq: dict[str, int] = {}
@@ -365,8 +371,9 @@ class ProtocolBridge:
         self._hello_seen.set()
         await self.publish("control.hello_ack", ack.args(), topic=TOPIC_CTL, force=True)
         logger.info(
-            "protocol negotiated sid=%s compat=%s caps=%d client=%s/%s",
+            "protocol negotiated sid=%s compat=%s caps=%d client=%s/%s since_attach_ms=%d",
             ack.sid, ack.compat, len(ack.caps), hello.client.app, hello.client.version,
+            int((time.monotonic() - self._born) * 1000),
         )
 
     async def _send_failure_ack(self, compat: str) -> None:

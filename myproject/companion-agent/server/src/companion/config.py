@@ -83,6 +83,19 @@ class Settings(BaseSettings):
     companion_summary_trigger_tokens: int = 9000
     companion_summary_keep_messages: int = 20
 
+    # ---- 语音端点判定（endpointing）灰度参数（D6 处置 §7-2，2026-11-30）----
+    # 用户停顿多久后提交回合。生产曾写死 0.75s：对当前火山 ASR 链过激——框架 WARNING
+    # 「transcript arrives after turn has been committed. consider raising min_delay」
+    # 在 11-30 可见窗口出现 3 次，ooOB 会话第一个 ≥0.75s 停顿即提交、回复未出话即被
+    # 紧随的 ASR final 掐掉（三回合 said=''，整会话零语音）。
+    # 仓库默认 1.0s（灰度起点）；第二档 1.2 用环境变量给，不改代码。回滚=把本值设回
+    # 0.75。**生效方式**：settings 在 worker 进程 import 时构造一次，房间 job 进程由
+    # forkserver 从 worker 派生、继承已构造的对象——所以改环境变量必须重启
+    # companion-voice worker 才吃到新值（重启=部署动作，需要单独授权；见交接文档）。
+    # 取值必须 < max_delay，装配处会夹住并 WARNING（min≥max 在框架侧行为未定义）。
+    companion_voice_endpointing_min_delay: float = 1.0
+    companion_voice_endpointing_max_delay: float = 4.0
+
     @property
     def database_url(self) -> str:
         if self.companion_database_url:

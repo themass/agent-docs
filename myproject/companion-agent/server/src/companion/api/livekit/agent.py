@@ -230,8 +230,13 @@ def build_agent_class() -> type:
             finally:
                 # cues=发出/意图：三种「表情没出来」的成因（模型没出、锚点没声明、
                 # 降级闸掉）在这一行先分开，不用拿「grep 不到 presentation.emotion」反推。
-                logger.info("voice reply user=%s role=%s first_ms=%s total_ms=%s interrupted=%s cues=%d/%d said=%r",
-                            self._user_id, self._character_id, first_ms,
+                # turn= 是首句链路的 join key（D6 处置 §7-3）：这行是全链终点（first_ms），
+                # 此前只能按时间近似去配 submit/prelude/prepare/first delta/tts first，
+                # 多回合与「被打断后马上重开」的窗口里会配错。有了 turn=，端点提交到
+                # 第一帧的每一段都能用同一个 id 串起来。
+                logger.info("voice reply user=%s role=%s turn=%s first_ms=%s total_ms=%s interrupted=%s cues=%d/%d said=%r",
+                            self._user_id, self._character_id, self._current_turn_id() or "-",
+                            first_ms,
                             int((time.monotonic() - started) * 1000), not finished,
                             cue_sent, cue_intents,
                             _clip("".join(sentences)))

@@ -30,8 +30,14 @@ class SqlRelationshipStore:
 
     async def get(self, *, owner_id: int, role_id: str) -> Relationship | None:
         async with self._engine.connect() as conn:
+            # ``.mappings()``：SQLAlchemy 2.0 的 Row 不支持 ``row["col"]``（1.x 遗留写法），
+            # 直接按字符串下标读会抛 TypeError。生产每个语音回合都因此落入
+            # context 的兜底 except（journal 2026-11-30：`relationship read failed`
+            # ×11，error=TypeError('tuple indices must be integers or slices, not str')）——
+            # 表现为提示词里永远缺关系段、日志每回合一行 WARNING，而不是崩溃。
+            # 全仓其它读路径（db/sql.py、persona）都用 .mappings()，这条曾是漏网之鱼。
             r = (await conn.execute(select(relationship).where(
-                relationship.c.owner_id == owner_id, relationship.c.role_id == role_id))).first()
+                relationship.c.owner_id == owner_id, relationship.c.role_id == role_id))).mappings().first()
         return _row(r) if r else None
 
     async def bump(self, *, owner_id: int, role_id: str, delta: float, at: datetime) -> None:

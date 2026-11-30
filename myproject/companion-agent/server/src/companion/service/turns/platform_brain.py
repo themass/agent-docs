@@ -184,7 +184,13 @@ class PlatformBrain:
                         if not turn_id:
                             continue
                         turn.turn_id = turn_id
-                        logger.info("voice turn drained turn=%s message_id=%s", turn_id, message_id)
+                        # ⓪ 段探针补洞（D6 处置 §7-3）：ooOB 会话 msg 2241 排队 123s
+                        # 超时、0 deltas——queued 与 drained 之间原先没有时长字段，
+                        # 「首 delta after_ms」把**排队挂等**与**模型出字**混成一个数。
+                        # 有了这行的 after_ms，首句分解就是：排队等待（这行）＋
+                        # drain→首 delta（首 delta 行减去它）。
+                        logger.info("voice turn drained turn=%s message_id=%s after_ms=%d",
+                                    turn_id, message_id, int((time.monotonic() - started) * 1000))
                         continue
                     if data.get("turn_id") != turn_id:
                         continue
