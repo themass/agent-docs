@@ -38,7 +38,8 @@ def execute(args):
                       '只输出本次文章，严格使用技能中的 JSON 契约，id 必须为指定值。'
                       '不要发布，也不要访问或修改其他文件。'
                       + json.dumps({'material_file': str(material), 'output_file': str(candidate), 'article_id': args.article_id}, ensure_ascii=False))
-            env = dict(os.environ, HERMES_HOME=str(PROFILE))
+            env = dict(os.environ)
+            env.setdefault('HERMES_HOME', str(PROFILE))
             hermes_env = {key: value for key, value in env.items() if not key.startswith('CONTENT_STUDIO_WP_')}
             result = subprocess.run([args.hermes, 'chat', '-s', 'website-editorial', '-Q', '-q', prompt], env=hermes_env, timeout=args.timeout, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if result.returncode != 0 or not candidate.is_file():

@@ -54,6 +54,33 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
         self.assertFalse(self.output.exists())
 
+    def test_profile_override_and_credentials_removed_from_hermes(self):
+        with patch.dict('os.environ', {'HERMES_HOME': '/test/profile', 'CONTENT_STUDIO_WP_APP_PASSWORD': 'secret'}):
+            def inspect(command, **kwargs):
+                if command[0] == 'hermes':
+                    self.assertEqual(kwargs['env']['HERMES_HOME'], '/test/profile')
+                    self.assertNotIn('CONTENT_STUDIO_WP_APP_PASSWORD', kwargs['env'])
+                return self.fake_run(command, **kwargs)
+            with patch.object(runner.subprocess, 'run', side_effect=inspect):
+                runner.execute(self.args)
+
+    def test_generated_article_passes_real_validator(self):
+        real_run = runner.subprocess.run
+        def generate(command, **kwargs):
+            if command[0] != 'hermes':
+                return real_run(command, **kwargs)
+            prompt = command[-1]
+            options = json.loads(prompt[prompt.index('{'):])
+            article = {'id': options['article_id'], 'title': '测试文章',
+                       'body': [{'type': 'paragraph', 'text': '这是一段测试正文。'}],
+                       'sources': [{'title': '官方来源', 'url': 'https://example.com/news', 'primary': True}]}
+            Path(options['output_file']).write_text(json.dumps(article), encoding='utf-8')
+            return SimpleNamespace(returncode=0, stdout=b'', stderr=b'')
+        with patch.object(runner.subprocess, 'run', side_effect=generate):
+            result = runner.execute(self.args)
+        self.assertEqual(result['state'], 'validated')
+        self.assertTrue(self.output.exists())
+
     def test_explicit_draft_delivery(self):
         self.args.publish_draft = True
         self.args.state_db = str(self.root / 'state.sqlite')

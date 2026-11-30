@@ -32,6 +32,18 @@ unset _env_file
 # shellcheck source=../skills/content-studio/lib/paths.sh
 source "$PROFILE_DIR/skills/content-studio/lib/paths.sh"
 ACTION="${1:-help}"
+if [ "$ACTION" = "website-collect" ]; then
+  export HERMES_HOME="$PROFILE_DIR"
+  if [ -z "${HERMES_BIN:-}" ]; then
+    HERMES_BIN="$(command -v hermes || true)"
+    if [ -z "$HERMES_BIN" ] && [ -x /Users/gqli/work/deepagents/venv/bin/hermes ]; then
+      HERMES_BIN=/Users/gqli/work/deepagents/venv/bin/hermes
+    fi
+    export HERMES_BIN
+  fi
+  shift
+  exec "$CS_PYTHON" "$SCRIPT_DIR/website-collection.py" "$@"
+fi
 TARGET_DATE="${2:-$(date +%Y-%m-%d)}"
 REPORT_DIR="$PROFILE_DIR/reports"
 
@@ -1265,6 +1277,7 @@ Content Studio — 手动触发后门
   hybrid-status      查看 hybrid spec/assets/video 状态
   latest-video       显示最新视频路径
   open-latest-video  打开最新视频（macOS 使用 open）
+  website-collect    采集近期官网文章并生成本地待审核文章（--help 查看参数）
   community-pulse    社区脉搏简报（last30days：Reddit/HN 社区讨论）
   library            刷新报告库索引（生成 index.md + index.html，并自动同步 Open Notebook）
   notebook-sync      同步 reports 到 Open Notebook（可加 --include-github-rank）
