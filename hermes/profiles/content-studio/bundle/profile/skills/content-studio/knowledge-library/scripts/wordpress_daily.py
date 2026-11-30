@@ -80,14 +80,15 @@ class WordPress:
             raise PipelineError('WordPress 查询响应无效')
         return [p for p in result if isinstance(p, dict) and p.get('slug') == slug]
 
+    def create_draft(self, slug, title, body):
+        return self.request('POST', self.endpoint, {'slug': slug, 'title': title, 'content': body, 'status': 'draft'})
+
     def create(self, slug, day, body):
-        return self.request('POST', self.endpoint, {'slug': slug, 'title': f'GitHub Trending 日报 {day}', 'content': body, 'status': 'draft'})
+        return self.create_draft(slug, f'GitHub Trending 日报 {day}', body)
 
 
-def run(db_path, wp, day, text):
-    body = prepare(text, day)
-    key = hashlib.sha256(('github-trending-daily:' + day).encode()).hexdigest()[:24]
-    slug = 'hermes-github-daily-' + key
+def distribute(db_path, wp, slug, content, create):
+    """Persist uncertainty before a write and reconcile by slug on subsequent runs."""
     db_path = Path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     db = sqlite3.connect(str(db_path), timeout=10, isolation_level=None)
@@ -95,7 +96,9 @@ def run(db_path, wp, day, text):
     try:
         db.execute('CREATE TABLE IF NOT EXISTS drafts (site TEXT NOT NULL, slug TEXT NOT NULL, state TEXT NOT NULL, post_id INTEGER, content_hash TEXT NOT NULL, PRIMARY KEY(site, slug))')
         db.execute('BEGIN IMMEDIATE')
-        row = db.execute('SELECT state, post_id FROM drafts WHERE site=? AND slug=?', (wp.endpoint, slug)).fetchone()
+        row = db.execute('SELECT state, post_id, content_hash FROM drafts WHERE site=? AND slug=?', (wp.endpoint, slug)).fetchone()
+        if row and row[2] != hashlib.sha256(content.encode()).hexdigest():
+            raise PipelineError('同一标识对应不同内容，需人工核对')
         if row and row[0] == 'created':
             db.execute('COMMIT')
             return {'state': 'created', 'post_id': row[1], 'duplicate': True}
@@ -106,22 +109,29 @@ def run(db_path, wp, day, text):
             post = matches[0]
             if post.get('status') != 'draft' or type(post.get('id')) is not int or post['id'] <= 0:
                 raise PipelineError('远端匹配项状态或 ID 异常，需人工核对')
-            db.execute('INSERT OR REPLACE INTO drafts VALUES (?, ?, ?, ?, ?)', (wp.endpoint, slug, 'created', post['id'], hashlib.sha256(text.encode()).hexdigest()))
+            db.execute('INSERT OR REPLACE INTO drafts VALUES (?, ?, ?, ?, ?)', (wp.endpoint, slug, 'created', post['id'], hashlib.sha256(content.encode()).hexdigest()))
             db.execute('COMMIT')
             return {'state': 'created', 'post_id': post['id'], 'duplicate': True}
         if row:
             db.execute('COMMIT')
             raise PipelineError('创建结果未知且未查到草稿；禁止自动重试，请人工核对')
-        db.execute('INSERT INTO drafts VALUES (?, ?, ?, NULL, ?)', (wp.endpoint, slug, 'unknown', hashlib.sha256(text.encode()).hexdigest()))
+        db.execute('INSERT INTO drafts VALUES (?, ?, ?, NULL, ?)', (wp.endpoint, slug, 'unknown', hashlib.sha256(content.encode()).hexdigest()))
         db.execute('COMMIT')
         # Commit the uncertain state before any write; a crash or timeout cannot cause a blind retry.
-        post = wp.create(slug, day, body)
+        post = create()
         if not isinstance(post, dict) or post.get('status') != 'draft' or post.get('slug') != slug or type(post.get('id')) is not int or post['id'] <= 0:
             raise PipelineError('创建响应无法确认草稿；需人工核对')
         db.execute('UPDATE drafts SET state=?, post_id=? WHERE site=? AND slug=?', ('created', post['id'], wp.endpoint, slug))
         return {'state': 'created', 'post_id': post['id'], 'duplicate': False}
     finally:
         db.close()
+
+
+def run(db_path, wp, day, text):
+    body = prepare(text, day)
+    key = hashlib.sha256(('github-trending-daily:' + day).encode()).hexdigest()[:24]
+    slug = 'hermes-github-daily-' + key
+    return distribute(db_path, wp, slug, text, lambda: wp.create(slug, day, body))
 
 
 def main():

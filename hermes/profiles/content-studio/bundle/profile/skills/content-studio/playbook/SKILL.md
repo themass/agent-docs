@@ -29,6 +29,10 @@ metadata:
   ├─ 匹配 "help full" / "帮助 详细" / "完整帮助" / "命令大全"
   │    → help-manual + terminal `content-studio.sh help`（不要贴整份 SKILL.md）
   │
+  ├─ 匹配网站采编、WordPress 草稿、AI 官方资讯、主机观察或掘金发现
+  │    → 先加载 website-editorial；网站 GitHub 日榜同时加载 github-daily
+  │    → 仅交人工审核；按技能中的工具契约确认实际能力与失败状态
+  │
   ├─ 匹配 "日报" / "daily" / "今日" / "trending" / "热门"
   │    → 跳转 [二、日报流程]
   │
