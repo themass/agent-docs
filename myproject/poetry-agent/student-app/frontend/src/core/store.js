@@ -4,7 +4,7 @@
  */
 // No grade/audience preference: one telling for every reader (product decision 2026-11-12).
 // An `audience` left in old saved prefs is simply not read back.
-const PREF_KEYS = ['mediaOff', 'pinyin', 'fontScale', 'consent'];
+const PREF_KEYS = ['mediaOff', 'pinyin', 'fontScale', 'consent', 'atmosphere'];
 
 export function createStore(kv) {
   const saved = kv.get('prefs') || {};
@@ -13,6 +13,7 @@ export function createStore(kv) {
     pinyin: saved.pinyin === true,                                      // a reading aid the reader turns on; off by default
     fontScale: clampScale(saved.fontScale),
     consent: saved.consent === 'yes' || saved.consent === 'no' ? saved.consent : null,   // null = not asked yet
+    atmosphere: saved.atmosphere !== false,                                     // 诗页氛围层（水墨/粒子/显影）：开是默认，关是被尊重
     device: kv.get('device') || null,
     progress: kv.get('progress') || {},
     source: 'live',                                                     // live | demo-fixture | offline-cache

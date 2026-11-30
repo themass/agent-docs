@@ -8,6 +8,7 @@ import { renderLines } from '../ui/lines.js';
 import { kindBadge } from '../ui/trust.js';
 import { S } from '../strings.js';
 import { sheet } from '../ui/sheet.js';
+import { atmosphereAllowed, mountAtmosphere } from '../ui/atmosphere.js';
 
 const LAYER_ORDER = ['WORLD', 'CITY', 'PERSON', 'SCENE'];
 
@@ -46,7 +47,13 @@ export async function poem(app, { workId }) {
       el('span', { text: hasPinyin ? '拼音' : '暂无拼音' })));
   const lines = renderLines({ lines: pack.lines, annotations: pack.annotations, pinyin: store.pinyinOn(), showNotes: true,
     onTap: seq => highlight([seq]) });
-  root.append(tools, lines.el);
+  // 氛围层只是装饰：文字/注释/点句交互全在 lines 里，这层任何一环不过就整个不启动。
+  const stage = el('div', { class: 'atmo-stage' }, lines.el);
+  mountAtmosphere({ host: stage, enabled: atmosphereAllowed({
+    reducedMotion: app.platform.env.reducedMotion(), mediaOff: store.get('mediaOff'),
+    lowMemory: app.platform.env.lowMemory(), pref: store.get('atmosphere'),
+  }) });
+  root.append(tools, stage);
 
   root.append(enterBlock(app, workId, lesson));
 
