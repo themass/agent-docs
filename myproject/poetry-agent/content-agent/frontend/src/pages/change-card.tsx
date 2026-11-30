@@ -1,42 +1,71 @@
-import type { DiffChange, ItemDecisionValue } from '../api/types';
+import { Banner } from '@astryxdesign/core/Banner';
+import { HStack } from '@astryxdesign/core/HStack';
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
+import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
+import { Section } from '@astryxdesign/core/Section';
+import { TextArea } from '@astryxdesign/core/TextArea';
+import { Text } from '@astryxdesign/core/Text';
+import { Token } from '@astryxdesign/core/Token';
+import { VStack } from '@astryxdesign/core/VStack';
+import type { DiffChange } from '../api/types';
 import { isRecord } from '../lib/guards';
+import { ANNOTATION_KIND_LABEL, CERTAINTY_LABEL, labelOr } from '../lib/labels';
 import type { LocalDecision } from '../lib/review-rules';
 
-const LABEL_KIND: Record<string, string> = {
-  来源请求: 'request',
-  解释: 'interp',
-  演绎: 'drama',
-  草稿: 'draft',
-  未考: 'unknown',
-  缺口: 'gap',
+// 三态编码:这条改动是什么性质 —— 史实/解释/演绎,颜色之外永远带文字。
+// 未标性质的类(BFF 里的 DRAFT/UNKNOWN)诚实标出,不混进三态。
+export const CLASS_TOKEN: Record<string, { color: 'green' | 'blue' | 'orange' | 'gray'; label: string }> = {
+  FACT: { color: 'green', label: '史实' },
+  INTERPRETATION: { color: 'blue', label: '解释' },
+  DRAMATIZATION: { color: 'orange', label: '演绎' },
+  DRAFT: { color: 'gray', label: '草稿' },
+  UNKNOWN: { color: 'gray', label: '性质待标' },
 };
 
-export function labelKind(label: string): string {
-  return LABEL_KIND[label] ?? 'draft';
-}
+// 字段名与枚举值翻成人话;认不出的原样显示,不猜。
+const FIELD_LABEL: Record<string, string> = {
+  audience: '学段',
+  certainty: '把握',
+  line_seq: '第几句',
+  annotation_kind: '注释类型',
+  content: '正文',
+};
+const FIELD_VALUES: Record<string, Record<string, string>> = {
+  certainty: CERTAINTY_LABEL,
+  audience: { EARLY_CHILDHOOD: '幼儿', PRIMARY: '小学', JUNIOR: '初中', SENIOR: '高中', GENERAL: '通用' },
+  annotation_kind: ANNOTATION_KIND_LABEL,
+};
 
-function scalar(value: unknown): string {
+function scalar(value: unknown, field: string): string {
   if (value === null || value === undefined) return '—';
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') return FIELD_VALUES[field]?.[value] ?? value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   return JSON.stringify(value);
 }
 
 function KeyValues({ data }: { data: Record<string, unknown> }) {
   const entries = Object.entries(data);
-  if (entries.length === 0) return <p className="muted">(空)</p>;
+  if (entries.length === 0) return <Text color="secondary">(空)</Text>;
   return (
-    <dl className="kv">
+    <MetadataList columns="single">
       {entries.map(([key, value]) => (
-        <div key={key}>
-          <dt>{key}</dt>
-          <dd>{scalar(value)}</dd>
-        </div>
+        <MetadataListItem key={key} label={labelOr(FIELD_LABEL, key)}>
+          {Array.isArray(value) ? value.map(v => scalar(v, key)).join('、') : scalar(value, key)}
+        </MetadataListItem>
       ))}
-    </dl>
+    </MetadataList>
   );
 }
 
+/** 风险码(如 certainty=LIKELY)翻成人话;认不出的原样显示。 */
+function riskText(risk: string): string {
+  const m = /^([a-z_]+)=(.+)$/.exec(risk);
+  if (!m) return risk;
+  const [, field, value] = m;
+  return `${labelOr(FIELD_LABEL, field)}:${labelOr(FIELD_VALUES[field] ?? {}, value)}`;
+}
+
+/** 一条改动:它改哪儿、现在是什么、AI 想改成什么、有什么风险、这条怎么定。 */
 export function ChangeCard({
   change,
   decision,
@@ -52,99 +81,79 @@ export function ChangeCard({
   recorded: boolean;
   onDecide: (index: number, next: Partial<LocalDecision>) => void;
 }) {
-  const kind = labelKind(change.label);
-  const headingId = `change-${change.index}-title`;
-  const name = `item-${change.index}`;
   const current = decision?.decision ?? null;
 
   return (
-    <li className={`change change--${kind}`} aria-labelledby={headingId}>
-      <header className="change__head">
-        <span className="change__index">#{change.index}</span>
-        <span className={`badge badge--${kind}`} id={headingId}>
-          {change.label}
-        </span>
-        <code>{change.change_type}</code>
-        <code className="muted">{change.classification}</code>
-        {change.executable ? (
-          <span className="exec exec--yes">可执行 · 批准后写入草稿</span>
-        ) : (
-          <span className="exec exec--no">仅留存 · 不会写入内容</span>
-        )}
-        {change.target_ref ? <span className="change__target">目标 {change.target_ref}</span> : null}
-      </header>
+    <Section>
+      <VStack gap={3}>
+        <HStack gap={2} align="center" wrap="wrap">
+          <Token size="sm" color={CLASS_TOKEN[change.classification]?.color ?? 'gray'} label={CLASS_TOKEN[change.classification]?.label ?? change.classification} />
+          <Text weight="semibold">
+            第 {change.index} 项 · {change.label} · {change.executable ? '批了就会写进草稿' : '只留个记录,不会改内容'}
+          </Text>
+        </HStack>
+        {change.target_ref ? <Text type="supporting" color="secondary">改的是:{change.target_ref}</Text> : null}
 
-      <div className="change__cols">
-        <div>
-          <h4>现状(before)</h4>
-          {change.before ? <KeyValues data={change.before} /> : <p className="muted">无对应现有内容(新增)。</p>}
-        </div>
-        <div>
-          <h4>提议(after)</h4>
-          <div className={`after after--${kind}`}>{change.after}</div>
-        </div>
-      </div>
+        <VStack gap={1}>
+          <Text type="label" weight="semibold">现在</Text>
+          {change.before ? <KeyValues data={change.before} /> : <Text color="secondary">这儿原来是空的(新增)。</Text>}
+        </VStack>
+        <VStack gap={1}>
+          <Text type="label" weight="semibold">AI 想改成</Text>
+          <Text>{change.after}</Text>
+        </VStack>
 
-      {change.annotation && isRecord(change.annotation) ? (
-        <details className="change__annotation">
-          <summary>注释细节(写入草稿的字段)</summary>
+        {change.annotation && isRecord(change.annotation) ? (
           <KeyValues data={change.annotation} />
-        </details>
-      ) : null}
+        ) : null}
 
-      <div className="change__risks">
-        <h4>风险</h4>
-        {change.risks.length > 0 ? (
-          <ul>
-            {change.risks.map(risk => (
-              <li key={risk}>
-                <span aria-hidden="true">△ </span>
-                {risk}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">规则没有发现风险(不代表没有风险,仍需人工判断)。</p>
-        )}
-      </div>
+        <VStack gap={1}>
+          <Text type="label" weight="semibold">风险</Text>
+          {change.risks.length > 0 ? (
+            <Banner status="warning" title={`${change.risks.length} 条提醒`} container="card" collapsible={false}>
+              <VStack gap={0.5}>
+                {change.risks.map(risk => (
+                  <Text key={risk}>{riskText(risk)}</Text>
+                ))}
+              </VStack>
+            </Banner>
+          ) : (
+            <Text color="secondary">规则没发现风险。不等于没有,还是得你看。</Text>
+          )}
+        </VStack>
 
-      {change.executable ? (
-        recorded ? (
-          <p className="change__recorded">
-            服务端记录的逐项决定:
-            <strong>
-              {change.item_decision ? (change.item_decision.decision === 'APPROVE' ? ' 批准' : ' 驳回') : ' 未记录'}
-            </strong>
-            {change.item_decision?.comment ? `(${change.item_decision.comment})` : ''}
-          </p>
-        ) : (
-          <fieldset className="decision" disabled={!canDecide}>
-            <legend>第 {change.index} 项的决定(必填)</legend>
-            {(['APPROVE', 'REJECT'] as ItemDecisionValue[]).map(value => (
-              <label key={value} className="radio">
-                <input
-                  type="radio"
-                  name={name}
-                  value={value}
-                  checked={current === value}
-                  onChange={() => onDecide(change.index, { decision: value })}
-                />
-                <span>{value === 'APPROVE' ? '批准此项(写入草稿)' : '驳回此项'}</span>
-              </label>
-            ))}
-            <label className="decision__comment">
-              <span>评语(可选)</span>
-              <input
+        {change.executable ? (
+          recorded ? (
+            <Text>
+              当时这条定的是:
+              <Text weight="semibold">{change.item_decision ? (change.item_decision.decision === 'APPROVE' ? '批准' : '驳回') : '没记录'}</Text>
+              {change.item_decision?.comment ? `(${change.item_decision.comment})` : ''}
+            </Text>
+          ) : (
+            <VStack gap={2}>
+              <RadioList
+                label={`第 ${change.index} 项怎么定(必选)`}
+                value={current ?? ''}
+                onChange={value => onDecide(change.index, { decision: value as 'APPROVE' | 'REJECT' })}
+                isDisabled={!canDecide}
+              >
+                <RadioListItem value="APPROVE" label="批这一条(写进草稿)" />
+                <RadioListItem value="REJECT" label="驳这一条" />
+              </RadioList>
+              <TextArea
+                label={`第 ${change.index} 项的评语(可不填)`}
+                isOptional
+                isDisabled={!canDecide}
                 value={decision?.comment ?? ''}
-                onChange={event => onDecide(change.index, { comment: event.target.value })}
-                aria-label={`第 ${change.index} 项评语`}
+                onChange={value => onDecide(change.index, { comment: value })}
+                rows={2}
               />
-            </label>
-          </fieldset>
-        )
-      ) : (
-        <p className="change__recorded muted">此项不是可执行项,不需要逐项决定。</p>
-      )}
-    </li>
+            </VStack>
+          )
+        ) : (
+          <Text color="secondary">这条不会写进内容,不用逐项定。</Text>
+        )}
+      </VStack>
+    </Section>
   );
 }

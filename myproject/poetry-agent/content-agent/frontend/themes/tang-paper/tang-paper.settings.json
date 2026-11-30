@@ -1,0 +1,86 @@
+{
+  "name": "tang-paper",
+  "like": "neutral",
+  "mode": "both",
+  "settings": [
+    {
+      "thing": "neutral",
+      "value": "#7a7060",
+      "source": "dial"
+    },
+    {
+      "thing": "danger",
+      "value": "#b5342a",
+      "source": "dial"
+    },
+    {
+      "thing": "success",
+      "value": "#3f6b4a",
+      "source": "dial"
+    },
+    {
+      "thing": "warning",
+      "value": "#8a6a1f",
+      "source": "dial"
+    },
+    {
+      "thing": "corners",
+      "value": "small",
+      "source": "dial"
+    },
+    {
+      "thing": "spacing",
+      "value": "compact",
+      "source": "dial"
+    },
+    {
+      "thing": "type",
+      "value": "editorial",
+      "source": "dial"
+    },
+    {
+      "thing": "surfaces",
+      "value": "outlined",
+      "source": "dial"
+    },
+    {
+      "thing": "--color-background-body",
+      "value": "hsl(40 33% 96%)",
+      "source": "token"
+    },
+    {
+      "thing": "--color-background-surface",
+      "value": "hsl(40 30% 98%)",
+      "source": "token"
+    },
+    {
+      "thing": "--color-background-card",
+      "value": "hsl(40 30% 98%)",
+      "source": "token"
+    },
+    {
+      "thing": "--color-text-primary",
+      "value": "hsl(35 25% 12%)",
+      "source": "token"
+    },
+    {
+      "thing": "font",
+      "value": "Noto Serif SC",
+      "source": "dial",
+      "on": "heading"
+    },
+    {
+      "thing": "accent",
+      "value": "#9a3b2e",
+      "source": "dial"
+    },
+    {
+      "thing": "font",
+      "value": "\"Noto Sans SC\", \"PingFang SC\", Georgia, sans-serif",
+      "source": "dial",
+      "on": "body"
+    }
+  ],
+  "lifted": [],
+  "palette": "cd5164538079211edf5a8c06f89d1b38c85d8c58ea8fc75385452e837b51f1e3"
+}

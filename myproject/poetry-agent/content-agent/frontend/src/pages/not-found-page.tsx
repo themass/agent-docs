@@ -1,18 +1,17 @@
-import { PageHeader } from '../components/ui';
+import { Button } from '@astryxdesign/core/Button';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { PageHeader } from '../components/page-header';
 
 export function NotFoundPage({ path }: { path: string }) {
   return (
     <>
       <PageHeader title="页面不存在 (404)" />
-      <div className="state state--empty">
-        <p className="state__title">没有找到 {path}</p>
-        <p className="state__body">地址可能输入有误,或该页面已移除。</p>
-        <div className="state__action">
-          <a className="btn btn--secondary" href="#/workbench">
-            回到工作台
-          </a>
-        </div>
-      </div>
+      <EmptyState
+        title={`没有找到 ${path}`}
+        description="地址可能输入有误,或该页面已移除。"
+        headingLevel={2}
+        actions={<Button label="回到工作台" href="#/workbench" variant="primary" />}
+      />
     </>
   );
 }

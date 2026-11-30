@@ -5,8 +5,15 @@ import { ROLE_LABEL } from '../lib/labels';
 import { PERMISSION_MATRIX } from '../lib/permissions';
 import { looksLikeAgent } from '../lib/validation';
 import { useAnnounce } from './announcer';
-import { Dialog } from './dialog';
-import { Button, Field } from './ui';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { Dialog } from '@astryxdesign/core/Dialog';
+import { Heading } from '@astryxdesign/core/Heading';
+import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
+import { Table } from '@astryxdesign/core/Table';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { HStack } from '@astryxdesign/core/HStack';
+import { VStack } from '@astryxdesign/core/VStack';
 
 export function ActorDialog({ onClose }: { onClose: () => void }) {
   const { actor, setActor } = useActor();
@@ -17,11 +24,11 @@ export function ActorDialog({ onClose }: { onClose: () => void }) {
 
   const save = () => {
     if (id.trim() === '') {
-      setError('actor id 不能为空。');
+      setError('署名不能为空。');
       return;
     }
     setActor({ actor_id: id, role });
-    announce(`当前身份已切换为 ${id.trim()},${ROLE_LABEL[role]}`);
+    announce(`现在的身份:${id.trim()},${ROLE_LABEL[role]}`);
     onClose();
   };
   const submit = (event: FormEvent) => {
@@ -32,83 +39,57 @@ export function ActorDialog({ onClose }: { onClose: () => void }) {
   const warn = looksLikeAgent(id) && id.trim() !== '';
 
   return (
-    <Dialog
-      title="当前 actor(占位身份)"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="quiet" onClick={onClose}>
-            取消
-          </Button>
-          <Button variant="primary" onClick={save}>
-            保存身份
-          </Button>
-        </>
-      }
-    >
-      <p className="notice notice--warn">
-        当前是<strong>离线演示模式,使用未接入登录的占位身份</strong>:id 与角色由本页自行填写并存在浏览器 localStorage,随请求体提交。
-        服务端只校验角色白名单,无法证明你是谁。启用登录(auth_mode=required)后本选择器会被登录替换。
-      </p>
-      <form id="actor-form" onSubmit={submit} noValidate>
-        <Field
-          id="actor-id"
-          label="actor id"
-          error={error}
-          hint={
-            warn
-              ? '提示:该 id 含 agent/bot/ai 等字样,评审与核验时会被后端拒绝。'
-              : '用于评审与审计的署名,2–100 个字符。'
-          }
-        >
-          {aria => (
-            <input
-              {...aria}
-              data-autofocus
+    <Dialog isOpen onOpenChange={open => { if (!open) onClose(); }} width={560} purpose="form">
+      <VStack gap={3}>
+        <Heading level={2}>当前身份(占位)</Heading>
+        <Banner
+          status="warning"
+          title="现在是离线演示模式,没接登录"
+          description="id 与角色由这里自行填写,存在浏览器里,随请求提交。服务端只校验角色白名单,证明不了你是谁。启用登录后这个选择器会被登录替换。"
+          container="card"
+        />
+        <form onSubmit={submit} noValidate>
+          <VStack gap={3}>
+            <TextInput
+              label="署名(审计里记的名字)"
+              description={
+                warn
+                  ? '提示:这个 id 带 agent/bot/ai 之类的字样,评审与核验时会被服务端拒绝。'
+                  : '用于评审与审计的署名,2–100 个字符。'
+              }
               value={id}
-              onChange={event => {
-                setId(event.target.value);
+              onChange={value => {
+                setId(value);
                 setError(null);
               }}
-              autoComplete="off"
+              status={error ? { type: 'error', message: error } : undefined}
             />
-          )}
-        </Field>
-        <fieldset className="fieldset">
-          <legend>角色</legend>
-          {ROLES.map(r => (
-            <label key={r} className="radio">
-              <input type="radio" name="actor-role" value={r} checked={role === r} onChange={() => setRole(r)} />
-              <span>
-                {ROLE_LABEL[r]} <code>{r}</code>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      </form>
-      <table className="matrix">
-        <caption>各角色能做什么(服务端为准)</caption>
-        <thead>
-          <tr>
-            <th scope="col">动作</th>
-            {ROLES.map(r => (
-              <th scope="col" key={r}>
-                {ROLE_LABEL[r]}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {PERMISSION_MATRIX.map(row => (
-            <tr key={row.action}>
-              <th scope="row">{row.action}</th>
+            <RadioList label="角色" value={role} onChange={value => setRole(value as Role)}>
               {ROLES.map(r => (
-                <td key={r}>{row.roles.includes(r) ? '可以' : '不可'}</td>
+                <RadioListItem key={r} value={r} label={ROLE_LABEL[r]} description={r} />
               ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </RadioList>
+            <HStack gap={2}>
+              <Button label="取消" variant="ghost" onClick={onClose} />
+              <Button label="保存身份" variant="primary" type="submit" />
+            </HStack>
+          </VStack>
+        </form>
+        <Table
+          idKey="action"
+          density="compact"
+          aria-label="各角色能做什么(以服务端为准)"
+          data={PERMISSION_MATRIX.map(row => ({ key: row.action, action: row.action, roles: row.roles }))}
+          columns={[
+            { key: 'action', header: '动作' },
+            ...ROLES.map(r => ({
+              key: r.toLowerCase(),
+              header: ROLE_LABEL[r],
+              renderCell: (row: { roles: readonly Role[] }) => (row.roles.includes(r) ? '可以' : '不可'),
+            })),
+          ]}
+        />
+      </VStack>
     </Dialog>
   );
 }

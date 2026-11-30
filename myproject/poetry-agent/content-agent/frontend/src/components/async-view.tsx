@@ -1,52 +1,45 @@
 import type { ReactNode } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
+import { EmptyState } from '@astryxdesign/core/EmptyState';
+import { Spinner } from '@astryxdesign/core/Spinner';
+import { VStack } from '@astryxdesign/core/VStack';
 import type { AsyncResult } from '../lib/use-async';
 import { describeError } from '../lib/errors';
-import { Button } from './ui';
 import { ErrorDetails } from './error-details';
 
 export function LoadingView({ label = '正在加载…' }: { label?: string }) {
   return (
-    <div className="state state--loading" role="status" aria-live="polite">
-      <span className="state__dot" aria-hidden="true" />
-      {label}
-    </div>
+    <VStack gap={3} align="center" padding={6}>
+      <Spinner size="lg" aria-label={label} />
+    </VStack>
   );
 }
 
 export function EmptyView({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="state state--empty">
-      <p className="state__title">{title}</p>
-      {children ? <div className="state__body">{children}</div> : null}
-      {action ? <div className="state__action">{action}</div> : null}
-    </div>
+    <EmptyState
+      title={title}
+      description={typeof children === 'string' ? children : undefined}
+      actions={action}
+      headingLevel={2}
+    />
   );
 }
 
 export function ErrorView({ error, onRetry, title = '加载失败' }: { error: unknown; onRetry?: () => void; title?: string }) {
   const info = describeError(error);
+  const meta = info.code ? `错误码 ${info.code}${info.status ? ` · HTTP ${info.status}` : ''}` : undefined;
   return (
-    <div className="state state--error" role="alert">
-      <p className="state__title">
-        <span aria-hidden="true">✕ </span>
-        {title}
-      </p>
-      <p className="state__body">{info.message}</p>
-      {info.code ? (
-        <p className="state__meta">
-          错误码 <code>{info.code}</code>
-          {info.status ? <> · HTTP {info.status}</> : null}
-        </p>
+    <VStack gap={3}>
+      <Banner status="error" title={title} description={info.message} container="section" isDismissable={false} role="alert" />
+      {meta ? (
+        <Banner status="info" title="详细" description={`${meta}`} container="section" collapsible>
+          <ErrorDetails details={info.details} />
+        </Banner>
       ) : null}
-      <ErrorDetails details={info.details} />
-      {onRetry ? (
-        <div className="state__action">
-          <Button variant="secondary" onClick={onRetry}>
-            重试
-          </Button>
-        </div>
-      ) : null}
-    </div>
+      {onRetry ? <Button label="再试一次" variant="secondary" onClick={onRetry} /> : null}
+    </VStack>
   );
 }
 

@@ -11,6 +11,9 @@ export default mergeConfig(
       include: ['src/**/*.test.{ts,tsx}'],
       restoreMocks: true,
       css: false,
+      // .env.local 用 VITE_AGENT_BFF_URL=/ 走 vite dev 代理,相对地址会让测试里的
+      // new URL() 失败;测试固定一个绝对基址(与默认值一致),不依赖本地 dev 配置。
+      env: { VITE_AGENT_BFF_URL: 'http://localhost:8100' },
     },
   }),
 );

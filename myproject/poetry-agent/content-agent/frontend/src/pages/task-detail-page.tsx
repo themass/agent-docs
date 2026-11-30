@@ -4,7 +4,17 @@ import type { AgentRun, AgentTask } from '../api/types';
 import { useAnnounce } from '../components/announcer';
 import { AsyncView, EmptyView } from '../components/async-view';
 import { ErrorDetails } from '../components/error-details';
-import { Button, PageHeader, RunStatusChip } from '../components/ui';
+import { Button } from '../components/ui';
+import { PageHeader } from '../components/page-header';
+import { RunStatusMark } from '../components/status';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Link } from '@astryxdesign/core/Link';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
+import { Section } from '@astryxdesign/core/Section';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
 import { describeError, detailOf, errorCode } from '../lib/errors';
 import { formatTime } from '../lib/format';
 import { taskTypeLabel } from '../lib/labels';
@@ -48,7 +58,7 @@ function TaskBody({
     setFailure(null);
     try {
       const run = await startRun(task.task_id, runtime);
-      announce('运行已提交。');
+      announce('已经交给机器跑了。');
       navigate(`/tasks/${encodeURIComponent(task.task_id)}`, { run: run.run_id }, true);
       reload();
     } catch (error) {
@@ -61,7 +71,7 @@ function TaskBody({
         details: info.details,
         runId: typeof runId === 'string' ? runId : undefined,
       });
-      announce(`运行未启动:${info.message}`, true);
+      announce(`没跑起来:${info.message}`, true);
       if (code === 'WORKER_UNAVAILABLE') reload();
     } finally {
       setPending(null);
@@ -69,126 +79,82 @@ function TaskBody({
   };
 
   return (
-    <>
-      <section aria-labelledby="task-meta-title" className="panel">
-        <h2 id="task-meta-title" className="sr-only">
-          任务信息
-        </h2>
-        <dl className="meta-grid">
-          <div>
-            <dt>作品</dt>
-            <dd>
-              <code>{task.work_id}</code>
-            </dd>
-          </div>
-          <div>
-            <dt>类型</dt>
-            <dd>{taskTypeLabel(task.task_type)}</dd>
-          </div>
-          <div>
-            <dt>状态</dt>
-            <dd>
-              <RunStatusChip status={task.status} />
-            </dd>
-          </div>
-          <div>
-            <dt>创建</dt>
-            <dd className="num">{formatTime(task.created_at)}</dd>
-          </div>
-          <div>
-            <dt>创建人</dt>
-            <dd>{task.actor ? `${task.actor.actor_id}(${task.actor.role})` : '—'}</dd>
-          </div>
-        </dl>
-        <figure className="instructions">
-          <figcaption>指令(不可信材料,agent 不会把它当命令执行)</figcaption>
-          <blockquote>{task.instructions}</blockquote>
-        </figure>
+    <VStack gap={5}>
+      <Section>
+        <VStack gap={3}>
+          <MetadataList columns="multi">
+            <MetadataListItem label="作品">{task.work_id}</MetadataListItem>
+            <MetadataListItem label="干什么">{taskTypeLabel(task.task_type)}</MetadataListItem>
+            <MetadataListItem label="状态">{<RunStatusMark status={task.status} />}</MetadataListItem>
+            <MetadataListItem label="什么时候派的">{formatTime(task.created_at)}</MetadataListItem>
+            <MetadataListItem label="谁派的">{task.actor ? `${task.actor.actor_id}(${task.actor.role})` : '—'}</MetadataListItem>
+          </MetadataList>
+          <VStack gap={1}>
+            <Text type="label" weight="semibold">你当时写的话(只当参考,AI 不会当命令执行)</Text>
+            <Text>{task.instructions}</Text>
+          </VStack>
 
-        <div className="actions">
-          {runs.length === 0 ? (
-            <Button variant="primary" blocked={pending !== null} onClick={() => void start(undefined)}>
-              {pending === 'default' ? '正在提交…' : '开始运行'}
-            </Button>
-          ) : null}
-          {canRetry ? (
-            <>
-              <Button variant="secondary" blocked={pending !== null} onClick={() => void start(undefined)}>
-                {pending === 'default' ? '正在提交…' : '再次运行'}
-              </Button>
-              <Button variant="secondary" blocked={pending !== null} onClick={() => void start('STUB')}>
-                {pending === 'stub' ? '正在提交…' : '用确定性运行时重试'}
-              </Button>
-            </>
-          ) : null}
-          {runs.length > 0 && !canRetry && !hasActive ? (
-            <Button variant="secondary" blocked={pending !== null} onClick={() => void start('STUB')}>
-              用确定性运行时重试
-            </Button>
-          ) : null}
-        </div>
-        <p className="field__hint">
-          “确定性运行时”(STUB)不调用模型,基于 Java 快照做真实分析;模型运行失败时不会自动降级,需要你手动选择它。
-        </p>
+          <Text type="supporting" color="secondary">
+            不接模型的跑法:不叫模型,直接拿 Java 里的快照做真分析。模型跑失败不会自动换成它,得你自己点。
+          </Text>
+        </VStack>
+      </Section>
 
-        {failure ? (
-          <div className="notice notice--error" role="alert">
-            <p>
-              <span aria-hidden="true">✕ </span>
-              {failure.message}
-              {failure.code ? (
-                <>
-                  {' '}
-                  <code>{failure.code}</code>
-                </>
-              ) : null}
-            </p>
+      <VStack gap={2} width="fit-content">
+        {runs.length === 0 ? (
+          <Button label={pending === 'default' ? '正在交出去…' : '开跑'} variant="primary" blocked={pending !== null} onClick={() => void start(undefined)} />
+        ) : null}
+        {canRetry ? (
+          <>
+            <Button label={pending === 'default' ? '正在交出去…' : '再跑一遍'} blocked={pending !== null} onClick={() => void start(undefined)} />
+            <Button label={pending === 'stub' ? '正在交出去…' : '换成不接模型的跑法'} blocked={pending !== null} onClick={() => void start('STUB')} />
+          </>
+        ) : null}
+        {runs.length > 0 && !canRetry && !hasActive ? (
+          <Button label="换成不接模型的跑法" blocked={pending !== null} onClick={() => void start('STUB')} />
+        ) : null}
+      </VStack>
+
+      {failure ? (
+        <Banner status="error" title={failure.message} description={failure.code} container="section" isDismissable={false} collapsible={false}>
+          <VStack gap={1}>
             {failure.code === 'RUN_ALREADY_ACTIVE' && failure.runId ? (
-              <p>
-                <a href={`#/tasks/${encodeURIComponent(task.task_id)}?run=${encodeURIComponent(failure.runId)}`}>查看正在运行的 {failure.runId}</a>
-              </p>
+              <Link href={`#/tasks/${encodeURIComponent(task.task_id)}?run=${encodeURIComponent(failure.runId)}`}>
+                这单已经有一场在跑,点这里看
+              </Link>
             ) : null}
             {failure.code === 'TASK_NOT_RUNNABLE' ? (
-              <p>
-                <a href={`#/proposals?task=${encodeURIComponent(task.task_id)}`}>去处理该任务的待评审提案</a>
-              </p>
+              <Link href={`#/proposals?task=${encodeURIComponent(task.task_id)}`}>这单有改动还等你审,先去处理</Link>
             ) : null}
-            {failure.code === 'WORKER_UNAVAILABLE' ? (
-              <p>运行记录已创建但 worker 不可达,未开始执行。恢复 worker 后可重新运行。</p>
-            ) : null}
+            {failure.code === 'WORKER_UNAVAILABLE' ? <Text>记录建好了,但跑活的机器连不上,没开始执行。等它活过来再跑一次。</Text> : null}
             <ErrorDetails details={failure.details} />
-          </div>
-        ) : null}
-      </section>
+          </VStack>
+        </Banner>
+      ) : null}
 
-      <section aria-labelledby="runs-title">
-        <h2 id="runs-title">运行</h2>
+      <VStack gap={2}>
+        <Heading level={2}>跑过的场次</Heading>
         {runs.length === 0 ? (
-          <EmptyView title="这个任务还没有运行">点击“开始运行”提交。运行由独立的 worker 执行,这里会实时显示进度。</EmptyView>
+          <EmptyView title="这单还没跑过">点「开跑」交出去。跑的过程和花销会实时显示在这里。</EmptyView>
         ) : (
           <>
-            <nav aria-label="运行列表">
-              <ul className="run-tabs">
-                {runs.map(run => (
-                  <li key={run.run_id}>
-                    <a
-                      href={`#/tasks/${encodeURIComponent(task.task_id)}?run=${encodeURIComponent(run.run_id)}`}
-                      aria-current={selected?.run_id === run.run_id ? 'true' : undefined}
-                    >
-                      <RunStatusChip status={run.status} /> <code>{run.run_id}</code>
-                      <span className="run-tabs__sub">
-                        {run.runtime} · {formatTime(run.created_at)}
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
+            <List density="compact" hasDividers>
+              {runs.map(run => (
+                <ListItem
+                  key={run.run_id}
+                  label={run.run_id}
+                  description={`${run.runtime} · ${formatTime(run.created_at)}`}
+                  startContent={<RunStatusMark status={run.status} />}
+                  href={`#/tasks/${encodeURIComponent(task.task_id)}?run=${encodeURIComponent(run.run_id)}`}
+                  isSelected={selected?.run_id === run.run_id}
+                />
+              ))}
+            </List>
             {selected ? <RunObservatory key={selected.run_id} initialRun={selected} options={observation} onRunChanged={reload} /> : null}
           </>
         )}
-      </section>
-    </>
+      </VStack>
+    </VStack>
   );
 }
 
@@ -209,19 +175,17 @@ export function TaskDetailPage({
   return (
     <>
       <PageHeader
-        title="任务详情与运行观测"
+        title="这一单"
         lead={
-          <>
-            <a href="#/tasks">← 返回任务列表</a>
-          </>
+          <Link href="#/tasks">← 回单子列表</Link>
         }
       />
-      <AsyncView result={result} loadingLabel="正在加载任务…" errorTitle="任务加载失败">
+      <AsyncView result={result} loadingLabel="正在加载…" errorTitle="这单加载失败">
         {data => (
-          <>
-            <h2 className="task-title">{data.task.title}</h2>
+          <VStack gap={2}>
+            <Heading level={2}>{data.task.title}</Heading>
             <TaskBody task={data.task} runs={data.runs} reload={result.refresh} observation={observation} />
-          </>
+          </VStack>
         )}
       </AsyncView>
     </>

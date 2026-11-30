@@ -1,0 +1,17 @@
+/* tang-paper 的字体都来自系统本地（macOS: Songti SC / STSong；Linux: Noto Serif CJK SC / SimSun）。
+   用 local() 声明,不下载任何 webfont;这样 astryx doctor 能证明这些字体家族有人加载。 */
+@font-face {
+  font-family: "Songti SC";
+  src: local("Songti SC"), local("Songti SC Regular");
+  font-display: swap;
+}
+@font-face {
+  font-family: "STSong";
+  src: local("STSong"), local("STSongti-SC-Regular");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Serif CJK SC";
+  src: local("Noto Serif CJK SC"), local("Noto Serif CJK"), local("Noto Serif SC");
+  font-display: swap;
+}

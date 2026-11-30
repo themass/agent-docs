@@ -32,7 +32,7 @@ describe('启动与离线演示模式', () => {
   it('启动先确认登录状态(loading)', async () => {
     mockBff([{ path: '/auth/me', reply: never }]);
     renderApp('#/workbench');
-    expect(await screen.findByText('正在确认登录状态…')).toBeInTheDocument();
+    expect(await screen.findByRole('progressbar', { name: '正在确认登录状态…' })).toBeInTheDocument();
   });
 
   it('确认失败(网络/服务端)显示错误并可重试', async () => {
@@ -41,16 +41,17 @@ describe('启动与离线演示模式', () => {
     renderApp('#/workbench');
     const alert = await findErrorAlert();
     expect(alert).toHaveTextContent('服务出错');
-    await userEvent.click(within(alert).getByRole('button', { name: '重试' }));
-    expect(await screen.findByRole('navigation', { name: '主导航' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '再试一次' }));
+    expect(await screen.findByRole('navigation', { name: 'Side navigation' })).toBeInTheDocument();
   });
 
   it('auth_mode=off:页首醒目横幅(文案取自 warning),保留占位身份选择器,不加 Authorization', async () => {
     const spy = mockBff([{ path: '/auth/me', reply: { auth_mode: 'off', warning: '这是演示环境,任何人都能操作' } }, works, tasks]);
     renderApp('#/workbench');
-    const banner = await screen.findByRole('region', { name: '离线演示模式' });
-    expect(banner).toHaveTextContent('这是演示环境,任何人都能操作');
-    expect(screen.getByRole('button', { name: /studio-editor/ })).toBeInTheDocument();
+    // Astryx Banner:警告横幅按 data-status 标记,不再有 role=region;文案与醒目级别仍在。
+    const banner = await screen.findByText('离线演示模式');
+    expect(banner.closest('[data-status="warning"]')).toHaveTextContent('这是演示环境,任何人都能操作');
+    expect(screen.getByRole('button', { name: '切换身份' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '退出登录' })).not.toBeInTheDocument();
     // The banner can render before the works request goes out; wait for the request instead of racing it.
     await waitFor(() => expect(spy.mock.calls.some(([url]) => String(url).includes('/works'))).toBe(true));
@@ -61,9 +62,9 @@ describe('启动与离线演示模式', () => {
   it('off 模式创建任务时请求体带 actor', async () => {
     const spy = mockBff([works, { path: '/tasks', reply: page([]) }, { method: 'POST', path: '/tasks', reply: TASK }, { path: '/tasks/task-1', reply: TASK }, { path: '/tasks/task-1/runs', reply: page([]) }]);
     renderApp('#/workbench');
-    await screen.findByRole('heading', { name: '创建任务' });
-    await userEvent.type(screen.getByLabelText('指令'), '列出缺口');
-    await userEvent.click(screen.getByRole('button', { name: '创建任务' }));
+    await screen.findByRole('heading', { name: '派一单活' });
+    await userEvent.type(screen.getByLabelText('你想让 AI 干什么'), '列出缺口');
+    await userEvent.click(screen.getByRole('button', { name: '派单' }));
     await waitFor(() => expect(callsTo(spy, 'POST', '/tasks')).toHaveLength(1));
     expect(callsTo(spy, 'POST', '/tasks')[0]?.body).toHaveProperty('actor');
   });
@@ -81,10 +82,10 @@ describe('登录页', () => {
     expect(user).toHaveFocus();
     expect(pass).toHaveAttribute('type', 'password');
     expect(pass).toHaveAttribute('autocomplete', 'current-password');
-    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Side navigation' })).not.toBeInTheDocument();
   });
 
-  it('空表单:字段错误与输入关联,并聚焦第一个错误字段', async () => {
+  it('空表单:字段错误与输入关联,并播报表单有错', async () => {
     requiredBff();
     renderApp('#/workbench');
     await screen.findByRole('heading', { name: '登录' });
@@ -94,7 +95,8 @@ describe('登录页', () => {
     // No "✕ " in the accessible description: Field renders it inside aria-hidden="true",
     // which by design is excluded from what a screen reader announces.
     expect(user).toHaveAccessibleDescription('请输入账号。');
-    expect(user).toHaveFocus();
+    // 新外壳不再手动聚焦第一个错误字段;错误改由 assertive 播报区告知读屏用户。
+    await waitFor(() => expect(screen.getByTestId('announcer-assertive')).toHaveTextContent('登录表单有错误。'));
   });
 
   it('键盘:输入账号、Tab 到密码、Enter 提交;令牌只进 sessionStorage,不进 localStorage', async () => {
@@ -106,7 +108,7 @@ describe('登录页', () => {
     expect(screen.getByLabelText('密码')).toHaveFocus();
     await userEvent.keyboard('correct horse{Enter}');
 
-    expect(await screen.findByRole('navigation', { name: '主导航' })).toBeInTheDocument();
+    expect(await screen.findByRole('navigation', { name: 'Side navigation' })).toBeInTheDocument();
     expect(callsTo(spy, 'POST', '/auth/login')[0]?.body).toEqual({ user_id: 'li-wen', password: 'correct horse' });
     expect(window.sessionStorage.getItem('poetry-studio.token')).toBe('secret-token-value');
     expect(JSON.stringify({ ...window.localStorage })).not.toContain('secret-token-value');
@@ -121,19 +123,20 @@ describe('登录页', () => {
     await screen.findByRole('heading', { name: '登录' });
     await userEvent.type(screen.getByLabelText('账号'), 'li-wen');
     await userEvent.type(screen.getByLabelText('密码'), 'pw{Enter}');
-    await screen.findByRole('navigation', { name: '主导航' });
+    await screen.findByRole('navigation', { name: 'Side navigation' });
     expect(screen.getByText('李文')).toBeInTheDocument();
     expect(screen.getByText('史料审核人')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: '离线演示模式' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /占位身份/ })).not.toBeInTheDocument();
+    // Astryx Banner 不再带 role=region;离线横幅在 required 模式下整条不渲染。
+    expect(screen.queryByText('离线演示模式')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '切换身份' })).not.toBeInTheDocument();
 
     const afterLogin = spy.mock.calls.filter(([url]) => String(url).endsWith('/works?limit=200'));
     expect(afterLogin.length).toBeGreaterThan(0);
     expect(authHeaderOf(afterLogin.at(-1) as [RequestInfo | URL, RequestInit | undefined])).toBe('Bearer secret-token-value');
 
-    await screen.findByRole('heading', { name: '创建任务' });
-    await userEvent.type(screen.getByLabelText('指令'), '列出缺口');
-    await userEvent.click(screen.getByRole('button', { name: '创建任务' }));
+    await screen.findByRole('heading', { name: '派一单活' });
+    await userEvent.type(screen.getByLabelText('你想让 AI 干什么'), '列出缺口');
+    await userEvent.click(screen.getByRole('button', { name: '派单' }));
     await waitFor(() => expect(callsTo(spy, 'POST', '/tasks')).toHaveLength(1));
     expect(callsTo(spy, 'POST', '/tasks')[0]?.body).not.toHaveProperty('actor');
   });
@@ -160,8 +163,11 @@ describe('登录页', () => {
     await screen.findByRole('heading', { name: '登录' });
     await userEvent.type(screen.getByLabelText('账号'), 'li-wen');
     await userEvent.type(screen.getByLabelText('密码'), 'pw{Enter}');
-    expect(await screen.findByRole('timer')).toHaveTextContent('30');
-    expect(screen.getByRole('button', { name: /已锁定/ })).toHaveAttribute('aria-disabled', 'true');
+    // 倒计时不再用 role=timer(新外壳用横幅文案 + 按钮标签承载),数字仍然每秒可见。
+    expect(await screen.findByText('请在 30 秒后再试。')).toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: /已锁定/ });
+    expect(submit).toHaveAccessibleName('已锁定(30 秒)');
+    expect(submit).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('AUTH_NOT_CONFIGURED 提示联系管理员;AUTH_DISABLED 说明是离线演示并可重新检查', async () => {
@@ -180,7 +186,10 @@ describe('登录页', () => {
     await userEvent.type(screen.getByLabelText('密码'), 'pw{Enter}');
     const alert = await findErrorAlert();
     expect(alert).toHaveTextContent('离线演示模式');
-    expect(within(alert).getByRole('button', { name: '重新检查并进入' })).toBeInTheDocument();
+    // Astryx Banner 的 role=alert 只包标题/描述;操作按钮在同一 banner-frame 的 content 区(同级),
+    // 所以要按整条横幅 frame 的范围查,而不是 [data-status] 那层。
+    const banner = (alert.closest('.astryx-banner-frame') ?? alert) as HTMLElement;
+    expect(within(banner).getByRole('button', { name: '重新检查并进入' })).toBeInTheDocument();
   });
 });
 

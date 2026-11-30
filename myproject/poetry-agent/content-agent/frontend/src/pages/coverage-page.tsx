@@ -1,8 +1,15 @@
 import { useState } from 'react';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { Heading } from '@astryxdesign/core/Heading';
+import { ProgressBar } from '@astryxdesign/core/ProgressBar';
+import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { Table } from '@astryxdesign/core/Table';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
 import { getCoverage, getGapReport } from '../api/client';
 import type { Coverage, Gap, GapReport } from '../api/types';
 import { AsyncView, EmptyView, ErrorView, LoadingView } from '../components/async-view';
-import { Meter, PageHeader } from '../components/ui';
+import { PageHeader } from '../components/page-header';
 import { WorkScope } from '../components/work-scope';
 import { LAYER_LABEL, LAYER_ORDER } from '../lib/labels';
 import { useAsync, type AsyncResult } from '../lib/use-async';
@@ -12,51 +19,31 @@ const TOTAL_LABEL: Record<string, string> = {
   versions: '文本版本',
   backgrounds: '背景',
   annotations: '注释',
-  claims: 'claim',
+  claims: '说法(claim)',
   sources: '来源',
   citations: '引用',
 };
 
-/** 数字 + 条形双重表达;条形所在的表格同时是读屏可读的“表格视图”。 */
 function Distribution({ title, rows, total }: { title: string; rows: [string, number][]; total: number }) {
   return (
-    <div className="dist">
-      <table className="table table--compact">
-        <caption>{title}</caption>
-        <thead>
-          <tr>
-            <th scope="col">类别</th>
-            <th scope="col" className="num">
-              数量
-            </th>
-            <th scope="col" className="num">
-              占比
-            </th>
-            <th scope="col">条形</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([name, count]) => {
-            const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-            return (
-              <tr key={name}>
-                <th scope="row">{name}</th>
-                <td className="num">{count}</td>
-                <td className="num">{pct}%</td>
-                <td>
-                  <span className="bar" aria-hidden="true">
-                    <span className="bar__fill" style={{ width: `${pct}%` }} />
-                  </span>
-                  <span className="bar__text" aria-hidden="true">
-                    {'█'.repeat(Math.round(pct / 10)) || '·'}
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <VStack gap={2}>
+      <Heading level={3}>{title}</Heading>
+      {rows.length === 0 ? (
+        <Text color="secondary">还没有数据。</Text>
+      ) : (
+        rows.map(([name, count]) => (
+          <ProgressBar
+            key={name}
+            label={`${name} ${count} 条`}
+            value={count}
+            max={Math.max(total, 1)}
+            hasValueLabel
+            formatValueLabel={(v, m) => `${v} / ${m}(${m > 0 ? Math.round((v / m) * 100) : 0}%)`}
+            variant="neutral"
+          />
+        ))
+      )}
+    </VStack>
   );
 }
 
@@ -64,79 +51,82 @@ function sum(record: Record<string, number>): number {
   return Object.values(record).reduce((a, b) => a + b, 0);
 }
 
+type LineRow = {
+  key: string;
+  version_id: string;
+  line_seq: number;
+  content: string;
+  annotation_count: number;
+  background_count: number;
+  layers: string[];
+  gap: string;
+};
+
 function LineMatrix({ coverage }: { coverage: Coverage }) {
   const [gapsOnly, setGapsOnly] = useState(false);
   const multiVersion = new Set(coverage.lines.map(l => l.version_id)).size > 1;
-  const rows = coverage.lines.map(line => ({
-    line,
-    noAnnotation: line.annotation_count === 0,
-    noBackground: line.background_count === 0,
-  }));
-  const shown = gapsOnly ? rows.filter(r => r.noAnnotation || r.noBackground) : rows;
-  const gapCount = rows.filter(r => r.noAnnotation || r.noBackground).length;
+  const rows: LineRow[] = coverage.lines.map(line => {
+    const noAnnotation = line.annotation_count === 0;
+    const noBackground = line.background_count === 0;
+    return {
+      key: `${line.version_id}#${line.line_seq}`,
+      version_id: line.version_id,
+      line_seq: line.line_seq,
+      content: line.content,
+      annotation_count: line.annotation_count,
+      background_count: line.background_count,
+      layers: line.layers,
+      gap: [noAnnotation ? '缺注释' : null, noBackground ? '缺背景' : null].filter(Boolean).join('、') || '不缺',
+    };
+  });
+  const gapRows = rows.filter(r => r.gap !== '不缺');
+  const shown = gapsOnly ? gapRows : rows;
 
   if (coverage.lines.length === 0) {
-    return <EmptyView title="这个作品还没有诗句">没有文本版本或诗句,无法生成逐句覆盖矩阵。</EmptyView>;
+    return <EmptyView title="这个作品还没有诗句">没有文本版本或诗句,列不出逐句情况。</EmptyView>;
   }
   return (
-    <>
-      <label className="check">
-        <input type="checkbox" checked={gapsOnly} onChange={event => setGapsOnly(event.target.checked)} />
-        只看有缺口的句子({gapCount} / {rows.length})
-      </label>
-      <table className="table">
-        <caption>逐句覆盖矩阵:每句有几条注释、几条背景、命中哪几层</caption>
-        <thead>
-          <tr>
-            {multiVersion ? <th scope="col">版本</th> : null}
-            <th scope="col" className="num">
-              句
-            </th>
-            <th scope="col">诗句</th>
-            <th scope="col" className="num">
-              注释
-            </th>
-            <th scope="col" className="num">
-              背景
-            </th>
-            {LAYER_ORDER.map(layer => (
-              <th scope="col" key={layer}>
-                {LAYER_LABEL[layer]}
-              </th>
-            ))}
-            <th scope="col">缺口</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map(({ line, noAnnotation, noBackground }) => (
-            <tr key={`${line.version_id}#${line.line_seq}`}>
-              {multiVersion ? <td>{line.version_id}</td> : null}
-              <td className="num">{line.line_seq}</td>
-              <th scope="row" className="poem-cell">
-                {line.content}
-              </th>
-              <td className="num">{line.annotation_count}</td>
-              <td className="num">{line.background_count}</td>
-              {LAYER_ORDER.map(layer => (
-                <td key={layer}>{line.layers.includes(layer) ? '● 有' : '○ 无'}</td>
-              ))}
-              <td>
-                {noAnnotation || noBackground ? (
-                  <ul className="flags">
-                    {noAnnotation ? <li>△ 无注释</li> : null}
-                    {noBackground ? <li>△ 无背景</li> : null}
-                  </ul>
-                ) : (
-                  <span className="muted">✓ 无</span>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </>
+    <VStack gap={2}>
+      <CheckboxInput
+        label={`只看有缺口的句子(${gapRows.length} / ${rows.length})`}
+        value={gapsOnly}
+        onChange={setGapsOnly}
+      />
+      <Table
+        idKey="key"
+        density="compact"
+        data={shown}
+        columns={[
+          ...(multiVersion ? [{ key: 'version_id', header: '版本' }] : []),
+          { key: 'line_seq', header: '第几句' },
+          { key: 'content', header: '诗句' },
+          { key: 'annotation_count', header: '注释' },
+          { key: 'background_count', header: '背景' },
+          ...LAYER_ORDER.map(layer => ({
+            key: `layer_${layer}` as const,
+            header: LAYER_LABEL[layer],
+            renderCell: (row: LineRow) =>
+              row.layers.includes(layer) ? <StatusDot variant="success" label="有" /> : <StatusDot variant="neutral" label="无" />,
+          })),
+          {
+            key: 'gap',
+            header: '缺不缺',
+            renderCell: (row: LineRow) =>
+              row.gap === '不缺' ? <StatusDot variant="success" label="不缺" /> : <StatusDot variant="warning" label={row.gap} />,
+          },
+        ]}
+      />
+    </VStack>
   );
 }
+
+type GapRow = {
+  key: string;
+  code: string;
+  severity: string;
+  message: string;
+  target: string;
+};
 
 function GapList({ coverage, gaps }: { coverage: Coverage; gaps: AsyncResult<GapReport> }) {
   const merged = new Map<string, Gap[]>();
@@ -145,56 +135,42 @@ function GapList({ coverage, gaps }: { coverage: Coverage; gaps: AsyncResult<Gap
     for (const gap of state.data.gaps) merged.set(gap.code, [...(merged.get(gap.code) ?? []), gap]);
   }
   const codes = [...new Set([...coverage.gap_codes, ...merged.keys()])];
+  const rows: GapRow[] = codes.flatMap(code => {
+    const details = merged.get(code);
+    if (!details) {
+      return [{ key: code, code, severity: '—', message: '明细没加载出来', target: '—' }];
+    }
+    return details.map((gap, index) => ({
+      key: `${code}-${index}`,
+      code,
+      severity: gap.severity ?? '—',
+      message: gap.message ?? '—',
+      target: gap.target_ref ?? '—',
+    }));
+  });
   return (
-    <section aria-labelledby="gaps-title">
-      <h2 id="gaps-title">缺口代码</h2>
-      {state.status === 'loading' ? <LoadingView label="正在加载缺口明细…" /> : null}
-      {state.status === 'error' ? <ErrorView error={state.error} title="缺口明细加载失败" onRetry={gaps.reload} /> : null}
+    <VStack gap={2}>
+      <Heading level={2}>缺的都是哪类</Heading>
+      {state.status === 'loading' ? <LoadingView label="正在加载明细…" /> : null}
+      {state.status === 'error' ? <ErrorView error={state.error} title="明细加载失败" onRetry={gaps.reload} /> : null}
       {codes.length === 0 ? (
-        <EmptyView title="没有缺口代码">
-          Java 完整性报告没有列出缺口。这<strong>不等于</strong>可以发布,请继续看“发布前检查”。
+        <EmptyView title="没有报出缺口">
+          Java 的完整性报告没列缺口。这不等于可以上线,还得看「发布前检查」。
         </EmptyView>
       ) : (
-        <table className="table">
-          <caption>缺口代码清单</caption>
-          <thead>
-            <tr>
-              <th scope="col">代码</th>
-              <th scope="col">严重度</th>
-              <th scope="col">说明</th>
-              <th scope="col">目标</th>
-            </tr>
-          </thead>
-          <tbody>
-            {codes.flatMap(code => {
-              const details = merged.get(code);
-              if (!details) {
-                return [
-                  <tr key={code}>
-                    <th scope="row">
-                      <code>{code}</code>
-                    </th>
-                    <td>—</td>
-                    <td className="muted">明细未加载</td>
-                    <td>—</td>
-                  </tr>,
-                ];
-              }
-              return details.map((gap, index) => (
-                <tr key={`${code}-${index}`}>
-                  <th scope="row">
-                    <code>{code}</code>
-                  </th>
-                  <td>{gap.severity ?? '—'}</td>
-                  <td>{gap.message ?? '—'}</td>
-                  <td>{gap.target_ref ?? '—'}</td>
-                </tr>
-              ));
-            })}
-          </tbody>
-        </table>
+        <Table
+          idKey="key"
+          density="compact"
+          data={rows}
+          columns={[
+            { key: 'code', header: '哪类' },
+            { key: 'severity', header: '要紧程度' },
+            { key: 'message', header: '怎么回事' },
+            { key: 'target', header: '在哪儿' },
+          ]}
+        />
       )}
-    </section>
+    </VStack>
   );
 }
 
@@ -202,97 +178,91 @@ function CoverageBody({ workId }: { workId: string }) {
   const coverage = useAsync(signal => getCoverage(workId, signal), [workId]);
   const gaps = useAsync(signal => getGapReport(workId, signal), [workId]);
   return (
-    <AsyncView result={coverage} loadingLabel="正在加载覆盖数据…" errorTitle="覆盖数据加载失败">
+    <AsyncView result={coverage} loadingLabel="正在加载…" errorTitle="覆盖数据加载失败">
       {data => {
         const claimsTotal = sum(data.claims_by_status);
         const sourcesTotal = sum(data.sources_by_verification);
         const checkable = data.claims_checkable;
         return (
-          <>
-            <section aria-labelledby="totals-title">
-              <h2 id="totals-title">总量</h2>
-              <ul className="totals">
-                {Object.entries(data.totals).map(([key, value]) => (
-                  <li key={key}>
-                    <span className="totals__num num">{value}</span>
-                    <span className="totals__label">{TOTAL_LABEL[key] ?? key}</span>
-                  </li>
-                ))}
-              </ul>
+          <VStack gap={6}>
+            <VStack gap={2}>
+              <Heading level={2}>都有多少</Heading>
+              <Table
+                density="compact"
+                dividers="none"
+                data={Object.entries(data.totals).map(([key, value]) => ({
+                  key,
+                  name: TOTAL_LABEL[key] ?? key,
+                  count: value,
+                }))}
+                columns={[
+                  { key: 'name', header: '什么' },
+                  { key: 'count', header: '多少条' },
+                ]}
+              />
               {data.publication ? (
-                <p className="muted">
-                  作品状态 <code>{data.publication.work_status ?? '—'}</code> · 已发布 claim {data.publication.published_claims ?? 0} · 审计检查{' '}
+                <Text type="supporting" color="secondary">
+                  作品状态 {data.publication.work_status ?? '—'} · 已上线的说法 {data.publication.published_claims ?? 0} 条 · 审计检查{' '}
                   {data.publication.audit_checks ?? '—'} 项
                   {data.publication.audit_non_zero && data.publication.audit_non_zero.length > 0
-                    ? `,其中 ${data.publication.audit_non_zero.length} 项非零`
-                    : ',无非零项'}
-                </p>
+                    ? `,其中 ${data.publication.audit_non_zero.length} 项不是零`
+                    : ',没有非零项'}
+                </Text>
               ) : null}
-            </section>
+            </VStack>
 
-            <section aria-labelledby="dist-title">
-              <h2 id="dist-title">claim 与来源</h2>
-              <div className="dist-grid">
-                <Distribution
-                  title="claim 按状态"
-                  total={claimsTotal}
-                  rows={Object.entries(data.claims_by_status)}
-                />
-                <Distribution
-                  title="来源按核验状态"
-                  total={sourcesTotal}
-                  rows={Object.entries(data.sources_by_verification)}
-                />
-              </div>
-              <Meter
-                label="可核查 claim(至少有一条真实 locator)"
+            <VStack gap={3}>
+              <Heading level={2}>说法与来源</Heading>
+              <Distribution title="说法按状态" total={claimsTotal} rows={Object.entries(data.claims_by_status)} />
+              <Distribution title="来源按核验状态" total={sourcesTotal} rows={Object.entries(data.sources_by_verification)} />
+              <ProgressBar
+                label="查得到出处的说法(至少有一条真出处)"
                 value={checkable.checkable}
                 max={checkable.total}
-                valueText={`${checkable.checkable} / ${checkable.total}`}
-                warnAt={101}
+                hasValueLabel
+                formatValueLabel={(v, m) => `${v} / ${m}`}
+                variant={checkable.checkable === checkable.total ? 'success' : 'warning'}
               />
-            </section>
+            </VStack>
 
-            <section aria-labelledby="layers-title">
-              <h2 id="layers-title">四层背景覆盖</h2>
-              <table className="table table--compact">
-                <caption>每层背景的条数,以及它们关联到多少句诗</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">层</th>
-                    <th scope="col" className="num">
-                      背景条数
-                    </th>
-                    <th scope="col" className="num">
-                      关联诗句数
-                    </th>
-                    <th scope="col">状态</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {LAYER_ORDER.map(layer => {
-                    const item = data.layers[layer] ?? {};
-                    const count = item.count ?? 0;
-                    return (
-                      <tr key={layer}>
-                        <th scope="row">{LAYER_LABEL[layer]}</th>
-                        <td className="num">{count}</td>
-                        <td className="num">{item.linked_lines ?? 0}</td>
-                        <td>{count === 0 ? '△ 这一层还没有背景' : (item.linked_lines ?? 0) === 0 ? '△ 有背景但没绑定诗句' : '● 已覆盖'}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
+            <VStack gap={2}>
+              <Heading level={2}>四层背景</Heading>
+              <Table
+                idKey="layer"
+                density="compact"
+                data={LAYER_ORDER.map(layer => {
+                  const item = data.layers[layer] ?? {};
+                  const count = item.count ?? 0;
+                  const linked = item.linked_lines ?? 0;
+                  return {
+                    layer,
+                    name: LAYER_LABEL[layer],
+                    count,
+                    linked,
+                    state:
+                      count === 0
+                        ? { variant: 'warning' as const, label: '这一层还没有背景' }
+                        : linked === 0
+                          ? { variant: 'warning' as const, label: '有背景但没挂到诗句上' }
+                          : { variant: 'success' as const, label: '已覆盖' },
+                  };
+                })}
+                columns={[
+                  { key: 'name', header: '哪一层' },
+                  { key: 'count', header: '背景条数' },
+                  { key: 'linked', header: '挂了几句诗' },
+                  { key: 'state', header: '怎么样', renderCell: row => <StatusDot variant={row.state.variant} label={row.state.label} /> },
+                ]}
+              />
+            </VStack>
 
-            <section aria-labelledby="matrix-title">
-              <h2 id="matrix-title">逐句覆盖</h2>
+            <VStack gap={2}>
+              <Heading level={2}>逐句看</Heading>
               <LineMatrix coverage={data} />
-            </section>
+            </VStack>
 
             <GapList coverage={data} gaps={gaps} />
-          </>
+          </VStack>
         );
       }}
     </AsyncView>
@@ -302,7 +272,7 @@ function CoverageBody({ workId }: { workId: string }) {
 export function CoveragePage() {
   return (
     <>
-      <PageHeader title="内容缺口与覆盖" lead="哪些句没有注释、哪些层没有背景、哪些 claim 还没有可核查出处。" />
+      <PageHeader title="缺口" lead="哪句没注释、哪层没背景、哪些说法还没有查得到的出处。" />
       <WorkScope>{work => <CoverageBody workId={work.work_id} />}</WorkScope>
     </>
   );

@@ -5,5 +5,15 @@ import { defineConfig } from 'vite';
 // the Java internal-agent token, or the BFF-to-MCP control token.
 export default defineConfig({
   plugins: [react()],
-  server: { port: 5190 },
+  server: {
+    port: 5190,
+    // 本地预览:把 /api/poetry/v1/agent/** 转给开发隧道里的 agent-bff(127.0.0.1:8100),
+    // 避免开发期跨域,也不把任何凭据打进前端。
+    proxy: {
+      '/api/poetry/v1/agent': {
+        target: 'http://127.0.0.1:8100',
+        changeOrigin: true,
+      },
+    },
+  },
 });

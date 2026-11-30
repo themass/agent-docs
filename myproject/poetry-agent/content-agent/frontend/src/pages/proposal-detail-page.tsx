@@ -3,9 +3,23 @@ import { applyProposal, getProposal, getProposalDiff, reviewProposal } from '../
 import type { DiffChange, ItemDecisionValue, Proposal, ProposalDiff } from '../api/types';
 import { useAnnounce } from '../components/announcer';
 import { AsyncView } from '../components/async-view';
-import { Dialog } from '../components/dialog';
-import { ErrorDetails } from '../components/error-details';
-import { Button, Field, PageHeader, ProposalStatusChip } from '../components/ui';
+import { Button } from '../components/ui';
+import { PageHeader } from '../components/page-header';
+import { ProposalStatusMark } from '../components/status';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Collapsible } from '@astryxdesign/core/Collapsible';
+import { Dialog } from '@astryxdesign/core/Dialog';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Layout, LayoutPanel } from '@astryxdesign/core/Layout';
+import { Link } from '@astryxdesign/core/Link';
+import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList';
+import { Section } from '@astryxdesign/core/Section';
+import { TextArea } from '@astryxdesign/core/TextArea';
+import { Text } from '@astryxdesign/core/Text';
+import { Token } from '@astryxdesign/core/Token';
+import { HStack } from '@astryxdesign/core/HStack';
+import { VStack } from '@astryxdesign/core/VStack';
+import { useMediaQuery } from '@astryxdesign/core/hooks';
 import { useActor } from '../lib/actor';
 import { describeError, detailOf, errorCode } from '../lib/errors';
 import { formatTime } from '../lib/format';
@@ -21,7 +35,7 @@ import {
   type LocalDecision,
 } from '../lib/review-rules';
 import { useAsync } from '../lib/use-async';
-import { ChangeCard } from './change-card';
+import { ChangeCard, CLASS_TOKEN } from './change-card';
 
 interface Flash {
   tone: 'ok' | 'info';
@@ -60,7 +74,7 @@ function ReviewDialog({
   const submit = async () => {
     if (pending) return;
     if (!approving && comment.trim() === '') {
-      setCommentError('驳回必须写评语,说明原因。');
+      setCommentError('驳回得写一句为什么。');
       return;
     }
     setCommentError(null);
@@ -74,12 +88,12 @@ function ReviewDialog({
         ...(comment.trim() ? { comment: comment.trim() } : {}),
         ...(itemDecisions.length > 0 ? { item_decisions: itemDecisions } : {}),
       });
-      const text = approving ? '提案已批准。批准只允许写入草稿,尚未写入,也没有发布。' : '提案已驳回。';
+      const text = approving ? '已批准。批准只是允许写进草稿,还没写,更没有上线。' : '已驳回。';
       announce(text);
       onDone({ tone: 'ok', text });
     } catch (e) {
       setError(e);
-      announce(`评审失败:${describeError(e).message}`, true);
+      announce(`没提交成:${describeError(e).message}`, true);
     } finally {
       setPending(false);
     }
@@ -89,81 +103,55 @@ function ReviewDialog({
   const code = errorCode(error);
 
   return (
-    <Dialog
-      title={approving ? '整体批准这个提案?' : '整体驳回这个提案?'}
-      onClose={onClose}
-      busy={pending}
-      footer={
-        <>
-          <Button variant="quiet" onClick={onClose} blocked={pending}>
-            返回
-          </Button>
-          <Button variant="primary" onClick={() => void submit()} blocked={pending}>
-            {pending ? '正在提交…' : approving ? '确认批准' : '确认驳回'}
-          </Button>
-        </>
-      }
-    >
-      {approving ? (
-        <>
-          <p>
-            批准的含义:被逐项批准的可执行项<strong>可以</strong>在下一步“写入草稿”。批准<strong>不会发布</strong>任何内容,也不会核验来源。
-          </p>
-          <p className="num">
-            可执行项 {executable.length} 个:批准 {approved} 个,驳回 {rejected} 个。
-          </p>
-          {executable.length === 0 || approved === 0 ? (
-            <p className="notice notice--info">
-              没有可写入草稿的项。批准后该提案只作为编辑记录留存,运行直接完成。
-            </p>
-          ) : null}
-        </>
-      ) : (
-        <p>驳回后该提案不能再应用。已做的逐项决定会一并记录。</p>
-      )}
-      <Field
-        id="review-comment"
-        label={approving ? '评语(可选)' : '评语(必填)'}
-        error={commentError}
-        hint="评语会写入审计记录。"
-      >
-        {aria => (
-          <textarea
-            {...aria}
-            data-autofocus
-            rows={3}
-            value={comment}
-            onChange={event => {
-              setComment(event.target.value);
-              setCommentError(null);
-            }}
-          />
-        )}
-      </Field>
-      <p className="field__hint">
-        {mode === 'off' ? '将以占位身份 ' : '将以登录身份 '}
-        <code>{actor.actor_id}</code>({actor.role})提交。
-      </p>
-      {error ? (
-        <div className="notice notice--error" role="alert">
-          <p>
-            <span aria-hidden="true">✕ </span>
-            {describeError(error).message}
-            {code ? (
-              <>
-                {' '}
-                <code>{code}</code>
-              </>
+    <Dialog isOpen onOpenChange={open => { if (!open) onClose(); }} width={520} purpose="form">
+      <VStack gap={3}>
+        <Heading level={2}>{approving ? '整体批准这一份?' : '整体驳回这一份?'}</Heading>
+        {approving ? (
+          <VStack gap={1}>
+            <Text>批准的意思是:逐条批过的、能执行的项,下一步可以写进草稿。批准不会上线任何东西,也不会替你核实出处。</Text>
+            <Text>能执行的 {executable.length} 项:批了 {approved} 项,驳了 {rejected} 项。</Text>
+            {executable.length === 0 || approved === 0 ? (
+              <Text color="secondary">没有能写进草稿的项。批准后这一份只留个编辑记录。</Text>
             ) : null}
-          </p>
-          {code === 'ITEM_DECISIONS_REQUIRED' && Array.isArray(missing) ? (
-            <p>服务端指出这些可执行项还没有决定:第 {missing.join('、')} 项。请关闭对话框后补全。</p>
-          ) : (
-            <ErrorDetails details={describeError(error).details} />
-          )}
-          {code === 'PROPOSAL_NOT_REVIEWABLE' ? <p>该提案已不是待评审状态,请刷新页面查看最新状态。</p> : null}
-        </div>
-      ) : null}
+          </VStack>
+        ) : (
+          <Text>驳回后这一份不能再写进草稿。你逐条定过的会一并记下。</Text>
+        )}
+        <TextArea
+          label={approving ? '评语(可不填)' : '评语(必填)'}
+          description="评语会进审计记录。"
+          value={comment}
+          onChange={value => {
+            setComment(value);
+            setCommentError(null);
+          }}
+          rows={3}
+          status={commentError ? { type: 'error', message: commentError } : undefined}
+        />
+        <Text type="supporting" color="secondary">
+          {mode === 'off' ? '会以占位身份 ' : '会以登录身份 '}
+          {actor.actor_id}({actor.role})提交。
+        </Text>
+        {error ? (
+          <Banner status="error" title={describeError(error).message} description={code} container="card" isDismissable={false} collapsible={false}>
+            <VStack gap={1}>
+              {code === 'ITEM_DECISIONS_REQUIRED' && Array.isArray(missing) ? (
+                <Text>还有几项没定:第 {missing.join('、')} 项。关掉这个框补上再提交。</Text>
+              ) : null}
+              {code === 'PROPOSAL_NOT_REVIEWABLE' ? <Text>这一份已经不在「等你审」的状态了,刷新看看最新情况。</Text> : null}
+            </VStack>
+          </Banner>
+        ) : null}
+        <HStack gap={2}>
+          <Button label="返回" blocked={pending} onClick={onClose} />
+          <Button
+            label={pending ? '正在提交…' : approving ? '确认批准' : '确认驳回'}
+            variant="primary"
+            blocked={pending}
+            onClick={() => void submit()}
+          />
+        </HStack>
+      </VStack>
     </Dialog>
   );
 }
@@ -190,18 +178,18 @@ function ApplyDialog({
     setError(null);
     try {
       await applyProposal(proposal.proposal_id, bodyActor);
-      const text = '已写入草稿。内容仍是 DRAFT,尚未发布。';
+      const text = '已写进草稿。内容还是草稿,没有上线。';
       announce(text);
       onDone({ tone: 'ok', text });
     } catch (e) {
       if (errorCode(e) === 'NOTHING_TO_APPLY') {
-        const text = '没有被批准的可执行项,无内容可写入。该提案只作为编辑记录留存。';
+        const text = '没有被批准的项,没东西可写。这一份只留个编辑记录。';
         announce(text);
         onDone({ tone: 'info', text });
         return;
       }
       setError(e);
-      announce(`写入草稿失败:${describeError(e).message}`, true);
+      announce(`写草稿失败:${describeError(e).message}`, true);
     } finally {
       setPending(false);
     }
@@ -209,45 +197,32 @@ function ApplyDialog({
 
   const code = errorCode(error);
   return (
-    <Dialog
-      title="把已批准的项写入草稿?"
-      onClose={onClose}
-      busy={pending}
-      footer={
-        <>
-          <Button variant="quiet" onClick={onClose} blocked={pending}>
-            返回
-          </Button>
-          <Button variant="primary" onClick={() => void confirm()} blocked={pending} data-autofocus>
-            {pending ? '正在写入…' : '写入草稿(不是发布)'}
-          </Button>
-        </>
-      }
-    >
-      <p>
-        这一步只把<strong>被逐项批准的可执行项</strong>写入内容库的 <code>DRAFT</code> 区。它<strong>不是发布</strong>:不会让学生看到,也不会核验来源。
-      </p>
-      <p className="field__hint">
-        {mode === 'off' ? '将以占位身份 ' : '将以登录身份 '}
-        <code>{actor.actor_id}</code>({actor.role})提交。
-      </p>
-      {error ? (
-        <div className="notice notice--error" role="alert">
-          <p>
-            <span aria-hidden="true">✕ </span>
-            {describeError(error).message}
-            {code ? (
-              <>
-                {' '}
-                <code>{code}</code>
-              </>
-            ) : null}
-          </p>
-          {code === 'ITEMS_UNAVAILABLE' ? <p>逐项决定暂时读不到,可以稍后重试。</p> : null}
-          {code === 'PROPOSAL_NOT_APPLICABLE' ? <p>提案状态已变化,请刷新页面。</p> : null}
-          <ErrorDetails details={describeError(error).details} />
-        </div>
-      ) : null}
+    <Dialog isOpen onOpenChange={open => { if (!open) onClose(); }} width={520} purpose="form">
+      <VStack gap={3}>
+        <Heading level={2}>把批过的项写进草稿?</Heading>
+        <Text>这一步只把逐条批过的、能执行的项写进内容库的草稿区。这不是上线:学生看不到,也不会替你核实出处。</Text>
+        <Text type="supporting" color="secondary">
+          {mode === 'off' ? '会以占位身份 ' : '会以登录身份 '}
+          {actor.actor_id}({actor.role})提交。
+        </Text>
+        {error ? (
+          <Banner status="error" title={describeError(error).message} description={code} container="card" isDismissable={false} collapsible={false}>
+            <VStack gap={1}>
+              {code === 'ITEMS_UNAVAILABLE' ? <Text>逐条决定暂时读不到,过一会儿再试。</Text> : null}
+              {code === 'PROPOSAL_NOT_APPLICABLE' ? <Text>这一份的状态变了,刷新页面。</Text> : null}
+            </VStack>
+          </Banner>
+        ) : null}
+        <HStack gap={2}>
+          <Button label="返回" blocked={pending} onClick={onClose} />
+          <Button
+            label={pending ? '正在写入…' : '写进草稿(不是上线)'}
+            variant="primary"
+            blocked={pending}
+            onClick={() => void confirm()}
+          />
+        </HStack>
+      </VStack>
     </Dialog>
   );
 }
@@ -286,103 +261,90 @@ function ReviewWorkspace({
   const approvedCount = proposal.approved_executable_count;
   const applyReason = applyDenyReason(actor.role);
   const nothingToApply = approvedCount === 0;
+  const wide = useMediaQuery('(min-width: 1100px)');
 
-  return (
-    <>
-      <section aria-labelledby="changes-title">
-        <h2 id="changes-title">逐项改动</h2>
-        <ol className="changes">
-          {changes.map(change => (
-            <ChangeCard
-              key={change.index}
-              change={change}
-              decision={decisions[change.index]}
-              canDecide={canDecide}
-              recorded={!pendingReview}
-              onDecide={onDecide}
-            />
-          ))}
-        </ol>
-      </section>
+  const byClass = changes.reduce<Record<string, number>>((acc, c) => {
+    acc[c.classification] = (acc[c.classification] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  const main = (
+    <VStack gap={5}>
+      <VStack gap={2}>
+        <Heading level={2}>一条条改动</Heading>
+        {changes.map(change => (
+          <ChangeCard
+            key={change.index}
+            change={change}
+            decision={decisions[change.index]}
+            canDecide={canDecide}
+            recorded={!pendingReview}
+            onDecide={onDecide}
+          />
+        ))}
+      </VStack>
 
       {pendingReview ? (
-        <section aria-labelledby="overall-title" className="panel panel--sticky">
-          <h2 id="overall-title">整体评审</h2>
-          <p role="status" aria-live="polite" className="num">
-            可执行项 {executable.length} 个,已逐项决定 {decidedCount} 个。
-          </p>
-          {reasons.length > 0 ? (
-            <ul id="review-reasons" className="reasons">
-              {reasons.map(reason => (
-                <li key={reason}>
-                  <span aria-hidden="true">△ </span>
-                  {reason}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">所有可执行项都已决定,可以整体批准;也可以直接驳回。</p>
-          )}
-          <div className="actions">
-            <Button
-              variant="primary"
-              blocked={!approveGate.allowed}
-              aria-describedby={!approveGate.allowed ? 'review-reasons' : undefined}
-              onClick={() => setDialog('APPROVE')}
-            >
-              整体批准 APPROVE
-            </Button>
-            <Button
-              variant="secondary"
-              blocked={!rejectGate.allowed}
-              aria-describedby={!rejectGate.allowed ? 'review-reasons' : undefined}
-              onClick={() => setDialog('REJECT')}
-            >
-              整体驳回 REJECT
-            </Button>
-          </div>
-          <p className="field__hint">批准只表示允许下一步写入草稿,不是发布。</p>
-        </section>
+        <Section>
+          <VStack gap={2}>
+            <Heading level={2}>整份的定夺</Heading>
+            <Text>能执行的 {executable.length} 项,已经逐条定了 {decidedCount} 项。</Text>
+            {reasons.length > 0 ? (
+              <VStack gap={1} id="review-reasons">
+                {reasons.map(reason => (
+                  <Text key={reason} color="secondary">{reason}</Text>
+                ))}
+              </VStack>
+            ) : (
+              <Text color="secondary">每一条都定过了,可以整体批准,也可以整体驳回。</Text>
+            )}
+            <HStack gap={2}>
+              <Button
+                label="整体批准"
+                variant="primary"
+                blocked={!approveGate.allowed}
+                describedBy={approveGate.allowed ? undefined : 'review-reasons'}
+                onClick={() => setDialog('APPROVE')}
+              />
+              <Button
+                label="整体驳回"
+                blocked={!rejectGate.allowed}
+                describedBy={rejectGate.allowed ? undefined : 'review-reasons'}
+                onClick={() => setDialog('REJECT')}
+              />
+            </HStack>
+            <Text type="supporting" color="secondary">批准只是允许下一步写进草稿,不是上线。</Text>
+          </VStack>
+        </Section>
       ) : (
-        <section aria-labelledby="applied-title" className="panel">
-          <h2 id="applied-title">写入草稿</h2>
-          {proposal.status === 'APPLIED' ? (
-            <p>
-              <span aria-hidden="true">↧ </span>
-              已于 <span className="num">{formatTime(proposal.applied_at)}</span> 写入草稿。内容仍是 DRAFT,<strong>尚未发布</strong>。
-            </p>
-          ) : null}
-          {proposal.status === 'REJECTED' ? <p>提案已驳回,不会写入任何内容。</p> : null}
-          {proposal.status === 'APPROVED' ? (
-            <>
-              {nothingToApply ? (
-                <p className="notice notice--info">
-                  没有被批准的可执行项(NOTHING_TO_APPLY)。该提案只作为编辑记录留存,无内容可写入。
-                </p>
+        <Section>
+          <VStack gap={2}>
+            <Heading level={2}>写进草稿</Heading>
+            {proposal.status === 'APPLIED' ? (
+              <Text>已于 {formatTime(proposal.applied_at)} 写进草稿。内容还是草稿,没有上线。</Text>
+            ) : null}
+            {proposal.status === 'REJECTED' ? <Text>已驳回,不会写任何东西。</Text> : null}
+            {proposal.status === 'APPROVED' ? (
+              nothingToApply ? (
+                <Text color="secondary">没有批过的可执行项。这一份只留个编辑记录,没东西可写。</Text>
               ) : (
-                <>
-                  <p>
-                    已批准 {approvedCount ?? '若干'} 个可执行项。下一步把它们写入<strong>草稿</strong>,这<strong>不是发布</strong>。
-                  </p>
+                <VStack gap={2}>
+                  <Text>已批 {approvedCount ?? '若干'} 项。下一步把它们写进草稿,这不是上线。</Text>
                   {applyReason ? (
-                    <p id="apply-reason" className="reasons">
-                      <span aria-hidden="true">△ </span>
-                      {applyReason}
-                    </p>
+                    <Text id="apply-reason" color="secondary">{applyReason}</Text>
                   ) : null}
                   <Button
+                    label="写进草稿(不是上线)"
                     variant="primary"
                     blocked={applyReason !== null}
-                    aria-describedby={applyReason ? 'apply-reason' : undefined}
+                    describedBy={applyReason ? 'apply-reason' : undefined}
                     onClick={() => setDialog('APPLY')}
-                  >
-                    写入草稿(不是发布)
-                  </Button>
-                </>
-              )}
-            </>
-          ) : null}
-        </section>
+                  />
+                </VStack>
+              )
+            ) : null}
+          </VStack>
+        </Section>
       )}
 
       {dialog === 'APPROVE' || dialog === 'REJECT' ? (
@@ -408,7 +370,42 @@ function ReviewWorkspace({
           }}
         />
       ) : null}
-    </>
+    </VStack>
+  );
+
+  const aside = (
+    <VStack gap={5}>
+      <VStack gap={2}>
+        <Heading level={3}>这一份里有</Heading>
+        <HStack gap={2} wrap="wrap">
+          {Object.entries(byClass).map(([kind, count]) => (
+            <Token
+              key={kind}
+              size="sm"
+              color={CLASS_TOKEN[kind]?.color ?? 'gray'}
+              label={`${CLASS_TOKEN[kind]?.label ?? kind} ${count} 条`}
+            />
+          ))}
+        </HStack>
+      </VStack>
+      <VStack gap={1}>
+        <Heading level={3}>审核纪律</Heading>
+        <Text type="supporting">史实要能指到出处;解释要标出把握;演绎必须写明是演绎。</Text>
+        <Text type="supporting">拿不准就驳回让 AI 补证据,不要替它圆场。</Text>
+      </VStack>
+      <VStack gap={1}>
+        <Heading level={3}>审到哪了</Heading>
+        <Text type="supporting">能执行的 {executable.length} 项,定了 {decidedCount} 项;剩下没定的会挡住整体批准。</Text>
+      </VStack>
+    </VStack>
+  );
+
+  return (
+    <Layout
+      height="auto"
+      content={main}
+      end={wide ? <LayoutPanel width={340} hasDivider isScrollable label="审核辅助">{aside}</LayoutPanel> : undefined}
+    />
   );
 }
 
@@ -418,14 +415,18 @@ function ActorBanner() {
   const { actor, mode } = useActor();
   const allowed = canReview(actor.role);
   return (
-    <p className={`notice ${allowed ? 'notice--info' : 'notice--warn'}`}>
-      {mode === 'off' ? '当前占位身份' : '当前登录身份'}:<code>{actor.actor_id}</code>({actor.role})。
-      {allowed
-        ? ' 可以评审。服务端仍会再次校验。'
-        : mode === 'off'
-          ? ' 该角色不能评审提案(只有 CONTENT_EDITOR / HISTORICAL_REVIEWER 可以),逐项与整体操作已禁用。可在右上角切换身份。'
-          : ' 该角色不能评审提案(只有 CONTENT_EDITOR / HISTORICAL_REVIEWER 可以),逐项与整体操作已禁用。请联系管理员调整账号角色。'}
-    </p>
+    <Banner
+      status={allowed ? 'info' : 'warning'}
+      title={`${mode === 'off' ? '现在的占位身份' : '现在的登录身份'}:${actor.actor_id}(${actor.role})`}
+      description={
+        allowed
+          ? '你可以审。服务端还会再验一遍。'
+          : mode === 'off'
+            ? '这个角色没有审的权限(只有内容编辑、史料审核人可以),逐项和整体的操作都点不动。可以在左侧切换身份。'
+            : '这个角色没有审的权限(只有内容编辑、史料审核人可以),逐项和整体的操作都点不动。请联系管理员调整账号角色。'
+      }
+      container="section"
+    />
   );
 }
 
@@ -442,71 +443,50 @@ export function ProposalDetailPage({ proposalId }: { proposalId: string }) {
   return (
     <>
       <PageHeader
-        title="提案审核"
+        title="审这一份改动"
         lead={
-          <>
-            <a href="#/proposals">← 返回提案列表</a>
-          </>
+          <Link href="#/proposals">← 回改动列表</Link>
         }
       />
       {flash ? (
-        <p className={`notice ${flash.tone === 'ok' ? 'notice--ok' : 'notice--info'}`} role="status">
-          {flash.text}
-        </p>
+        <Banner status={flash.tone === 'ok' ? 'success' : 'info'} title={flash.text} container="section" />
       ) : null}
-      <AsyncView result={result} loadingLabel="正在加载提案与 diff…" errorTitle="提案加载失败">
+      <AsyncView result={result} loadingLabel="正在加载改动…" errorTitle="加载失败">
         {({ proposal, diff }) => (
-          <>
-            <section aria-labelledby="proposal-title" className="panel">
-              <h2 id="proposal-title">
-                <code>{proposal.proposal_id}</code> <ProposalStatusChip status={proposal.status} />
-              </h2>
-              <dl className="meta-grid">
-                <div>
-                  <dt>作品</dt>
-                  <dd>
-                    <code>{proposal.work_id}</code>
-                  </dd>
-                </div>
-                <div>
-                  <dt>来源运行</dt>
-                  <dd>
-                    <a href={`#/tasks/${encodeURIComponent(proposal.task_id ?? '')}?run=${encodeURIComponent(proposal.run_id)}`}>
-                      <code>{proposal.run_id}</code>
-                    </a>
-                  </dd>
-                </div>
-                <div>
-                  <dt>创建</dt>
-                  <dd className="num">{formatTime(proposal.created_at)}</dd>
-                </div>
-                <div>
-                  <dt>评审</dt>
-                  <dd>{proposal.reviewed_by ? `${proposal.reviewed_by}${proposal.review_comment ? `:${proposal.review_comment}` : ''}` : '尚未评审'}</dd>
-                </div>
-                <div>
-                  <dt>快照时间</dt>
-                  <dd className="num">{formatTime(diff.snapshot_taken_at)}</dd>
-                </div>
-              </dl>
-              {proposal.payload?.summary ? <p className="prose-summary">{proposal.payload.summary}</p> : null}
-              {proposal.payload?.human_review_question ? (
-                <p className="question">
-                  <strong>需要你回答:</strong>
-                  {proposal.payload.human_review_question}
-                </p>
-              ) : null}
-              {proposal.payload?.unknowns && proposal.payload.unknowns.length > 0 ? (
-                <details>
-                  <summary>agent 标出的未知项({proposal.payload.unknowns.length})</summary>
-                  <ul>
-                    {proposal.payload.unknowns.map(item => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                </details>
-              ) : null}
-            </section>
+          <VStack gap={5}>
+            <Section>
+              <VStack gap={2}>
+                <Heading level={2}>
+                  {proposal.proposal_id} <ProposalStatusMark status={proposal.status} />
+                </Heading>
+                <MetadataList columns="multi">
+                  <MetadataListItem label="作品">{proposal.work_id}</MetadataListItem>
+                  <MetadataListItem label="哪一场跑出来的">
+                    <Link href={`#/tasks/${encodeURIComponent(proposal.task_id ?? '')}?run=${encodeURIComponent(proposal.run_id)}`}>
+                      {proposal.run_id}
+                    </Link>
+                  </MetadataListItem>
+                  <MetadataListItem label="起草于">{formatTime(proposal.created_at)}</MetadataListItem>
+                  <MetadataListItem label="谁审的">
+                    {proposal.reviewed_by ? `${proposal.reviewed_by}${proposal.review_comment ? `:${proposal.review_comment}` : ''}` : '还没人审'}
+                  </MetadataListItem>
+                  <MetadataListItem label="按哪一刻的稿子比">{formatTime(diff.snapshot_taken_at)}</MetadataListItem>
+                </MetadataList>
+                {proposal.payload?.summary ? <Text>{proposal.payload.summary}</Text> : null}
+                {proposal.payload?.human_review_question ? (
+                  <Banner status="info" title="有个问题要你回答" description={proposal.payload.human_review_question} container="card" />
+                ) : null}
+                {proposal.payload?.unknowns && proposal.payload.unknowns.length > 0 ? (
+                  <Collapsible trigger={<Text weight="semibold">AI 标出来的没把握的地方({proposal.payload.unknowns.length})</Text>}>
+                    <VStack gap={0.5}>
+                      {proposal.payload.unknowns.map(item => (
+                        <Text key={item}>{item}</Text>
+                      ))}
+                    </VStack>
+                  </Collapsible>
+                ) : null}
+              </VStack>
+            </Section>
 
             <ActorBanner />
 
@@ -519,7 +499,7 @@ export function ProposalDetailPage({ proposalId }: { proposalId: string }) {
                 result.refresh();
               }}
             />
-          </>
+          </VStack>
         )}
       </AsyncView>
     </>

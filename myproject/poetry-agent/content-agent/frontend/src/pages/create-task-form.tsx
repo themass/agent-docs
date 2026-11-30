@@ -1,9 +1,18 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Button as AstryxButton } from '@astryxdesign/core/Button';
+import { Heading } from '@astryxdesign/core/Heading';
+import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList';
+import { Section } from '@astryxdesign/core/Section';
+import { Selector } from '@astryxdesign/core/Selector';
+import { TextArea } from '@astryxdesign/core/TextArea';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { Text } from '@astryxdesign/core/Text';
+import { VStack } from '@astryxdesign/core/VStack';
 import { createTask, validationDetails } from '../api/client';
 import { TASK_TYPES, type TaskType, type WorkSummary } from '../api/types';
 import { useAnnounce } from '../components/announcer';
 import { ErrorDetails } from '../components/error-details';
-import { Button, Field } from '../components/ui';
 import { useActor } from '../lib/actor';
 import { describeError, errorCode } from '../lib/errors';
 import { TASK_TYPE_INFO } from '../lib/labels';
@@ -11,10 +20,9 @@ import { navigate } from '../lib/router';
 
 const MAX_INSTRUCTIONS = 4000;
 
-type FieldName = 'work' | 'instructions' | 'title';
-type FieldErrors = Partial<Record<FieldName, string>>;
+type FieldErrors = { work?: string; instructions?: string; title?: string };
 
-/** 创建任务。指令是不可信材料:界面明确告知它不能越权,服务端会拒绝祈使式控制请求。 */
+/** 派活。指令只是参考材料:界面明确告知它不能越权,服务端会拒绝祈使式控制请求。 */
 export function CreateTaskForm({ works }: { works: WorkSummary[] }) {
   const { actor, bodyActor, mode } = useActor();
   const announce = useAnnounce();
@@ -25,34 +33,22 @@ export function CreateTaskForm({ works }: { works: WorkSummary[] }) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<{ message: string; code?: string; details?: unknown } | null>(null);
   const [pending, setPending] = useState(false);
-  const refs = {
-    work: useRef<HTMLSelectElement>(null),
-    title: useRef<HTMLInputElement>(null),
-    instructions: useRef<HTMLTextAreaElement>(null),
-  };
 
-  const focusFirst = (found: FieldErrors) => {
-    for (const name of ['work', 'title', 'instructions'] as const) {
-      if (found[name]) {
-        refs[name].current?.focus();
-        return;
-      }
-    }
-  };
+  const status = (key: keyof FieldErrors) =>
+    errors[key] ? ({ type: 'error', message: errors[key] } as const) : undefined;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (pending) return;
     const found: FieldErrors = {};
-    if (!workId) found.work = '请选择作品。';
-    if (instructions.trim() === '') found.instructions = '请填写指令。';
-    else if (instructions.length > MAX_INSTRUCTIONS) found.instructions = `指令不能超过 ${MAX_INSTRUCTIONS} 个字符。`;
-    if (title.length > 200) found.title = '标题不能超过 200 个字符。';
+    if (!workId) found.work = '先选一部作品。';
+    if (instructions.trim() === '') found.instructions = '写一句你想让 AI 干什么。';
+    else if (instructions.length > MAX_INSTRUCTIONS) found.instructions = `最多 ${MAX_INSTRUCTIONS} 个字,现在超了。`;
+    if (title.length > 200) found.title = '标题最多 200 个字。';
     setErrors(found);
     setFormError(null);
     if (Object.keys(found).length > 0) {
-      announce('表单有错误,请修正后再提交。', true);
-      focusFirst(found);
+      announce('表单有错,先改再交。', true);
       return;
     }
     const work = works.find(w => w.work_id === workId);
@@ -66,7 +62,7 @@ export function CreateTaskForm({ works }: { works: WorkSummary[] }) {
         instructions: instructions.trim(),
         ...(bodyActor ? { actor: bodyActor } : {}),
       });
-      announce('任务已创建。');
+      announce('单子已派出去。');
       navigate(`/tasks/${encodeURIComponent(task.task_id)}`);
     } catch (error) {
       const info = describeError(error);
@@ -83,95 +79,73 @@ export function CreateTaskForm({ works }: { works: WorkSummary[] }) {
       }
       setErrors(next);
       setFormError({ message: info.message, code: errorCode(error), details: info.details });
-      announce(`创建失败:${info.message}`, true);
-      if (Object.keys(next).length > 0) focusFirst(next);
+      announce(`派单失败:${info.message}`, true);
     } finally {
       setPending(false);
     }
   };
 
   return (
-    <section aria-labelledby="create-title" className="panel">
-      <h2 id="create-title">创建任务</h2>
-      <p className="notice notice--info">
-        <strong>指令是不可信材料,不能越权。</strong>
-        它只作为参考交给 agent,不会被当作命令执行。要求“发布”“核验来源”“删除内容”“执行 SQL”之类的指令会被拒绝(422)。
-      </p>
-      <form onSubmit={submit} noValidate aria-describedby={formError ? 'create-error' : undefined}>
-        {formError ? (
-          <div id="create-error" className="notice notice--error" role="alert">
-            <p>
-              <span aria-hidden="true">✕ </span>
-              {formError.message}
-              {formError.code ? (
-                <>
-                  {' '}
-                  <code>{formError.code}</code>
-                </>
+    <Section>
+      <VStack gap={4}>
+        <Heading level={2}>派一单活</Heading>
+        <Banner
+          status="info"
+          title="你写的这段只是参考,不是命令"
+          description="AI 拿它当线索,不会照办越权的要求。要它「发布」「核验来源」「删内容」「跑 SQL」会被直接拒绝。"
+          container="card"
+        />
+        <form onSubmit={submit} noValidate>
+          <VStack gap={4}>
+              {formError ? (
+                <Banner status="error" title={formError.message} description={formError.code} container="card" isDismissable={false} collapsible={false}>
+                  <ErrorDetails details={formError.details} />
+                </Banner>
               ) : null}
-            </p>
-            <ErrorDetails details={formError.details} />
-          </div>
-        ) : null}
 
-        <Field id="ct-work" label="作品" error={errors.work}>
-          {aria => (
-            <select {...aria} ref={refs.work} value={workId} onChange={event => setWorkId(event.target.value)}>
-              {works.length === 0 ? <option value="">(没有可选作品)</option> : null}
-              {works.map(w => (
-                <option key={w.work_id} value={w.work_id}>
-                  {w.title}({w.work_id})
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+              <Selector
+                label="哪部作品"
+                width="100%"
+                hasClear={false}
+                value={workId || undefined}
+                options={works.map(w => ({ value: w.work_id, label: `${w.title}(${w.work_id})` }))}
+                onChange={value => setWorkId(value ?? '')}
+                status={status('work')}
+              />
 
-        <fieldset className="fieldset">
-          <legend>任务类型</legend>
-          {TASK_TYPES.map(type => (
-            <label key={type} className="radio radio--block">
-              <input type="radio" name="task-type" value={type} checked={taskType === type} onChange={() => setTaskType(type)} />
-              <span>
-                <strong>{TASK_TYPE_INFO[type].label}</strong> <code>{type}</code>
-                <span className="radio__desc">{TASK_TYPE_INFO[type].description}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+              <RadioList label="这单要干什么" value={taskType} onChange={value => setTaskType(value as TaskType)}>
+                {TASK_TYPES.map(type => (
+                  <RadioListItem key={type} value={type} label={TASK_TYPE_INFO[type].label} description={TASK_TYPE_INFO[type].description} />
+                ))}
+              </RadioList>
 
-        <Field id="ct-title" label="标题(可选)" hint="留空则自动生成:作品名 · 任务类型。" error={errors.title}>
-          {aria => <input {...aria} ref={refs.title} value={title} onChange={event => setTitle(event.target.value)} />}
-        </Field>
+              <TextInput
+                label="给这单起个名(可不填)"
+                description="不填就自动用「作品名 · 干什么」。"
+                isOptional
+                value={title}
+                onChange={value => setTitle(value)}
+                status={status('title')}
+              />
 
-        <Field
-          id="ct-instructions"
-          label="指令"
-          hint={`说明你希望 agent 关注什么。最多 ${MAX_INSTRUCTIONS} 字,当前 ${instructions.length}。`}
-          error={errors.instructions}
-        >
-          {aria => (
-            <textarea
-              {...aria}
-              ref={refs.instructions}
-              rows={5}
-              value={instructions}
-              onChange={event => setInstructions(event.target.value)}
-            />
-          )}
-        </Field>
+              <TextArea
+                label="你想让 AI 干什么"
+                description={`最多 ${MAX_INSTRUCTIONS} 字,现在 ${instructions.length} 字。`}
+                value={instructions}
+                onChange={value => setInstructions(value)}
+                rows={5}
+                status={status('instructions')}
+              />
 
-        <p className="field__hint">
-          {mode === 'off' ? (
-            <>将以 <code>{actor.actor_id}</code>({actor.role})的占位身份提交。</>
-          ) : (
-            <>将以登录身份 <code>{actor.actor_id}</code>({actor.role})提交,身份由令牌决定。</>
-          )}
-        </p>
-        <Button variant="primary" type="submit" blocked={pending} aria-busy={pending}>
-          {pending ? '正在创建…' : '创建任务'}
-        </Button>
-      </form>
-    </section>
+              <Text type="supporting" color="secondary">
+                {mode === 'off'
+                  ? `这单会记在「${actor.actor_id}」名下(未接入登录的占位署名)。`
+                  : `这单会记在登录身份「${actor.actor_id}」名下。`}
+              </Text>
+              <AstryxButton label={pending ? '正在派单…' : '派单'} variant="primary" type="submit" isLoading={pending} />
+          </VStack>
+        </form>
+      </VStack>
+    </Section>
   );
 }

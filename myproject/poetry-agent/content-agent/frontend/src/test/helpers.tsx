@@ -79,15 +79,15 @@ export function mockBff(routes: MockRoute[]) {
 }
 
 /**
- * 页面上真正的 alert / notice。不能直接用 findByRole('alert'):页面常驻一个 sr-only 播报区
- * (screen-reader announcer),它也是 role="alert" 但内容为空,find 会命中最先出现的那个。
- * 这里显式排除 sr-only 区域,并接受 notice--info(离线演示的提示用的是这一档)。
+ * 页面上真正的 alert / notice。不能直接用 findByRole('alert'):页面常驻两个播报区
+ * (screen-reader announcer 与 Astryx 自己的 live region),它们也是 role="alert" 但内容为空,
+ * find 会命中最先出现的那个。这里显式排除这些区域,并接受 Astryx Banner(role="alert")。
  */
 export async function findErrorAlert(): Promise<HTMLElement> {
   return waitFor(
     () => {
       const candidates = Array.from(document.querySelectorAll<HTMLElement>('[role="alert"]'))
-        .filter((el) => !el.closest('.sr-only'));
+        .filter((el) => !el.closest('.sr-only') && !el.closest('[data-astryx-live-region]'));
       const found = candidates.find((el) => (el.textContent ?? '').trim().length > 0) ?? candidates[0];
       if (!found) throw new Error('no error alert yet');
       return found;

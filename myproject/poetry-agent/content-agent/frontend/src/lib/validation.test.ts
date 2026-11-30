@@ -63,8 +63,9 @@ describe('VERIFY 门槛', () => {
   it('存在非 SET 的 locator 时禁用并列出缺项', () => {
     const gate = verifyGate('HISTORICAL_REVIEWER', '李文', withMissing!.citations);
     expect(gate.allowed).toBe(false);
-    expect(gate.reasons.join('\n')).toContain('claim-a1');
-    expect(gate.reasons.join('\n')).not.toContain('claim-a2');
+    // 缺项用 claim 的中文措辞列出(界面读得懂),仍然只列没填的那条。
+    expect(gate.reasons.join('\n')).toContain('「至德二年」这条的出处还没填实');
+    expect(gate.reasons.join('\n')).not.toContain('安史之乱');
   });
 
   it('全部 SET、角色与署名合规时允许', () => {

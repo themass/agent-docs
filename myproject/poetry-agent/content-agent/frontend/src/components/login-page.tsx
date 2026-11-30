@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
 import { describeError } from '../lib/errors';
 import { useAnnounce } from './announcer';
-import { Button, Field } from './ui';
+import { Banner } from '@astryxdesign/core/Banner';
+import { Center } from '@astryxdesign/core/Center';
+import { Heading } from '@astryxdesign/core/Heading';
+import { Text } from '@astryxdesign/core/Text';
+import { TextInput } from '@astryxdesign/core/TextInput';
+import { VStack } from '@astryxdesign/core/VStack';
+import { Button } from './ui';
 
 interface Props {
   /** 上一次会话结束的原因(过期/退出/失效),显示在表单上方。 */
@@ -18,7 +24,7 @@ type Failure = { kind: 'failed' | 'locked' | 'not-configured' | 'disabled' | 'ot
 function toFailure(error: unknown): Failure {
   if (error instanceof ApiError) {
     switch (error.code) {
-      // 不区分“账号不存在”和“密码错误”,避免泄露账号是否存在。
+      // 不区分「账号不存在」和「密码错误」,避免泄露账号是否存在。
       case 'LOGIN_FAILED':
         return { kind: 'failed', message: '账号或密码不正确。' };
       case 'LOGIN_LOCKED':
@@ -43,15 +49,12 @@ export function LoginPage({ notice, onLogin, onRecheck }: Props) {
   const [failure, setFailure] = useState<Failure | null>(null);
   const [fieldError, setFieldError] = useState<{ user?: string; password?: string }>({});
   const [lockedFor, setLockedFor] = useState(0);
-  const userRef = useRef<HTMLInputElement>(null);
-  const passRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    document.title = '登录 · Poetry Studio';
-    userRef.current?.focus();
+    document.title = '登录 · 诗词时空';
   }, []);
 
-  // 锁定倒计时:每秒更新可见数字(role=timer 不自动播报),到点时才播报一次。
+  // 锁定倒计时:每秒更新可见数字,到点时才播报一次。
   useEffect(() => {
     if (lockedFor <= 0) return undefined;
     const timer = setTimeout(() => {
@@ -71,7 +74,6 @@ export function LoginPage({ notice, onLogin, onRecheck }: Props) {
     setFailure(null);
     if (errors.user || errors.password) {
       announce('登录表单有错误。', true);
-      (errors.user ? userRef : passRef).current?.focus();
       return;
     }
     setPending(true);
@@ -88,7 +90,6 @@ export function LoginPage({ notice, onLogin, onRecheck }: Props) {
         setLockedFor(wait);
       }
       announce(next.message, true);
-      passRef.current?.focus();
     } finally {
       setPending(false);
     }
@@ -96,69 +97,62 @@ export function LoginPage({ notice, onLogin, onRecheck }: Props) {
 
   const locked = lockedFor > 0;
   return (
-    <main className="login" tabIndex={-1}>
-      <section className="login__panel" aria-labelledby="login-title">
-        <p className="brand__sub">POETRY STUDIO</p>
-        <h1 id="login-title">登录</h1>
-        <p className="muted">编辑侧工作台需要登录。账号由运维创建,这里不提供注册。</p>
-        {notice ? (
-          <p className="notice notice--info" role="status">
-            {notice}
-          </p>
-        ) : null}
+    <main>
+      <Center width={420}>
+        <VStack gap={3}>
+          <Heading level={1}>登录</Heading>
+          <Text type="supporting" color="secondary">
+            编辑工作台需要登录。账号由运维创建,这里不提供注册。
+          </Text>
+          {notice ? <Banner status="info" title={notice} container="card" isDismissable={false} /> : null}
 
-        <form onSubmit={e => void submit(e)} noValidate>
-          {failure ? (
-            <div className={`notice ${failure.kind === 'disabled' ? 'notice--info' : 'notice--error'}`} role="alert">
-              <p>
-                {failure.kind === 'disabled' ? null : <span aria-hidden="true">✕ </span>}
-                {failure.message}
-              </p>
-              {failure.kind === 'locked' ? (
-                <p>
-                  请在 <span role="timer" className="num">{lockedFor}</span> 秒后再试。
-                </p>
+          <form onSubmit={e => void submit(e)} noValidate>
+            <VStack gap={3}>
+              {failure ? (
+                <Banner
+                  status={failure.kind === 'disabled' ? 'info' : 'error'}
+                  title={failure.message}
+                  description={failure.kind === 'locked' ? `请在 ${lockedFor} 秒后再试。` : undefined}
+                  container="card"
+                  isDismissable={false}
+                  collapsible={false}
+                  role="alert"
+                >
+                  {failure.kind === 'disabled' ? (
+                    <Button label="重新检查并进入" onClick={onRecheck} />
+                  ) : null}
+                </Banner>
               ) : null}
-              {failure.kind === 'disabled' ? (
-                <p>
-                  <Button variant="secondary" onClick={onRecheck}>
-                    重新检查并进入
-                  </Button>
-                </p>
-              ) : null}
-            </div>
-          ) : null}
 
-          <Field id="login-user" label="账号" error={fieldError.user}>
-            {aria => (
-              <input
-                {...aria}
-                ref={userRef}
+              <TextInput
+                label="账号"
                 value={userId}
-                onChange={e => setUserId(e.target.value)}
+                onChange={value => setUserId(value)}
                 autoComplete="username"
                 autoCapitalize="none"
-                spellCheck={false}
+                hasSpellCheck={false}
+                hasAutoFocus
+                status={fieldError.user ? { type: 'error', message: fieldError.user } : undefined}
               />
-            )}
-          </Field>
-          <Field id="login-password" label="密码" error={fieldError.password}>
-            {aria => (
-              <input
-                {...aria}
-                ref={passRef}
+              <TextInput
+                label="密码"
                 type="password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={value => setPassword(value)}
                 autoComplete="current-password"
+                status={fieldError.password ? { type: 'error', message: fieldError.password } : undefined}
               />
-            )}
-          </Field>
-          <Button variant="primary" type="submit" blocked={pending || locked} aria-busy={pending}>
-            {pending ? '正在登录…' : locked ? `已锁定(${lockedFor} 秒)` : '登录'}
-          </Button>
-        </form>
-      </section>
+              <Button
+                label={pending ? '正在登录…' : locked ? `已锁定(${lockedFor} 秒)` : '登录'}
+                variant="primary"
+                type="submit"
+                busy={pending}
+                blocked={locked}
+              />
+            </VStack>
+          </form>
+        </VStack>
+      </Center>
     </main>
   );
 }

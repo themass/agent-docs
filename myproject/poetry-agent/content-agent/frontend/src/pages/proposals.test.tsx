@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { DIFF, PROPOSAL, WORKS, apiError, callsTo, findErrorAlert, mockBff, never, page, renderApp, seedActor } from '../test/helpers';
+import { DIFF, PROPOSAL, WORKS, apiError, callsTo, findErrorAlert, mockBff, never, page, renderApp, seedActor, type MockRequest } from '../test/helpers';
 
 const detailRoutes = (proposal: object = PROPOSAL) => [
   { path: '/proposals/proposal_1', reply: proposal },
@@ -12,45 +12,51 @@ describe('提案列表', () => {
   it('loading', async () => {
     mockBff([{ path: '/works', reply: page(WORKS) }, { path: '/proposals', reply: never }]);
     renderApp('#/proposals');
-    expect(await screen.findByText('正在加载提案…')).toBeInTheDocument();
+    expect(await screen.findByRole('progressbar', { name: '正在加载改动…' })).toBeInTheDocument();
   });
 
   it('empty', async () => {
     mockBff([{ path: '/works', reply: page(WORKS) }, { path: '/proposals', reply: page([]) }]);
     renderApp('#/proposals');
-    expect(await screen.findByText('还没有提案')).toBeInTheDocument();
+    expect(await screen.findByText('还没有 AI 起草的改动')).toBeInTheDocument();
   });
 
   it('error 带重试', async () => {
     let n = 0;
     mockBff([
       { path: '/works', reply: page(WORKS) },
-      { path: '/proposals', reply: () => (++n === 1 ? apiError(503, 'WORKER_UNAVAILABLE', '后端不可用') : page([PROPOSAL])) },
+      // 侧栏待处理徽标也会请求 /proposals(status=REVIEW_REQUIRED);不吃页面的重试计数。
+      { path: '/proposals', reply: ({ query }: MockRequest) => (query.get('status') === 'REVIEW_REQUIRED' ? page([]) : ++n === 1 ? apiError(503, 'WORKER_UNAVAILABLE', '后端不可用') : page([PROPOSAL])) },
     ]);
     renderApp('#/proposals');
-    await userEvent.click(within(await findErrorAlert()).getByRole('button', { name: '重试' }));
-    const link = await screen.findByRole('link', { name: 'proposal_1' });
+    expect(await findErrorAlert()).toHaveTextContent('后端不可用');
+    await userEvent.click(screen.getByRole('button', { name: '再试一次' }));
+    // 行队列:整行是链接,可读名是作品标题+摘要,不再是裸 id。
+    const link = await screen.findByRole('link', { name: /春望/ });
     expect(link).toHaveAttribute('href', '#/proposals/proposal_1');
   });
 
   it('按状态过滤时把取值传给服务端', async () => {
     const spy = mockBff([{ path: '/works', reply: page(WORKS) }, { path: '/proposals', reply: page([PROPOSAL]) }]);
     renderApp('#/proposals');
-    await screen.findByRole('link', { name: 'proposal_1' });
-    await userEvent.selectOptions(screen.getByLabelText('状态'), 'APPROVED');
+    await screen.findByRole('link', { name: /春望/ });
+    // 状态筛选是分段控件(radiogroup),不是下拉:直接点分段。
+    await userEvent.click(screen.getByRole('radio', { name: '已批准' }));
     await waitFor(() => expect(callsTo(spy, 'GET', '/proposals').at(-1)?.url.searchParams.get('status')).toBe('APPROVED'));
   });
 });
 
 describe('提案审核页', () => {
-  it('结构化 diff:label 徽标、可执行标记、before/after、风险', async () => {
+  it('结构化 diff:label、可执行标记、before/after、风险', async () => {
     mockBff(detailRoutes());
     renderApp('#/proposals/proposal_1');
     expect(await screen.findByText('【演绎】杜甫望着城墙叹气。')).toBeInTheDocument();
-    expect(screen.getAllByText('可执行 · 批准后写入草稿')).toHaveLength(2);
-    expect(screen.getAllByText('仅留存 · 不会写入内容')).toHaveLength(2);
-    expect(screen.getByText('来源请求', { selector: '.badge' })).toBeInTheDocument();
-    expect(screen.getByText('演绎', { selector: '.badge' })).toBeInTheDocument();
+    // 徽标类改成 ChangeCard 的表头文字。
+    expect(screen.getAllByText(/批了就会写进草稿/).length).toBe(2);
+    expect(screen.getAllByText(/只留个记录,不会改内容/).length).toBe(2);
+    // /来源请求/ 同时命中表头与正文【来源请求】两处,取表头那条。
+    expect(screen.getByText(/第 3 项 · 来源请求/)).toBeInTheDocument();
+    expect(screen.getByText(/第 2 项 · 演绎/)).toBeInTheDocument();
     expect(screen.getByText('无出处')).toBeInTheDocument();
     expect(screen.getByText('城春草木深')).toBeInTheDocument();
   });
@@ -62,13 +68,13 @@ describe('提案审核页', () => {
     expect(approve).toHaveAttribute('aria-disabled', 'true');
     expect(approve).toHaveAccessibleDescription(/还有 2 个可执行项没有逐项决定/);
 
-    const group0 = screen.getByRole('group', { name: /第 0 项的决定/ });
-    const group1 = screen.getByRole('group', { name: /第 1 项的决定/ });
-    await userEvent.click(within(group0).getByRole('radio', { name: /批准此项/ }));
+    const group0 = screen.getByRole('radiogroup', { name: /第 0 项怎么定/ });
+    const group1 = screen.getByRole('radiogroup', { name: /第 1 项怎么定/ });
+    await userEvent.click(within(group0).getByRole('radio', { name: '批这一条(写进草稿)' }));
     expect(approve).toHaveAttribute('aria-disabled', 'true');
-    await userEvent.click(within(group1).getByRole('radio', { name: /驳回此项/ }));
+    await userEvent.click(within(group1).getByRole('radio', { name: '驳这一条' }));
     expect(approve).not.toHaveAttribute('aria-disabled');
-    expect(screen.getByText(/已逐项决定 2 个/)).toBeInTheDocument();
+    expect(screen.getByText(/已经逐条定了 2 项/)).toBeInTheDocument();
   });
 
   it('被挡住时点击整体批准不会打开对话框', async () => {
@@ -82,16 +88,16 @@ describe('提案审核页', () => {
     mockBff(detailRoutes());
     renderApp('#/proposals/proposal_1');
     await screen.findByText('【演绎】杜甫望着城墙叹气。');
-    expect(screen.queryByRole('group', { name: /第 2 项的决定/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: /第 3 项的决定/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: /第 2 项怎么定/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radiogroup', { name: /第 3 项怎么定/ })).not.toBeInTheDocument();
   });
 
   it('角色不允许评审时:逐项与整体都禁用,并说明原因', async () => {
     seedActor('PLATFORM_ADMIN');
     mockBff(detailRoutes());
     renderApp('#/proposals/proposal_1');
-    const group0 = await screen.findByRole('group', { name: /第 0 项的决定/ });
-    expect(group0).toBeDisabled();
+    const group0 = await screen.findByRole('radiogroup', { name: /第 0 项怎么定/ });
+    expect(group0).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: /整体驳回/ })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getAllByText(/当前角色 PLATFORM_ADMIN 不能评审提案/).length).toBeGreaterThan(0);
   });
@@ -103,11 +109,11 @@ describe('提案审核页', () => {
     ]);
     renderApp('#/proposals/proposal_1');
     await screen.findByRole('button', { name: /整体批准/ });
-    await userEvent.click(within(screen.getByRole('group', { name: /第 0 项的决定/ })).getByRole('radio', { name: /批准此项/ }));
-    await userEvent.click(within(screen.getByRole('group', { name: /第 1 项的决定/ })).getByRole('radio', { name: /批准此项/ }));
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: /第 0 项怎么定/ })).getByRole('radio', { name: '批这一条(写进草稿)' }));
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: /第 1 项怎么定/ })).getByRole('radio', { name: '批这一条(写进草稿)' }));
     await userEvent.click(screen.getByRole('button', { name: /整体批准/ }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('不会发布');
+    expect(dialog).toHaveTextContent('批准不会上线任何东西');
     await userEvent.click(within(dialog).getByRole('button', { name: '确认批准' }));
     await waitFor(() => expect(callsTo(spy, 'POST', '/review')).toHaveLength(1));
     expect(callsTo(spy, 'POST', '/review')[0]?.body).toMatchObject({
@@ -126,7 +132,11 @@ describe('提案审核页', () => {
     await userEvent.click(await screen.findByRole('button', { name: /整体驳回/ }));
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: '确认驳回' }));
-    expect(within(dialog).getByText('驳回必须写评语,说明原因。')).toBeInTheDocument();
+    // 字段错误进 aria-describedby,不再是正文里的裸文本。
+    const comment = within(dialog).getByLabelText('评语(必填)');
+    expect(comment).toHaveAttribute('aria-invalid', 'true');
+    // Field 的说明在 helper 与错误消息串同一个 aria-describedby,错误文案仍在其中。
+    expect(comment).toHaveAccessibleDescription(/驳回得写一句为什么。/);
     expect(callsTo(spy, 'POST', '/review')).toHaveLength(0);
   });
 
@@ -162,22 +172,22 @@ describe('提案审核页', () => {
     expect(await within(dialog).findByText(/第 1 项/)).toBeInTheDocument();
   });
 
-  it('已批准:按钮文案明确“写入草稿(不是发布)”,请求带 actor', async () => {
+  it('已批准:按钮文案明确“写进草稿(不是上线)”,请求带 actor', async () => {
     const approved = { ...PROPOSAL, status: 'APPROVED', approved_executable_count: 1 };
     const spy = mockBff([...detailRoutes(approved), { method: 'POST', path: '/proposals/proposal_1/apply', reply: {} }]);
     renderApp('#/proposals/proposal_1');
-    await userEvent.click(await screen.findByRole('button', { name: '写入草稿(不是发布)' }));
+    await userEvent.click(await screen.findByRole('button', { name: '写进草稿(不是上线)' }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: '写入草稿(不是发布)' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: '写进草稿(不是上线)' }));
     await waitFor(() => expect(callsTo(spy, 'POST', '/apply')).toHaveLength(1));
     expect(callsTo(spy, 'POST', '/apply')[0]?.body).toEqual({ actor: { actor_id: 'studio-editor', role: 'CONTENT_EDITOR' } });
   });
 
-  it('已批准但没有被批准的可执行项:提示 NOTHING_TO_APPLY,不给应用按钮', async () => {
+  it('已批准但没有被批准的可执行项:提示没东西可写,不给应用按钮', async () => {
     mockBff(detailRoutes({ ...PROPOSAL, status: 'APPROVED', approved_executable_count: 0 }));
     renderApp('#/proposals/proposal_1');
-    expect(await screen.findByText(/NOTHING_TO_APPLY/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '写入草稿(不是发布)' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/没有批过的可执行项/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '写进草稿(不是上线)' })).not.toBeInTheDocument();
   });
 
   it('服务端返回 409 NOTHING_TO_APPLY 时按提示处理,而不是报错', async () => {
@@ -186,19 +196,19 @@ describe('提案审核页', () => {
       { method: 'POST', path: '/proposals/proposal_1/apply', reply: apiError(409, 'NOTHING_TO_APPLY', '无可应用项') },
     ]);
     renderApp('#/proposals/proposal_1');
-    await userEvent.click(await screen.findByRole('button', { name: '写入草稿(不是发布)' }));
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '写入草稿(不是发布)' }));
-    expect(await screen.findByText(/编辑记录留存/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: '写进草稿(不是上线)' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '写进草稿(不是上线)' }));
+    expect(await screen.findByText(/只留个编辑记录/)).toBeInTheDocument();
     // The announcer is always in the DOM as role="alert" (sr-only, empty), so "no alert anywhere"
     // can never be true. What the case needs to prove is that no *error* was shown.
-    expect(document.querySelector(".state--error, .notice--error, .boundary")).toBeNull();
+    expect(document.querySelector('[data-status="error"], .boundary')).toBeNull();
   });
 
   it('PLATFORM_ADMIN 不能应用,说明原因', async () => {
     seedActor('PLATFORM_ADMIN');
     mockBff(detailRoutes({ ...PROPOSAL, status: 'APPROVED', approved_executable_count: 1 }));
     renderApp('#/proposals/proposal_1');
-    const apply = await screen.findByRole('button', { name: '写入草稿(不是发布)' });
+    const apply = await screen.findByRole('button', { name: '写进草稿(不是上线)' });
     expect(apply).toHaveAttribute('aria-disabled', 'true');
     expect(apply).toHaveAccessibleDescription(/不能写入草稿/);
   });
@@ -206,6 +216,6 @@ describe('提案审核页', () => {
   it('loading 与 error', async () => {
     mockBff([{ path: '/proposals/proposal_1', reply: never }, { path: '/proposals/proposal_1/diff', reply: never }]);
     renderApp('#/proposals/proposal_1');
-    expect(await screen.findByText('正在加载提案与 diff…')).toBeInTheDocument();
+    expect(await screen.findByRole('progressbar', { name: '正在加载改动…' })).toBeInTheDocument();
   });
 });

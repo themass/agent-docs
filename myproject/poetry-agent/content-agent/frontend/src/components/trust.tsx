@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
+import { List, ListItem } from '@astryxdesign/core/List';
+import { Text } from '@astryxdesign/core/Text';
 import type { StudioClaim } from '../api/types';
 import { BASIS_LABEL, basisOfClaim, type Basis } from '../lib/trust';
 import { CERTAINTY_LABEL, CLAIM_KIND_LABEL, labelOr } from '../lib/labels';
 
 /**
- * 可信三态(DESIGN.md §4)的内联渲染:
- * 史实=靛青下划线,解释=青绿左线,演绎=朱砂底+“演绎”前缀,未考=灰虚线。
- * 每种态都带隐藏文字前缀,读屏与高对比模式下不依赖颜色。
+ * 每句正文标来历:史实 / 解释 / 演绎 / 不可考。
+ * 标记永远是文字(前缀或后缀),不靠颜色,读屏和高对比模式下同样成立。
  */
 export function BasisText({
   basis,
@@ -14,83 +15,60 @@ export function BasisText({
   children,
 }: {
   basis: Basis | null;
-  /** 仅对史实有意义:没有已核验出处的“史实”要显示“待核”。 */
+  /** 仅对史实有意义:没有已核验出处的「史实」要显示「出处待核」。 */
   verified?: boolean;
   children: ReactNode;
 }) {
   if (basis === null) {
     return (
-      <span className="basis-text basis-text--unbound">
+      <Text>
         {children}
-        <span className="basis-tag basis-tag--unbound"> 未绑定 claim</span>
-      </span>
+        <Text color="secondary"> (没挂上任何一条说法)</Text>
+      </Text>
     );
   }
   if (basis === 'drama') {
     return (
-      <span className="basis-text basis-text--drama">
-        <span className="basis-prefix">演绎 </span>
+      <Text>
+        <Text weight="semibold">演绎:</Text>
         {children}
-      </span>
+      </Text>
     );
   }
   if (basis === 'fact' && !verified) {
     return (
-      <span className="basis-text basis-text--fact-unverified">
-        <span className="sr-only">史实(出处未核验):</span>
+      <Text>
         {children}
-        <span className="basis-tag basis-tag--unknown"> 出处待核</span>
-      </span>
+        <Text color="secondary"> (出处还没核实)</Text>
+      </Text>
     );
   }
   return (
-    <span className={`basis-text basis-text--${basis}`}>
-      <span className="sr-only">{BASIS_LABEL[basis]}:</span>
+    <Text>
+      <Text color="secondary">{BASIS_LABEL[basis]}:</Text>
       {children}
-      {basis === 'unknown' ? <span className="basis-tag basis-tag--unknown"> 不可考/待核</span> : null}
-    </span>
+      {basis === 'unknown' ? <Text color="secondary"> (不可考)</Text> : null}
+    </Text>
   );
 }
 
-/** 图例:告诉编辑每种标记的含义,避免只靠颜色理解。 */
+/** 给编辑的一句话:这些标记各自是什么意思。 */
 export function BasisLegend() {
   return (
-    <dl className="legend" aria-label="可信三态图例">
-      <div>
-        <dt>
-          <span className="basis-text basis-text--fact">史实</span>
-        </dt>
-        <dd>靛青下划线。点击可看出处。</dd>
-      </div>
-      <div>
-        <dt>
-          <span className="basis-text basis-text--interp">解释</span>
-        </dt>
-        <dd>青绿左线。这是理解,不是史料。</dd>
-      </div>
-      <div>
-        <dt>
-          <span className="basis-text basis-text--drama">
-            <span className="basis-prefix">演绎 </span>示例
-          </span>
-        </dt>
-        <dd>朱砂底加“演绎”前缀。不得当作史实。</dd>
-      </div>
-      <div>
-        <dt>
-          <span className="basis-text basis-text--unknown">不可考</span>
-        </dt>
-        <dd>灰虚线。写“不可考/待核”,不画成空白。</dd>
-      </div>
-    </dl>
+    <List density="compact" hasDividers={false}>
+      <ListItem label="史实" description="有出处可依,出处页里能查到。" />
+      <ListItem label="解释" description="我们对材料的理解,不是史料本身。" />
+      <ListItem label="演绎" description="补出来的场景,只能当想象看,别当史实。" />
+      <ListItem label="不可考" description="查不到定论,直说不可考,不留空白。" />
+    </List>
   );
 }
 
 export function ClaimMeta({ claim }: { claim: StudioClaim }) {
   return (
-    <span className="claim-meta">
+    <Text type="supporting" color="secondary">
       {labelOr(CLAIM_KIND_LABEL, claim.claim_kind)} · {labelOr(CERTAINTY_LABEL, claim.certainty)}
-    </span>
+    </Text>
   );
 }
 
