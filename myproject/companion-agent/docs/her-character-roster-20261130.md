@@ -290,9 +290,12 @@ DELETE FROM ca_character_her WHERE her_id IN ('\''live2d-linche-v1'\'','\''live2
 DELETE FROM ca_her_pack      WHERE her_id IN ('\''live2d-linche-v1'\'','\''live2d-sudai-v1'\'');
 COMMIT;
 SQL'
-# 3) simple-* 两行恢复 v1 裸卡 payload：最干净的做法是部署新代码后重跑 §4.1（卡播种）
-#    再跑 seed_her_packs——但合并闸会让 v2 保留 zones/rights。若要**逐字节**恢复事故前
-#    payload，用 §4.0 备份文件里这两行的原值 UPDATE（备份先做，就有这条退路）。
+# 3) simple-* 两行：事故后 v2 是旧契约形态（裸 zones/空 provenance），1b/1d 后
+#    任何再 upsert 都拒——**别保留它等「以后自然修好」**。两条路：
+#    a) 逐字节回 v1：用 §4.0 备份里这两行的原 payload UPDATE（干净但顶一次版本）；
+#    b) 保留 v2 内容、归一契约：跑 §4.2.0 的 repair_her_payloads --apply
+#       （zones→[]、provenance→名册文档；coordination 实测推荐这条，少一次手写 SQL）。
+#    之后 §4.2 seed_her_packs 才能跑（它合并库里现有行，行不合契约就被写入口拒）。
 # 4) systemctl restart companion-api（清 HerCatalog 缓存）后再跑 §4.5 验收 curl。
 ```
 
