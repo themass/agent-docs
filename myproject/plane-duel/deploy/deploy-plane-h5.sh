@@ -17,7 +17,7 @@
 # 前提（仅应用服务器本机执行）：
 #   - git 能读该仓库（HTTPS 凭据或 SSH key 已配好）
 #   - node20 + pnpm 在 /usr/local/node20/bin
-#   - nginx 站点根 /home/web/webroot/plane-duel（game.ok123find.top server 块 root）
+#   - nginx 站点根 /home/web/webroot/plane-duel（game.sspacee.com server 块 root）
 #
 # 用法: /root/work/deploy-plane-h5.sh [--skip-test]
 #   --skip-test  跳过 pnpm -r test，只构建发布（应急用）
@@ -52,6 +52,6 @@ pnpm -C "$APP" build:h5
 rsync -a --delete "$APP/dist/" "$DST"
 chown -R web:web "$DST"
 CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-  --resolve game.ok123find.top:443:127.0.0.1 https://game.ok123find.top/)
+  --resolve game.sspacee.com:443:127.0.0.1 https://game.sspacee.com/)
 echo "deployed: $CODE  (site=$(git -C "$REPO" rev-parse --short HEAD))"
 [ "$CODE" = "200" ] || exit 1

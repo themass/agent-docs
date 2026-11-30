@@ -10,9 +10,9 @@
 
 | 项 | 值 |
 |---|---|
-| 页面/同源 API 入口 | `https://game.ok123find.top/`（页面 + `/vvv/api/game/v1/*` + `/vvv/api/game/ws` 同域） |
-| API 专用域 | `https://api.ok123find.top/vvv/api/game/v1/*`（等价接口，用于纯接口用例） |
-| WS 地址 | `wss://game.ok123find.top/vvv/api/game/ws?vpnToken=<token>` |
+| 页面/同源 API 入口 | `https://game.sspacee.com/`（页面 + `/vvv/api/game/v1/*` + `/vvv/api/game/ws` 同域） |
+| API 专用域 | `https://api.sspacee.com/vvv/api/game/v1/*`（等价接口，用于纯接口用例） |
+| WS 地址 | `wss://game.sspacee.com/vvv/api/game/ws?vpnToken=<token>` |
 | HTTP 响应壳（游戏接口） | `{"errno":0,"data":…,"error":null}`；errno≠0 时 `error="GameErrorCode:消息"`，未鉴权 `errno=401, error="NOT_AUTHED"` |
 | HTTP 响应壳（登录/注册等 legacy） | JsonResult `{errno,data,error,cost,ip,userIp}`；错误码 `11002` 参数、`11001` 凭据/存在/邮件失败/重置过期、`10000` 系统 |
 | 游戏接口鉴权 | 请求头 `Vpn-Token: <完整token（可带 token_ 前缀，两种都接受）>` |
@@ -62,7 +62,7 @@
 |---|---|---|---|
 | WS-01 | P0 | `wss://…/vvv/api/game/ws?vpnToken=<有效>` 握手 | `101 Switching Protocols` |
 | WS-02 | P0 | 无 vpnToken / 无效 token 握手 | `401` |
-| WS-03 | P0 | Origin 不在白名单（如 `http://evil.example`）握手 | `403`；白名单= `https://api.ok123find.top, https://game.ok123find.top, https://localhost` |
+| WS-03 | P0 | Origin 不在白名单（如 `http://evil.example`）握手 | `403`；白名单= `https://api.sspacee.com, https://game.sspacee.com, https://localhost` |
 | WS-04 | P0 | 连上后服务端自动推 `profile.now`（含段位/金币） | 大厅无需点任何东西即显示正确数据 |
 | WS-05 | P1 | 服务端每 25s 发 ping 帧（`game.ws.pingMs=25000`） | 浏览器自动 pong（抓包或代理观测）；连接不会被 nginx 300s 空闲超时掐死 |
 | WS-06 | P1 | 发非法 JSON 帧 `{bad` | 收到 `error` 事件 code=`BAD_JSON`，连接不断 |
@@ -206,9 +206,9 @@
 
 | ID | P | 用例 | 期望 |
 |---|---|---|---|
-| INF-01 | P0 | `GET https://game.ok123find.top/` | 200 登录页/静态站；证书有效（Let's Encrypt，非过期） |
-| INF-02 | P0 | `GET http://game.ok123find.top/` | 301 → https |
-| INF-03 | P0 | `https://api.ok123find.top/plane/` | **404**（api 域不挂页面，红线回归） |
+| INF-01 | P0 | `GET https://game.sspacee.com/` | 200 登录页/静态站；证书有效（Let's Encrypt，非过期） |
+| INF-02 | P0 | `GET http://game.sspacee.com/` | 301 → https |
+| INF-03 | P0 | `https://api.sspacee.com/plane/` | **404**（api 域不挂页面，红线回归） |
 | INF-04 | P0 | `GET /vvv/api/game/v1/health` | `{"module":true,"redis":true,"mysql":true}` |
 | INF-05 | P1 | 静态资源（js/css）加载来源 | 全部来自 game 域（不外链、不挂 api 域页面） |
 | INF-06 | P1 | 页面调 API | 同源 `/vvv/api/game/v1`，无 CORS 预检失败；自定义头 `Vpn-Token` 放行 |

@@ -75,8 +75,9 @@ export function getVpnToken(): string {
 
 export function defaultWsUrl(): string {
   if (import.meta.env.VITE_WS_URL) return import.meta.env.VITE_WS_URL
-  // 默认线上入口（nginx 的 /vvv 前缀 + WS Upgrade 块，deploy/nginx/snippets-vpn-routes.conf）
-  return 'wss://api.ok123find.top/vvv/api/game/ws'
+  // 默认线上入口（nginx 的 /vvv 前缀 + WS Upgrade 块，deploy/nginx/snippets-vpn-routes.conf）。
+  // 2026-12-01 域名迁移：页面与 WS 同域 game.sspacee.com（原 game.ok123find.top）。
+  return 'wss://game.sspacee.com/vvv/api/game/ws'
 }
 
 // ================================================================ 命令映射
