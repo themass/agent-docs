@@ -13,6 +13,8 @@ import { mountCharacter } from '../character/mount.js';
 import { retellLength } from './selectors.js';
 import { showCitations } from './poem.js';
 import { askBox } from '../ui/ask-box.js';
+import { atmosphereAllowed } from '../ui/atmosphere.js';
+import { celebrate } from '../ui/celebrate.js';
 
 /**
  * A spoken line, plus a 「听」 button when this line has narration the device is allowed to play. The text is the
@@ -223,6 +225,14 @@ function retell(env) {
     app.platform.kv.set(`retell:${workId}`, text);                    // stays on this device, learner can delete it
     env.app.tracker.track({ workId, step: 'recite', kind: 'retell_submit', ref: retellLength(text) });
     const reply = await env.ask('evaluate_retell', { text }, result);
+    // 学生写了自己的话、拿到了回应——这一刻值得一个克制的庆祝。装饰专用:
+    // 降级门任何一道关着就静默跳过,绝不影响上面的回应。
+    celebrate({ enabled: atmosphereAllowed({
+      reducedMotion: app.platform.env.reducedMotion(),
+      mediaOff: app.store.get('mediaOff'),
+      lowMemory: app.platform.env.lowMemory(),
+      pref: app.store.get('atmosphere'),
+    }) });
     const ev = reply.evaluation;
     if (!ev) { result.append(referenceLines(env)); return; }
     result.append(evalView(ev, env));

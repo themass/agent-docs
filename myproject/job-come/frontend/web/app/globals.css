@@ -678,6 +678,49 @@ h1, h2, h3, h4 {
     flex: 1 1 auto;
     letter-spacing: 0.12em;
   }
+
+  /*
+   * `AgentRailHandle` carries `h-full`. In a row-shaped split that is the strip's length and is
+   * correct; in a stacked split 100% is the whole panel, and `flex-shrink: 0` above refuses to give
+   * it back -- so the "bar" becomes a full-height block and the composer falls below the fold.
+   * Releasing the height is what makes the collapsed state a bar rather than a panel.
+   */
+  .agent-rail-collapsed {
+    height: auto;
+  }
+
+  /*
+   * The interview bar (SPEC-MOCK-INTERVIEW-V2 §6.1).
+   *
+   * On a wide screen the bar is the line the spec draws -- counter, stage, timer, and the
+   * controls held to the right edge by `ml-auto`. At phone width the two groups each take a
+   * row: 「第 3 / 20 题 · 经历深挖 · 已用 12:40」 stays readable as one unit, and 跳过 /
+   * 换一题 / 结束面试 get their own row instead of being the thing that runs off the screen.
+   *
+   * The break is decided here rather than by the flex algorithm because it is content-dependent:
+   * a long stage label plus a three-digit timer is what makes the desktop row wrap today, and
+   * where it lands changes with the text.
+   *
+   * No pixel values: the same rules have to work at 375, 390 and 430.
+   */
+  .jc-mock-bar-status {
+    width: 100%;
+  }
+
+  .jc-mock-bar-actions {
+    width: 100%;
+    /* The confirm state turns one button into 「现在结束面试？ 确认结束 继续面试」; without
+       wrapping the last of those is off-screen and the interview cannot be ended. */
+    flex-wrap: wrap;
+  }
+
+  .jc-mock-bar-actions .btn {
+    /* 44px -- the same minimum the collapsed rail already commits to. `.btn-sm` is 28px, sized
+       for a cursor, and this bar is the only place these three actions exist. */
+    flex: 1 1 auto;
+    min-height: 2.75rem;
+    white-space: nowrap;
+  }
 }
 
 @keyframes shimmer {

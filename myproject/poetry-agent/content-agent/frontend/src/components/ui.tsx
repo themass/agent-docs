@@ -1,6 +1,6 @@
 import { Pagination } from '@astryxdesign/core/Pagination';
 import { Button as AstryxButton } from '@astryxdesign/core/Button';
-import type { MouseEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 
 interface ButtonProps {
   label: string;
@@ -13,9 +13,18 @@ interface ButtonProps {
   href?: string;
   icon?: ReactNode;
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
+  // 微交互层(hold-to-confirm 等)需要的透传:见 components/hold-button.tsx 与 styles/motion.css。
+  className?: string;
+  style?: CSSProperties;
+  'data-holding'?: string;
+  onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onPointerUp?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onPointerCancel?: (event: PointerEvent<HTMLButtonElement>) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  onKeyUp?: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }
 
-export function Button({ label, variant = 'secondary', blocked = false, describedBy, busy = false, type = 'button', href, icon, onClick }: ButtonProps) {
+export function Button({ label, variant = 'secondary', blocked = false, describedBy, busy = false, type = 'button', href, icon, onClick, ...rest }: ButtonProps) {
   return (
     <AstryxButton
       label={label}
@@ -26,6 +35,7 @@ export function Button({ label, variant = 'secondary', blocked = false, describe
       isLoading={busy}
       aria-disabled={blocked || undefined}
       aria-describedby={describedBy}
+      {...rest}
       onClick={event => {
         if (blocked) {
           event.preventDefault();

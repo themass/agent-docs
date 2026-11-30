@@ -32,10 +32,10 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      // The phone checks are scoped to their own project below. Without this, every
+      // The phone checks are scoped to their own projects below. Without this, every
       // login-driven spec would run a second time at 375px — double the wall clock, and
       // a hard failure on any machine that has no JC_E2E_PASSWORD.
-      testIgnore: "mobile.spec.ts",
+      testIgnore: ["mobile.spec.ts", "mobile-auth.spec.ts"],
     },
     {
       name: "mobile",
@@ -50,6 +50,21 @@ export default defineConfig({
         storageState: undefined,
       },
       testMatch: "mobile.spec.ts",
+    },
+    {
+      name: "mobile-auth",
+      // The two phone surfaces that only exist behind an account — the interview bar and the
+      // collapsed agent rail. Kept apart from `mobile` on purpose: that project is signed out by
+      // contract (see e2e/mobile.spec.ts), and mixing an authenticated run into it would make the
+      // public-page checks depend on credentials they do not need.
+      //
+      // storageState is inherited from the top-level `use`, i.e. whatever global-setup wrote.
+      // With no JC_E2E_PASSWORD there is no state file, and the spec skips rather than failing.
+      use: {
+        ...devices["iPhone SE (3rd gen)"],
+        viewport: { width: 375, height: 667 },
+      },
+      testMatch: "mobile-auth.spec.ts",
     },
   ],
 });

@@ -1,6 +1,6 @@
 # ADR-013（草案）：i18n 采用 next-intl v4 + `app/[locale]` + `localePrefix: 'as-needed'`
 
-- **状态**：**Proposed**（方向待作者确认；底数与取证见 [I18N-GROUNDWORK-2026-11-30](../discussions/I18N-GROUNDWORK-2026-11-30.md)，本 ADR 只写决定与取舍）
+- **状态**：**Proposed**（市场、支付与域名方向已明确；整体方案待作者确认；底数与取证见 [I18N-GROUNDWORK-2026-11-30](../discussions/I18N-GROUNDWORK-2026-11-30.md)，本 ADR 只写决定与取舍）
 - **日期**：2026-11-30
 
 ## Context
@@ -28,9 +28,11 @@
 
 ## 开放问题（接受本 ADR 前要先答的）
 
-1. **英文市场独立域名还是 `jc.sspacee.com/en`？** 两种方案 next-intl 都支持，但 hreflang/品牌含义完全不同——先定这个，否则 routing 配置方向会错。（产品决定，等作者。）
+1. **英文市场域名**：采用现有域名路径 `jc.sspacee.com/en`。依据：首发面向全球英语用户、暂不接支付，当前目标是低成本验证需求；沿用域名可共享品牌、SEO 权重与基础设施，不必先运营第二个域名。等英文用户/品牌验证后再评估独立域名。
 2. 报告历史数据（DB 里已存的中文 summary/逐题点评）在英文界面原样显示还是标记不可翻译。
 3. AdSense 单元按中文页建的（5 个 display unit），英文页是否同批。
+4. 暂不接支付：首轮海外验证先不引入 Stripe/MoR；价格、税务与订阅接口只做设计边界，不实现收费。重新考虑支付的触发条件建议设为英文用户出现稳定留存和明确付费意愿。
+5. 英文面试官：不直接翻译现有中文提示词，按英语市场的面试语境另行设计；产品方案见 [ADR-014（草案）](ADR-014-english-interview-experience.md)。
 
 ## Consequences（若接受）
 

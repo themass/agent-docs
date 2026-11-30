@@ -1,16 +1,17 @@
 """The 2026-11 校准集种子（calibration/README.md「头 10–20 份样例怎么造」）.
 
-`calibration/seed-2026-11.jsonl` is the 12-sample set a person scores *first*: the five
-`human` dimensions and `human.tier` are `null` placeholders until that happens, and
-`machine.scores` waits for the current production reviewer to be run over the same answers.
-So the file is not yet something `load_samples` can read end to end — it becomes a loadable
-calibration set once those placeholders are filled. What these tests pin down *before* scoring:
+`calibration/seed-2026-11.jsonl` is the 12-sample set a person scores: the five `human`
+dimensions and `human.tier` are still `null` placeholders until that happens. `machine.scores`
+are no longer placeholders — `scripts/calibration_review.py` ran the current production reviewer
+over the same answers and wrote what it returned (a row whose scores all died at the evidence
+check keeps `{}` and is reported as failed, never hand-filled). So the file is still not something
+`load_samples` can read end to end: it becomes a loadable calibration set once the human side is
+filled in. What these tests pin down meanwhile:
 
 - the synthetic hard rule, over **every** checked-in `calibration/*.jsonl` (not just
   `example.jsonl`): ids start with `synth-`, non-empty answers carry 「（合成）」;
-- the schema, checked through `calibration`'s own parser — only the two placeholder slots
-  (un-scored human side, empty `machine.scores`) get patched in-test, so an unknown field,
-  an unknown family or a broken coverage pair still fails here;
+- the schema, checked through `calibration`'s own parser — only the un-scored human side gets
+  patched in-test, so an unknown field, an unknown family or a broken coverage pair still fails;
 - family / level coverage, and the boundary samples README requires (coverage <50%,
   answer rate <50%, `ended_early`, answers a person will have to mark `null`);
 - and, in reverse, that the synthetic rule really bites.
@@ -52,10 +53,12 @@ def assert_synthetic_rule(sample_id: str, answers: dict[str, str]) -> None:
 
 
 def _scorable(raw: dict[str, Any]) -> dict[str, Any]:
-    """Patch *only* the two placeholder slots README says get filled later — the un-scored human
-    side and the empty `machine.scores` — with parse-valid stand-ins, then hand the row to
-    `calibration`'s own parser instead of re-implementing it. Every other field goes through
-    untouched, so an unknown field name, an unknown family/level or asked > total still raises.
+    """Patch *only* the placeholder slot README says a person fills later — the un-scored human
+    side — with parse-valid stand-ins, then hand the row to `calibration`'s own parser instead of
+    re-implementing it. `machine.scores` go through **as stored**: they are the reviewer run's
+    output, so a row whose scores had regressed to `{}` (or carried a dimension name the parser
+    does not know) fails here rather than being quietly patched back to life. Every other field is
+    untouched too, so an unknown field name, an unknown family/level or asked > total still raises.
     The 5s and "ready" are parser probes, not scores: nothing in the seed file is being claimed
     about quality here."""
     row = copy.deepcopy(raw)
@@ -65,10 +68,6 @@ def _scorable(raw: dict[str, Any]) -> dict[str, Any]:
             dims[dim] = 5
     if row["human"]["tier"] is None:
         row["human"]["tier"] = "ready"
-    if not row["machine"]["scores"]:
-        row["machine"]["scores"] = {
-            qid: {dim: None for dim in DIMS} for qid in row["machine"]["answers"]
-        }
     return row
 
 
@@ -99,11 +98,30 @@ def test_the_seed_holds_twelve_unique_rows_the_calibration_parser_accepts():
 
 
 def test_the_seed_still_holds_every_placeholder_a_human_has_to_fill():
+    """`machine.scores` are no longer a placeholder — `scripts/calibration_review.py` filled them by
+    running the current production reviewer over the same answers. What still may not be filled in
+    by hand is the human side, and the machine side must still be shaped like *reviewer output*:
+    one entry per answered question and none for a skipped one, five dimensions each, and every
+    score an integer 1-10 or null (`validate_report` can only produce that)."""
     for row in _raw_rows(SEED):
         assert all(value is None for value in row["human"]["dimensions"].values()), row["id"]
         assert row["human"]["tier"] is None, row["id"]
-        # 分数由线上现行评审跑出来再填，造样例的人不能替它写。
-        assert row["machine"]["scores"] == {}, row["id"]
+
+        answers = row["machine"]["answers"]
+        answered = {qid for qid, text in answers.items() if text.strip()}
+        scores = row["machine"]["scores"]
+        assert set(scores) == answered, row["id"]
+        for qid, item in scores.items():
+            assert set(item) == set(DIMS), (row["id"], qid)
+            for dim, value in item.items():
+                if value is None:
+                    continue
+                assert isinstance(value, int) and not isinstance(value, bool), (row["id"], qid, dim)
+                assert 1 <= value <= 10, (row["id"], qid, dim, value)
+        # A reviewer that could not ground a dimension leaves it null; a row whose every dimension
+        # came back null has no machine side at all, and the script keeps `{}` there and reports the
+        # row as failed rather than inventing a number.
+        assert any(v is not None for item in scores.values() for v in item.values()), row["id"]
 
 
 def test_the_seed_covers_enough_families_and_levels():

@@ -8,6 +8,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { DiffChange } from '../api/types';
+import { CheckGlyph } from '../components/hold-button';
 import { isRecord } from '../lib/guards';
 import { ANNOTATION_KIND_LABEL, CERTAINTY_LABEL, labelOr } from '../lib/labels';
 import type { LocalDecision } from '../lib/review-rules';
@@ -91,6 +92,13 @@ export function ChangeCard({
           <Text weight="semibold">
             第 {change.index} 项 · {change.label} · {change.executable ? '批了就会写进草稿' : '只留个记录,不会改内容'}
           </Text>
+          {/* 这条已经定下来的标记:挂上即自绘(动效在 styles/motion.css),没定就没有。 */}
+          {change.executable && current ? (
+            <HStack gap={1} align="center" aria-label={`第 ${change.index} 项已定:${current === 'APPROVE' ? '批准' : '驳回'}`}>
+              {current === 'APPROVE' ? <CheckGlyph /> : <span className="od-reject-mark" aria-hidden="true">×</span>}
+              <Text color="secondary">{current === 'APPROVE' ? '已定批' : '已定驳'}</Text>
+            </HStack>
+          ) : null}
         </HStack>
         {change.target_ref ? <Text type="supporting" color="secondary">改的是:{change.target_ref}</Text> : null}
 
@@ -133,6 +141,7 @@ export function ChangeCard({
             <VStack gap={2}>
               <RadioList
                 label={`第 ${change.index} 项怎么定(必选)`}
+                data-decision-group=""
                 value={current ?? ''}
                 onChange={value => onDecide(change.index, { decision: value as 'APPROVE' | 'REJECT' })}
                 isDisabled={!canDecide}
