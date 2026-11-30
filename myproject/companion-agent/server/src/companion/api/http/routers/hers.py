@@ -56,6 +56,10 @@ class HerSummary:
     # bearer secret，不落库（同 avatars 线 SIGNED_URL_TTL 口径）。没配对象存储 = 空串。
     thumbnail_url: str = ""
     url_expires_in: int = 0
+    #: 绑定字段（§3.1a/§3.5）：这张 her 属于哪个角色，来自 ca_character_her，
+    #: **不是从 her_id 反解**。端上列表按角色过滤的过渡实现（客户端命名桥）
+    #: 等的就是这个字段——它落地即删那条命名桥。未绑定 = null（纯注册未挂角色）。
+    role: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -71,6 +75,7 @@ class HerSummary:
             "voice_ref": dict(self.voice_ref) if self.voice_ref else None,
             "thumbnail_url": self.thumbnail_url,
             "url_expires_in": self.url_expires_in,
+            "role": self.role,
         }
 
 
@@ -176,11 +181,12 @@ class HerCatalog:
         for hid in window:
             summary = summarize(records[hid])
             url, ttl = await self._sign(str(records[hid].payload.get("thumbnail_key") or ""))
-            out.append(replace(summary, thumbnail_url=url, url_expires_in=ttl))
+            # role 走绑定表（§3.1a）——列表按角色过滤的端上过渡实现等的就是这个字段。
+            out.append(replace(summary, thumbnail_url=url, url_expires_in=ttl,
+                               role=await self._store.role_for_her(hid)))
         return out, len(ids)
 
-    async def _persona(self, her_id: str) -> dict[str, Any] | None:
-        role_id = await self._store.role_for_her(her_id)
+    async def _persona(self, role_id: str | None) -> dict[str, Any] | None:
         if role_id is None or self._characters is None:
             return None
         try:
@@ -213,8 +219,10 @@ class HerCatalog:
                          "size_bytes": rec.payload.get("size_bytes")}
         thumbnail_url, _ = await self._sign(str(rec.payload.get("thumbnail_key") or ""))
         portrait_url, _ = await self._sign(str(rec.payload.get("portrait_key") or ""))
+        role_id = await self._store.role_for_her(her_id)   # 绑定事实，不从 id 解析
         return HerDetail(
-            summary=replace(summarize(rec), thumbnail_url=thumbnail_url, url_expires_in=ttl),
+            summary=replace(summarize(rec), thumbnail_url=thumbnail_url,
+                            url_expires_in=ttl, role=role_id),
             source=rec.source,
             model_ref=model_ref,
             effects=await self._sign_catalog(rec.effects),
@@ -222,7 +230,7 @@ class HerCatalog:
             touch_zones=[z for z in (rec.payload.get("touch_zones") or []) if isinstance(z, (dict, list))],
             rights=rec.rights,
             portrait_url=portrait_url,
-            persona=await self._persona(her_id),
+            persona=await self._persona(role_id),
             url_expires_in=ttl,
         )
 
@@ -258,6 +266,9 @@ def build_router(catalog: HerCatalog, current_user):
         voice_ref: dict[str, str] | None = None
         thumbnail_url: str = ""
         url_expires_in: int = 0
+        #: 绑定字段（§3.1a）：来自 ca_character_her，不是从 her_id 反解——端上
+        #: 列表按角色过滤的过渡实现（客户端命名桥）等的就是这个字段。
+        role: str | None = None
 
     class HerListResponse(BaseModel):
         items: list[HerSummaryResponse]
