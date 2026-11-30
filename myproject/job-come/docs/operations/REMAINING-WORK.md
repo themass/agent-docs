@@ -59,7 +59,7 @@
 | 题单蓝图（SPEC-V2 §4.2） | **未完成**（搁置） | `jc.coach.sources` |
 | 种子题库（SPEC-V2 §4.1） | **未完成**（搁置） | `jc.coach.sources` |
 | 档案库 | **未完成**（搁置） | `jc.coach.sources` |
-| 手机布局 | 你决定不做 | — |
+| 手机布局 | ~~你决定不做~~ → **进行中**（2026-11-30 [ADR-012](../decisions/ADR-012-mobile-responsive-web.md)：响应式 Web，第一轮已推送 `d66b3cbc`） | `frontend/web`（split-pane 堆叠、admin 表格、375px e2e）；面试条手机版未做 |
 
 ## 五、naviforge 广告接入（AdSense）
 
@@ -97,7 +97,7 @@
 ## 七、已知的限制（不是待办，但上线前要知道）
 
 - **级别的年限区间和准备度阈值**：已确认（2026-11-30，见 [REVIEW-LEVEL-READINESS](REVIEW-LEVEL-READINESS.md) 四节）——区间与阈值维持现值，P 序列对标已从 UI 撤下（文档保留），阈值等校准集再调。
-- **面试条与按钮只做了桌面版**（手机不在范围内）。
+- **面试条与按钮只做了桌面版**（手机整体已按 [ADR-012](../decisions/ADR-012-mobile-responsive-web.md) 开工，这一条仍在欠账里）。
 - **录制工具**的结果格式是按代码推断的，没在真实运行中见过（见验收手册 §3）。
 - **MySQL 锁行为**没有在 5.6 上验证（第一节第 4 项）。
 - **没有 `client_message_id` 的请求**仍会记两次回答；带 id 的已去重。
