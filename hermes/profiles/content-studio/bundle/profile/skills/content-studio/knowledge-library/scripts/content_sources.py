@@ -19,6 +19,7 @@ USER_AGENT = 'ContentStudioResearchBot'
 TIMEOUT = 10
 MAX_BYTES = 1024 * 1024
 MAX_LINKS = 200
+MAX_REDIRECTS = 3
 DELAY = 2.0
 HOSTS = {'openai': {'openai.com', 'www.openai.com'},
          'huggingface': {'huggingface.co', 'www.huggingface.co'},
@@ -62,7 +63,7 @@ class Client:
         self.last_request = {}
         self.robots = {}
 
-    def _request(self, url):
+    def _fetch(self, url):
         p = urllib.parse.urlsplit(url)
         try:
             addresses = socket.getaddrinfo(p.hostname, 443, type=socket.SOCK_STREAM)
@@ -78,25 +79,23 @@ class Client:
                 target = urllib.parse.urlunsplit(('', '', p.path or '/', p.query, ''))
                 conn.request('GET', target, headers={'User-Agent': USER_AGENT, 'Accept': 'text/html, application/rss+xml, application/atom+xml, application/xml, text/xml', 'Accept-Encoding': 'identity'})
                 response = conn.getresponse()
-                if response.status != 200:
-                    raise SourceError('HTTP status %s; redirects and challenges are not followed' % response.status)
                 if response.getheader('Content-Encoding', 'identity').lower() not in ('', 'identity'):
                     raise SourceError('unsupported content encoding')
                 data = response.read(MAX_BYTES + 1)
                 if len(data) > MAX_BYTES:
                     raise SourceError('response exceeds size limit')
-                return data
+                return response.status, response.getheader('Location'), data
             finally:
                 conn.close()
         except (OSError, ValueError, http.client.HTTPException) as exc:
             raise SourceError('request failed') from exc
 
-    def get(self, url, source):
-        url = canonical(url, source)
-        p = urllib.parse.urlsplit(url)
-        origin = 'https://' + p.hostname
+    def _robots(self, url):
+        origin = 'https://' + urllib.parse.urlsplit(url).hostname
         if origin not in self.robots:
-            data = self._request(origin + '/robots.txt')
+            status, _, data = self._fetch(origin + '/robots.txt')
+            if status != 200:
+                raise SourceError('robots.txt unavailable')
             try:
                 text = data.decode('utf-8-sig')
             except UnicodeError as exc:
@@ -117,11 +116,33 @@ class Client:
             delay = max(delay, rate.seconds / rate.requests)
         if delay > 60:
             raise SourceError('robots request interval exceeds supported limit')
-        if delay > DELAY:
-            wait = delay - (time.monotonic() - self.last_request.get(p.hostname, 0))
-            if wait > 0:
-                time.sleep(wait)
-        return self._request(url)
+        return delay
+
+    def get(self, url, source):
+        # Every hop is re-approved: host allowlist, HTTPS, public DNS and robots rules.
+        for _ in range(MAX_REDIRECTS):
+            url = canonical(url, source)
+            delay = self._robots(url)
+            if delay > DELAY:
+                wait = delay - (time.monotonic() - self.last_request.get(urllib.parse.urlsplit(url).hostname, 0))
+                if wait > 0:
+                    time.sleep(wait)
+            status, location, data = self._fetch(url)
+            if status in (301, 302, 303, 307, 308):
+                if not location:
+                    raise SourceError('redirect without target')
+                try:
+                    target = canonical(urllib.parse.urljoin(url, location), source)
+                except SourceError as exc:
+                    raise SourceError('redirect leaves the approved source') from exc
+                if target == url:
+                    raise SourceError('redirect loop')
+                url = target
+                continue
+            if status != 200:
+                raise SourceError('HTTP status %s; challenges are not followed' % status)
+            return data
+        raise SourceError('too many redirects')
 
 
 class Page(html.parser.HTMLParser):

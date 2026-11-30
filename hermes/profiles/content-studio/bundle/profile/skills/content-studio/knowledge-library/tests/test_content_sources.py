@@ -22,32 +22,60 @@ class SourceTests(unittest.TestCase):
         answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('8.8.8.8', 443)), (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 443))]
         with patch.object(sources.socket, 'getaddrinfo', return_value=answer), patch.object(sources, 'PinnedHTTPS') as connection:
             with self.assertRaises(sources.SourceError):
-                sources.Client()._request('https://juejin.cn/a')
+                sources.Client()._fetch('https://juejin.cn/a')
             connection.assert_not_called()
 
-    def test_http_redirect_and_oversized_response_are_rejected(self):
+    def test_oversized_response_is_rejected(self):
         class Response:
-            status = 302
+            status = 200
             def getheader(self, name, default=None): return default
             def read(self, size): return b'x' * size
-        response = Response()
         connection = unittest.mock.MagicMock()
-        connection.getresponse.return_value = response
+        connection.getresponse.return_value = Response()
         answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('8.8.8.8', 443))]
         with patch.object(sources.socket, 'getaddrinfo', return_value=answer), patch.object(sources, 'PinnedHTTPS', return_value=connection):
             with self.assertRaises(sources.SourceError):
-                sources.Client()._request('https://juejin.cn/a')
-            response.status = 200
-            with self.assertRaises(sources.SourceError):
-                sources.Client()._request('https://juejin.cn/a')
+                sources.Client()._fetch('https://juejin.cn/a')
+
+    def test_same_host_redirect_is_revalidated_then_followed(self):
+        calls = []
+        def fake_fetch(url):
+            calls.append(url)
+            if url == 'https://juejin.cn/old':
+                return 301, 'https://juejin.cn/new', b''
+            return 200, None, b'final'
+        client = sources.Client()
+        client._fetch = fake_fetch
+        client.robots['https://juejin.cn'] = unittest.mock.MagicMock(can_fetch=lambda *args: True, crawl_delay=lambda *args: None, request_rate=lambda *args: None)
+        self.assertEqual(client.get('https://juejin.cn/old', 'juejin'), b'final')
+        self.assertEqual(calls, ['https://juejin.cn/old', 'https://juejin.cn/new'])
+
+    def test_cross_host_redirect_is_rejected(self):
+        client = sources.Client()
+        client._fetch = lambda url: (302, 'https://evil.test/landing', b'') if url == 'https://juejin.cn/a' else (200, None, b'x')
+        with self.assertRaises(sources.SourceError):
+            client.get('https://juejin.cn/a', 'juejin')
+
+    def test_redirect_loop_and_missing_target_fail_closed(self):
+        client = sources.Client()
+        client._fetch = lambda url: (301, url, b'')
+        client.robots['https://juejin.cn'] = unittest.mock.MagicMock(can_fetch=lambda *args: True, crawl_delay=lambda *args: None, request_rate=lambda *args: None)
+        with self.assertRaises(sources.SourceError):
+            client.get('https://juejin.cn/a', 'juejin')
+        client._fetch = lambda url: (302, None, b'')
+        with self.assertRaises(sources.SourceError):
+            client.get('https://juejin.cn/a', 'juejin')
 
     def test_robots_denied_and_unavailable_fail_closed(self):
         client = sources.Client()
-        with patch.object(client, '_request', return_value=b'User-agent: *\nDisallow: /private\n') as request:
+        with patch.object(client, '_fetch', return_value=(200, None, b'User-agent: *\nDisallow: /private\n')) as fetch:
             with self.assertRaises(sources.SourceError):
                 client.get('https://juejin.cn/private/a', 'juejin')
-            self.assertEqual(request.call_count, 1)
-        with patch.object(sources.Client, '_request', return_value=b'<html>captcha</html>'):
+            self.assertEqual(fetch.call_count, 1)
+        with patch.object(sources.Client, '_fetch', return_value=(200, None, b'<html>captcha</html>')):
+            with self.assertRaises(sources.SourceError):
+                sources.Client().get('https://juejin.cn/a', 'juejin')
+        with patch.object(sources.Client, '_fetch', return_value=(404, None, b'')):
             with self.assertRaises(sources.SourceError):
                 sources.Client().get('https://juejin.cn/a', 'juejin')
 
