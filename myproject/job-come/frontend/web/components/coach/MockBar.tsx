@@ -109,12 +109,19 @@ export function MockBar({ sessionId, conversation, progress: reader, onEnded }: 
   }
 
   return (
-    <div className="card-sunken flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 text-xs">
-      <span className="font-semibold text-ink-900">{text.position}</span>
-      {text.stage ? <span className="badge badge-brand">{text.stage}</span> : null}
-      {elapsed ? <span className="tabular-nums text-ink-500">已用 {elapsed}</span> : null}
-      {progress.skipped > 0 ? <span className="text-ink-500">已跳过 {progress.skipped} 题</span> : null}
-      <span className="ml-auto flex flex-wrap items-center gap-2">
+    <div className="jc-mock-bar card-sunken flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 text-xs">
+      {/* Where the interview stands, in one group. On a phone the stylesheet gives it a row of
+          its own, so the controls below can never break this line in the middle -- the candidate
+          reads it while answering. */}
+      <span className="jc-mock-bar-status flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="font-semibold text-ink-900">{text.position}</span>
+        {text.stage ? <span className="badge badge-brand">{text.stage}</span> : null}
+        {elapsed ? <span className="tabular-nums text-ink-500">已用 {elapsed}</span> : null}
+        {progress.skipped > 0 ? <span className="text-ink-500">已跳过 {progress.skipped} 题</span> : null}
+      </span>
+      {/* Skip, swap and end. On a phone they take a second row and grow to fill it; see
+          `.jc-mock-bar-actions` in app/globals.css for why the width is not decided here. */}
+      <span className="jc-mock-bar-actions ml-auto flex flex-wrap items-center gap-2">
         {confirming ? (
           <>
             <span className="text-ink-600">现在结束面试？</span>
