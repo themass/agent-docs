@@ -125,20 +125,25 @@ export default function ApplicationsPage() {
               }
             />
           ) : (
-            <div className="scroll-area -mx-1 flex gap-3 overflow-x-auto px-1 pb-3">
+            // Phone: one full-width column, no sideways scroll and no per-column
+            // scrollbar. A thumb cannot tell "pan the board" from "scroll this column",
+            // and the two gestures are the same swipe here. From sm the rail returns.
+            <div className="scroll-area -mx-1 flex flex-col gap-3 px-1 pb-3 sm:flex-row sm:overflow-x-auto">
               {COLUMNS.map((col) => {
                 const items = rows.filter((r) => (r.status ?? "evaluated") === col.id);
                 return (
                   <section
                     key={col.id}
-                    className="card flex w-[240px] shrink-0 flex-col overflow-hidden"
+                    className="card flex w-full shrink-0 flex-col overflow-hidden sm:w-[240px]"
                   >
                     <span className={`h-0.5 w-full shrink-0 ${col.accent}`} aria-hidden />
                     <h2 className="flex shrink-0 items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold text-ink-800">
                       {col.label}
                       <span className="badge badge-neutral tabular-nums">{items.length}</span>
                     </h2>
-                    <ul className="scroll-area max-h-[60vh] space-y-2 overflow-y-auto px-2 pb-2">
+                    {/* Stacked, the column is the page: no second scrollbar. From sm
+                        it becomes a rail again and caps its own height. */}
+                    <ul className="scroll-area max-h-none space-y-2 px-2 pb-2 sm:max-h-[60vh] sm:overflow-y-auto">
                       {items.map((r) => (
                         <ApplicationCard
                           key={r.id}

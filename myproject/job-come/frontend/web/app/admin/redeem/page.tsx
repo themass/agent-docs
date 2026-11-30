@@ -488,8 +488,10 @@ export default function AdminRedeemPage() {
           ) : null}
         </ul>
 
-        <div className="hidden max-h-[70vh] min-h-[22rem] overflow-auto sm:block">
-          <table className="w-full border-collapse text-sm">
+        {/* Below sm the card list above replaces this entirely. Between sm and the
+            eight columns' floor width the box scrolls sideways. */}
+        <div className="scroll-area hidden max-h-[70vh] min-h-[22rem] overflow-y-auto overflow-x-auto sm:block">
+          <table className="w-full min-w-[56rem] border-collapse text-sm">
             <thead className="sticky top-0 z-10 bg-surface-sunken text-xs text-ink-500">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">兑换码</th>

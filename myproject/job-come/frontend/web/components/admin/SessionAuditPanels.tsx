@@ -210,8 +210,11 @@ function ParamTable({ parameters }: { parameters: Record<string, unknown> }) {
   if (names.length === 0) {
     return <p className="text-xs text-ink-500">无参数 schema</p>;
   }
+  // Tool parameter names are long English identifiers; three columns still overflow a
+  // phone-width audit panel, and the description column must not be cut off.
   return (
-    <table className="w-full text-left text-xs">
+    <div className="overflow-x-auto">
+    <table className="w-full min-w-[24rem] text-left text-xs">
       <thead>
         <tr className="text-ink-500">
           <th className="py-1 pr-2 font-medium">参数</th>
@@ -232,6 +235,7 @@ function ParamTable({ parameters }: { parameters: Record<string, unknown> }) {
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 

@@ -420,7 +420,9 @@ export function ProfileOverview({
               </div>
             ) : null}
           </div>
-          <div className="grid shrink-0 grid-cols-3 gap-2.5 lg:min-w-[260px]">
+          {/* One column until sm: three stat cards across 375px leaves ~110px per
+              card, and "工作经历" under a 24px number stops reading as one unit. */}
+          <div className="grid shrink-0 grid-cols-1 gap-2.5 sm:grid-cols-3 lg:min-w-[260px]">
             <StatCard label="工作经历" value={payload.experiences.length} />
             <StatCard label="教育背景" value={payload.education.length} />
             <StatCard label="经验年限" value={years != null ? `${years}年` : "—"} />

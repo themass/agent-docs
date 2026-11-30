@@ -10,6 +10,12 @@ import {
 import { createPortal } from "react-dom";
 
 import { useAuth } from "@/lib/auth/AuthProvider";
+import {
+  clampPosition,
+  defaultPosition,
+  ICON_SIZE,
+  type Position,
+} from "@/lib/feedback/launcher-position";
 
 /**
  * Floating, draggable entry point into `/feedback`.
@@ -27,51 +33,23 @@ import { useAuth } from "@/lib/auth/AuthProvider";
  */
 
 const STORAGE_KEY = "jc_feedback_launcher_pos_v2";
-const ICON_SIZE = 44;
-const VIEWPORT_PAD = 12;
-/** Agent composer dock (textarea + actions) plus gap so the FAB sits just above it. */
-const ABOVE_AGENT_COMPOSER_PX = 168;
 // Pointer travel below this, in either axis, still counts as a click. Real
 // drags move tens of pixels; this only absorbs the jitter a trackpad click
 // introduces, so a tap never gets silently eaten as a "drag".
 const DRAG_THRESHOLD = 4;
 
-type Position = { x: number; y: number };
-
-// Bottom-right, above the agent input dock (~lower half of the viewport). Still
-// draggable; only the first-visit default moved from the old top-right corner.
-function defaultPosition(): Position {
-  if (typeof window === "undefined") {
-    return { x: 24, y: 480 };
-  }
-  const x = Math.max(VIEWPORT_PAD, window.innerWidth - ICON_SIZE - VIEWPORT_PAD);
-  const y = Math.max(
-    VIEWPORT_PAD + 56,
-    window.innerHeight - ICON_SIZE - ABOVE_AGENT_COMPOSER_PX,
-  );
-  return { x, y };
-}
-
-function clamp(pos: Position): Position {
-  if (typeof window === "undefined") return pos;
-  const maxX = Math.max(VIEWPORT_PAD, window.innerWidth - ICON_SIZE - VIEWPORT_PAD);
-  const maxY = Math.max(VIEWPORT_PAD, window.innerHeight - ICON_SIZE - VIEWPORT_PAD);
-  return {
-    x: Math.min(Math.max(VIEWPORT_PAD, pos.x), maxX),
-    y: Math.min(Math.max(VIEWPORT_PAD, pos.y), maxY),
-  };
-}
-
 function loadPosition(): Position {
-  if (typeof window === "undefined") return defaultPosition();
+  const viewport = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultPosition();
+    if (!raw) return defaultPosition(viewport);
     const parsed = JSON.parse(raw) as Partial<Position>;
-    if (typeof parsed.x !== "number" || typeof parsed.y !== "number") return defaultPosition();
-    return clamp(parsed as Position);
+    if (typeof parsed.x !== "number" || typeof parsed.y !== "number") {
+      return defaultPosition(viewport);
+    }
+    return clampPosition(parsed as Position, viewport);
   } catch {
-    return defaultPosition();
+    return defaultPosition(viewport);
   }
 }
 
@@ -97,7 +75,11 @@ export function FeedbackLauncher() {
   useEffect(() => {
     setPos(loadPosition());
     function onResize() {
-      setPos((p) => (p ? clamp(p) : p));
+      // Re-clamped on resize: a window that shrinks to phone width has to push the
+      // button back out of the composer band, not leave it where the desktop put it.
+      setPos((p) =>
+        p ? clampPosition(p, { innerWidth: window.innerWidth, innerHeight: window.innerHeight }) : p,
+      );
     }
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -119,7 +101,12 @@ export function FeedbackLauncher() {
       setDragging(true);
     }
     if (!drag.moved) return;
-    setPos(clamp({ x: drag.originX + dx, y: drag.originY + dy }));
+    setPos(
+      clampPosition(
+        { x: drag.originX + dx, y: drag.originY + dy },
+        { innerWidth: window.innerWidth, innerHeight: window.innerHeight },
+      ),
+    );
   }
 
   function onPointerUp(e: ReactPointerEvent<HTMLButtonElement>) {

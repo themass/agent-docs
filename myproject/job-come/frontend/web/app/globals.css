@@ -591,6 +591,95 @@ h1, h2, h3, h4 {
   letter-spacing: 0.22em;
 }
 
+/*
+ * Phone and small-tablet: one column instead of two.
+ *
+ * `ResizableSplitPane` guarantees the chat panel at least 300px (`MIN_WIDTH`), because a
+ * narrower composer is unusable. On a 375px viewport that guarantee is the bug: the
+ * content column keeps ~50px, which is neither readable nor operable. No clamp constant
+ * fixes it -- at that width there is no pair of columns that both work -- so below the
+ * threshold the two panes stack and the chat panel stops being a column at all.
+ *
+ * Viewport media query rather than `@container`, unlike `.studio-columns` above. The
+ * decision here is "is there a phone-sized screen", and the pane's own container is the
+ * whole viewport width anyway (`main:has(.jc-workbench-surface)` removes the max width).
+ * A container query would additionally make the split a container, and containment
+ * changes fixed-position containment: `PhotoCropDialog` and the membership dialog are
+ * rendered inside the content pane and are `position: fixed`. Proven by reading, not
+ * guessed: `main:has(…)` above and `.studio-columns` coexist, and Tailwind `fixed`
+ * overlays appear correctly inside `.studio-columns` in the e2e screenshots.
+ *
+ * The width itself arrives as `--jc-split-width` from the component's inline style; the
+ * rule below is what decides whether it applies. That indirection is deliberate -- an
+ * inline `width` would outrank this rule and leave the stacked pane 300-420px wide.
+ *
+ * 48rem matches `.studio-columns`: the same "room for a document plus a working rail"
+ * judgement, so the two layouts flip at the same width instead of disagreeing about
+ * where a phone stops.
+ */
+/*
+ * Wide screens: the pane is exactly as wide as the drag left it. This rule is what makes
+ * the inline `--jc-split-width` do anything at all — the component deliberately stops
+ * setting `width` itself, because an inline width cannot be overridden by the narrow
+ * rule below.
+ */
+.jc-split-side {
+  width: var(--jc-split-width);
+}
+
+@media (max-width: 47.9375rem) {
+  .jc-split {
+    flex-direction: column;
+  }
+
+  /* Document first: reading what the agent is talking about is the primary motion, the
+     composer is the thing reached for repeatedly. Both panes stay *bounded*, which is
+     what the content side already assumes (`leftScrollable={false}`: the studio step
+     shells bring their own scroll areas and need a height to scroll within). */
+  .jc-split-main {
+    flex: 0 0 auto;
+    /* The chat pane keeps the rest of the viewport, so the composer stays on screen
+       instead of being pushed below the fold. */
+    max-height: 55vh;
+    min-height: 10rem;
+    border-bottom: 1px solid var(--app-border);
+  }
+
+  .jc-split-side {
+    /* Release the resizable pixel width -- see the note above. */
+    width: auto;
+    flex: 1 1 auto;
+    min-height: 0;
+    border-left: 0;
+    border-top: 1px solid var(--app-border);
+  }
+
+  /* A pointer-drag handle cannot be operated by a finger, and with the panes stacked
+     there is no edge left to drag. */
+  .jc-split [role="separator"] {
+    display: none;
+  }
+
+  /* The collapsed strip becomes a full-width bar. Vertical writing mode is what lets a
+     44px *column* hold a label; a 44px *row* would clip that same label away. */
+  .agent-rail-collapsed {
+    width: 100%;
+    min-height: 2.75rem;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.75rem;
+    border-top: 1px solid var(--app-border);
+    border-left: 0;
+    padding: 0.625rem 0.75rem;
+  }
+
+  .agent-rail-label {
+    writing-mode: horizontal-tb;
+    flex: 1 1 auto;
+    letter-spacing: 0.12em;
+  }
+}
+
 @keyframes shimmer {
   100% {
     transform: translateX(100%);

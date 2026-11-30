@@ -28,5 +28,28 @@ export default defineConfig({
     video: "retain-on-failure",
     actionTimeout: 30_000,
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      // The phone checks are scoped to their own project below. Without this, every
+      // login-driven spec would run a second time at 375px — double the wall clock, and
+      // a hard failure on any machine that has no JC_E2E_PASSWORD.
+      testIgnore: "mobile.spec.ts",
+    },
+    {
+      name: "mobile",
+      // 375px is the width the phone-layout audit measured against. The viewport is
+      // spelled out rather than trusted to a descriptor: Playwright's own `iPhone SE`
+      // entry is 320px here, and the 375px one is `iPhone SE (3rd gen)` — a name is a
+      // poor place to pin the number a contract is written in.
+      use: {
+        ...devices["iPhone SE (3rd gen)"],
+        viewport: { width: 375, height: 667 },
+        // Signed out on purpose; see e2e/mobile.spec.ts.
+        storageState: undefined,
+      },
+      testMatch: "mobile.spec.ts",
+    },
+  ],
 });

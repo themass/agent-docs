@@ -84,10 +84,10 @@ export function ResizableSplitPane({
   return (
     <div
       ref={rootRef}
-      className={`flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl border border-surface-border bg-surface shadow-panel ${className}`}
+      className={`jc-split flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl border border-surface-border bg-surface shadow-panel ${className}`}
     >
       <section
-        className={`scroll-area min-h-0 min-w-0 flex-1 bg-surface-sunken ${
+        className={`jc-split-main scroll-area min-h-0 min-w-0 flex-1 bg-surface-sunken ${
           leftScrollable ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"
         }`}
       >
@@ -124,11 +124,19 @@ export function ResizableSplitPane({
         Hiding keeps the stream, the thread and the composer draft alive, which is what
         "collapse" has to mean for a panel that is doing something.
       */}
+      {/*
+        The number lives here; *whether it applies* lives in `app/globals.css`.
+        `--jc-split-width` is set inline, and `.jc-split-side { width: var(--jc-split-width) }`
+        reads it. An inline `width` would outrank the narrow-screen rule that releases the
+        column, so at 375px the chat pane would keep its 300px floor and the content would
+        be squeezed to nothing. Keeping the declaration in the stylesheet is what lets the
+        stacked layout exist without a second resize listener here.
+      */}
       <aside
-        className={`min-h-0 shrink-0 flex-col border-l border-surface-border bg-surface ${
+        className={`jc-split-side min-h-0 shrink-0 flex-col border-l border-surface-border bg-surface ${
           collapsed ? "hidden" : "flex"
         }`}
-        style={{ width: panelWidth }}
+        style={{ "--jc-split-width": `${panelWidth}px` } as React.CSSProperties}
       >
         {right}
       </aside>

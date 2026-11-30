@@ -104,7 +104,7 @@ export default function AdminUsersPage() {
             {loading ? "加载中…" : `共 ${total} 位用户`}
           </p>
         </div>
-        <form onSubmit={onSearchSubmit} className="ml-auto flex items-center gap-2">
+        <form onSubmit={onSearchSubmit} className="ml-auto flex flex-wrap items-center gap-2">
           <input
             type="search"
             value={search}
@@ -124,8 +124,10 @@ export default function AdminUsersPage() {
         </p>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-surface-border bg-surface shadow-card">
-        <table className="w-full border-collapse text-sm">
+      {/* overflow-x-auto because eight columns cannot fit 375px; the table keeps a
+          floor width below so the box scrolls instead of crushing every cell. */}
+      <div className="scroll-area min-h-0 flex-1 overflow-y-auto overflow-x-auto rounded-xl border border-surface-border bg-surface shadow-card">
+        <table className="w-full min-w-[52rem] border-collapse text-sm">
           <thead className="sticky top-0 z-10 bg-surface-sunken text-xs text-ink-500">
             <tr>
               <SortableTh columnKey="email" label="邮箱" sort={sort} onSort={onSort} />

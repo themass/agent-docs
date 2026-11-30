@@ -170,8 +170,8 @@ export default function AdminFeedbackPage() {
         </p>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-surface-border bg-surface shadow-card">
-        <table className="w-full border-collapse text-sm">
+      <div className="scroll-area min-h-0 flex-1 overflow-y-auto overflow-x-auto rounded-xl border border-surface-border bg-surface shadow-card">
+        <table className="w-full min-w-[46rem] border-collapse text-sm">
           <thead className="sticky top-0 z-10 bg-surface-sunken text-xs text-ink-500">
             <tr>
               <SortableTh columnKey="title" label="标题" sort={sort} onSort={onSort} />

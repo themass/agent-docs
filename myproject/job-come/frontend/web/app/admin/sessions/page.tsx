@@ -139,12 +139,12 @@ function AdminSessionsInner() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-surface-sunken shadow-card ring-1 ring-inset ring-surface-border">
-      <div className="flex shrink-0 items-center gap-3 border-b border-surface-border bg-surface px-4 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-surface-border bg-surface px-4 py-2">
         <div className="min-w-0">
           <h1 className="text-sm font-semibold text-ink-900">Session 审计</h1>
           <p className="text-xs text-ink-500">Turn 日志 · Checkpoint prompt · MCP / Tool / Skill</p>
         </div>
-        <form onSubmit={onSearchSubmit} className="ml-auto flex items-center gap-2">
+        <form onSubmit={onSearchSubmit} className="ml-auto flex flex-wrap items-center gap-2">
           <input
             type="search"
             value={search}
@@ -187,8 +187,11 @@ function AdminSessionsInner() {
         </p>
       ) : null}
 
-      <div className="flex min-h-0 flex-1">
-        <aside className="w-72 shrink-0 overflow-y-auto border-r border-surface-border bg-surface">
+      {/* Below md the 18rem rail would leave ~145px for the detail panel, which is
+          where the actual audit content lives. So the rail becomes a full-width strip
+          with its own bounded scroll, and the detail panel gets the whole column. */}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <aside className="scroll-area max-h-64 w-full shrink-0 overflow-y-auto border-b border-surface-border bg-surface md:max-h-none md:w-72 md:border-b-0 md:border-r">
           <p className="sticky top-0 z-10 border-b border-surface-border bg-surface px-3 py-2 text-xs text-ink-500">
             {loading ? "加载中…" : `${sessions.length} / ${total} sessions`}
           </p>

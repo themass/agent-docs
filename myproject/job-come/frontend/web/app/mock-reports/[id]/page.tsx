@@ -47,7 +47,9 @@ const SEVERITY_LABEL: Record<string, { text: string; tone: string }> = {
 
 function ScoreRow({ scores }: { scores: MockReportQuestion["scores"] }) {
   return (
-    <dl className="grid grid-cols-5 gap-2 text-center text-xs">
+    // Two columns on a phone: five tiles at 375px are ~66px each, and the Chinese
+    // labels wrap to three lines while the numbers stop lining up.
+    <dl className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-5">
       {Object.entries(DIMENSION_LABEL).map(([key, label]) => {
         const value = scores[key];
         return (
@@ -385,7 +387,7 @@ export default function MockReportPage() {
 
       <section className="card p-5">
         <h2 className="text-sm font-semibold text-ink-900">各维度得分</h2>
-        <dl className="mt-3 grid grid-cols-5 gap-2 text-center">
+        <dl className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-5">
           {averages.map((item) => (
             <div key={item.key} className="rounded-md bg-ink-50 px-2 py-3">
               <dt className="text-xs text-ink-500">{item.label}</dt>

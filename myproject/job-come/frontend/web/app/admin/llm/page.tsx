@@ -421,8 +421,10 @@ export default function AdminLlmPage() {
         </p>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-surface-border bg-surface shadow-card">
-        <table className="w-full border-collapse text-sm">
+      {/* Twelve columns: at any phone or small-tablet width this has to scroll
+          sideways, and the floor width is what makes it scroll rather than wrap. */}
+      <div className="scroll-area min-h-0 flex-1 overflow-y-auto overflow-x-auto rounded-xl border border-surface-border bg-surface shadow-card">
+        <table className="w-full min-w-[68rem] border-collapse text-sm">
           <thead className="sticky top-0 z-10 bg-surface-sunken text-xs text-ink-500">
             <tr>
               <SortableTh columnKey="created_at" label="时间" sort={sort} onSort={onSort} />
