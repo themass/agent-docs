@@ -5,14 +5,36 @@
  * 把视图路由到这里；"查看等候室" = store.dismissResult()，守卫自动回 waiting。
  */
 import { computed, watch } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
 import { COIN_REASON_LABELS, TIERS, tierLabel, type GameResult } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
 import { SEAT_COLORS } from '../../board-model'
 import { useRouteGuard } from '../../use-route-guard'
+import { INTERSTITIAL_AD_UNIT_ID } from '../../config'
+import { INTERSTITIAL_KEY, bumpGames, interstitialDue, showInterstitial, type InterstitialStat } from '../../ads/rewarded'
+import { getItem, setItem } from '../../net/storage-mp'
 
 const { store, socket } = ensureSession()
 const s = store.state
 useRouteGuard('result')
+
+// 插屏计数（§廿二.4）：每次进结算 = 一局完成（onLoad：dismiss 后不会重开同一结算，
+// 而 onShow 会在小程序从后台回前台时再触发——那不该计数）
+onLoad(() => {
+  const prev = readStat()
+  setItem(INTERSTITIAL_KEY, JSON.stringify(bumpGames(prev)))
+})
+
+function readStat(): InterstitialStat | null {
+  const raw = getItem(INTERSTITIAL_KEY)
+  if (!raw) return null
+  try {
+    const v = JSON.parse(raw) as InterstitialStat
+    return typeof v.games === 'number' && typeof v.lastShownAtMs === 'number' ? v : null
+  } catch {
+    return null
+  }
+}
 
 const result = computed<GameResult | null>(() => s.table?.lastResult ?? null)
 const myRank = computed(() => result.value?.ranking.find((r) => r.playerId === s.playerId)?.rank ?? null)
@@ -76,6 +98,12 @@ function dismiss() {
 }
 
 function leave() {
+  // §廿二.4：插屏只在这里（结算 → 返回大厅）触发，本地频控 ≥3 局 && ≥5min
+  const stat = readStat()
+  if (interstitialDue(stat, Date.now())) {
+    showInterstitial(INTERSTITIAL_AD_UNIT_ID)
+    setItem(INTERSTITIAL_KEY, JSON.stringify({ games: 0, lastShownAtMs: Date.now() }))
+  }
   if (!s.roomClosed) socket.send({ type: 'leaveRoom' })
   store.resetToLobby() // 守卫把我们从任何页带回大厅
 }

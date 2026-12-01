@@ -4,11 +4,13 @@
  * 底部当日配额余量让玩家对"今天还能拿多少"有数。
  * Task 22 的激励视频入口挂在本页（看广告得金币）。
  */
-import { computed } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { computed, ref } from 'vue'
+import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { COIN, COIN_REASON_LABELS } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
 import { useAwayGuard } from '../../use-route-guard'
+import { REWARDED_AD_UNIT_ID } from '../../config'
+import { watchRewarded, type RewardOutcome } from '../../ads/rewarded'
 
 const { store, socket } = ensureSession()
 const s = store.state
@@ -20,6 +22,47 @@ const daily = computed(() => cl.value?.daily ?? null)
 function refresh(): void {
   socket.send({ type: 'coinRequest' })
 }
+
+// ---------- 看广告得金币（Task 22 弱信任两段式） ----------
+const adBusy = ref(false)
+let offRaw: (() => void) | null = null
+let challengeCb: ((c: string) => void) | null = null
+
+async function watchAd(): Promise<void> {
+  if (adBusy.value) return
+  adBusy.value = true
+  // 一次性 challenge 订阅；页面隐藏也要退订，避免跨页错投
+  offRaw = socket.onRaw((evt, data) => {
+    if (evt !== 'ad.challenge') return
+    const c = typeof data.challenge === 'string' ? data.challenge : null
+    if (c !== null && challengeCb !== null) challengeCb(c)
+  })
+  const outcome: RewardOutcome = await watchRewarded(
+    {
+      createAd: () =>
+        (globalThis as unknown as { wx: { createRewardedVideoAd: (o: { adUnitId: string }) => WxAdLike } }).wx
+          .createRewardedVideoAd({ adUnitId: REWARDED_AD_UNIT_ID }),
+      sendCmd: (cmd, data) => socket.sendCmd(cmd, data),
+      onChallenge: (cb) => {
+        challengeCb = cb
+        return () => (challengeCb = null)
+      },
+      toast: (msg) => uni.showToast({ title: msg, icon: 'none' }),
+    },
+    Date.now(),
+  )
+  offRaw?.()
+  offRaw = null
+  challengeCb = null
+  adBusy.value = false
+  if (outcome === 'rewarded') refresh() // 余额经 coins.now 推送，明细重拉对齐
+}
+
+const unbindHide = onHide(() => {
+  offRaw?.()
+  offRaw = null
+})
+onUnload(unbindHide)
 
 onShow(refresh) // 打开即拉（账本变动服务端只推余额，明细要靠快照）
 
@@ -60,6 +103,10 @@ function reasonIcon(reason: string): string {
       <text v-if="cl && (cl.entries?.length ?? 0) === 0" class="muted small">还没有金币流水。</text>
       <text v-if="!cl" class="muted small">正在加载账本…</text>
     </view>
+
+    <button class="btn primary ad-btn" :disabled="adBusy" @tap="watchAd">
+      {{ adBusy ? '加载中…' : '▶ 看广告得金币' }}
+    </button>
 
     <view v-if="daily" class="caps muted">
       <text>完成对局 {{ daily.gameGrants }}/{{ COIN.DAILY_GAME_MAX }}</text>
@@ -167,6 +214,14 @@ function reasonIcon(reason: string): string {
 }
 .btn.ghost {
   background: transparent;
+}
+.ad-btn {
+  background: $pd-warn;
+  color: #06222b;
+  border: none;
+}
+.ad-btn[disabled] {
+  opacity: 0.5;
 }
 .muted {
   color: $pd-ink-soft;

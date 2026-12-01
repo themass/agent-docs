@@ -24,7 +24,11 @@ export type SocketStatus = 'connecting' | 'open' | 'closed' | 'superseded'
 
 export type SocketHandle = {
   send(msg: ClientMessage): void
+  /** 广告两段式等 shared 联合类型之外的命令（cmd 面以 GameHub 为准） */
+  sendCmd(cmd: string, data: Json): void
   onMessage(cb: (m: ServerMessage) => void): void
+  /** 未映射进 ServerMessage 的原始事件（ad.challenge）；返回退订函数 */
+  onRaw(cb: (evt: string, data: AnyJson) => void): () => void
   close(): void
   status: Ref<SocketStatus>
 }
@@ -185,7 +189,8 @@ export function fromEvt(evt: string, d: AnyJson, auth: { authed: boolean }): Ser
     case 'error':
       return [{ type: 'error', code: mapErrorCode(d.code, d.message ?? ''), message: d.message }]
     default:
-      console.warn('未映射的服务端事件', evt, d)
+      // ad.challenge 由 rawListeners 消费（广告两段式），不报警
+      if (evt !== 'ad.challenge') console.warn('未映射的服务端事件', evt, d)
       return []
   }
 }
@@ -226,6 +231,7 @@ export function connectMpSocket(
   const later = opts.setTimeoutImpl ?? ((fn, ms) => setTimeout(fn, ms))
   const status = ref<SocketStatus>('connecting')
   const listeners: ((m: ServerMessage) => void)[] = []
+  const rawListeners: ((evt: string, data: AnyJson) => void)[] = []
   let delay = 1000
   let stopped = false
   let seq = 0
@@ -256,6 +262,7 @@ export function connectMpSocket(
         return
       }
       if (typeof m.evt !== 'string') return
+      for (const l of rawListeners) l(m.evt, m.data ?? {}) // 广告等原始事件先广播
       for (const out of fromEvt(m.evt, m.data ?? {}, auth)) for (const l of listeners) l(out)
       if (auth.authed) everAuthed = true
     })
@@ -282,8 +289,18 @@ export function connectMpSocket(
       const c = toCmd(msg)
       if (c) sendRaw(c)
     },
+    sendCmd(cmd, data) {
+      sendRaw({ cmd, data })
+    },
     onMessage(cb) {
       listeners.push(cb)
+    },
+    onRaw(cb) {
+      rawListeners.push(cb)
+      return () => {
+        const i = rawListeners.indexOf(cb)
+        if (i >= 0) rawListeners.splice(i, 1)
+      }
     },
     close() {
       stopped = true
