@@ -8,7 +8,8 @@
  */
 import { createGameStore, type GameStore } from './store'
 import { connectMpSocket, getVpnToken, type SocketHandle } from './socket-mp'
-import { WS_URL } from '../config'
+import { delItem } from './storage-mp'
+import { VPN_TOKEN_KEY, WS_URL } from '../config'
 
 let store: GameStore | null = null
 let socket: SocketHandle | null = null
@@ -31,4 +32,5 @@ export function destroySession(): void {
   socket?.close()
   socket = null
   store = null
+  delItem(VPN_TOKEN_KEY)
 }

@@ -36,3 +36,25 @@ export function useRouteGuard(self: View, zone: Capacity | null | Ref<Capacity |
   onShow(check)
   onUnload(() => stop?.())
 }
+
+/**
+ * 工具页（我的/金币）守卫：这类页不在 routeView 的世界观里（叠在 lobby 上），
+ * 只要路由结果落进对局链（waiting/place/play/result）就把用户接走，
+ * lobby/zone 状态下留在本页。
+ */
+const IN_GAME: View[] = ['waiting', 'place', 'play', 'result']
+export function useAwayGuard(): void {
+  const { store } = ensureSession()
+  let stop: WatchStopHandle | null = null
+  const check = () => {
+    const v = routeView(store.state, null)
+    if (!IN_GAME.includes(v)) return
+    uni.redirectTo({ url: ROUTES[v] })
+  }
+  onLoad(() => {
+    check()
+    stop = watch(() => [store.state.table, store.state.game, store.state.kicked], check)
+  })
+  onShow(check)
+  onUnload(() => stop?.())
+}

@@ -1,0 +1,265 @@
+<script setup lang="ts">
+/**
+ * 结算页（§6.6 屏 8）：H5 ResultSheet 的全屏版。翻牌逐名 120ms stagger 走 CSS。
+ * routeView 在 phase=waiting && lastResult && 我在榜上 && !resultDismissed 时
+ * 把视图路由到这里；"查看等候室" = store.dismissResult()，守卫自动回 waiting。
+ */
+import { computed, watch } from 'vue'
+import { COIN_REASON_LABELS, TIERS, tierLabel, type GameResult } from '@plane-duel/shared'
+import { ensureSession } from '../../net/session'
+import { SEAT_COLORS } from '../../board-model'
+import { useRouteGuard } from '../../use-route-guard'
+
+const { store, socket } = ensureSession()
+const s = store.state
+useRouteGuard('result')
+
+const result = computed<GameResult | null>(() => s.table?.lastResult ?? null)
+const myRank = computed(() => result.value?.ranking.find((r) => r.playerId === s.playerId)?.rank ?? null)
+const total = computed(() => result.value?.ranking.length ?? 0)
+const botIds = computed(() => new Set(s.table?.lastResult?.botIds ?? []))
+const withBots = computed(() => botIds.value.size > 0)
+
+// 结算出现的一刻：震动反馈（音效包不做，见 duel.vue 注释）
+watch(
+  result,
+  (r) => {
+    if (r === null) return
+    const win = r.ranking.find((x) => x.playerId === s.playerId)?.rank === 1
+    uni.vibrateShort({ style: win ? 'heavy' : 'light', fail: () => {} })
+  },
+  { immediate: true },
+)
+
+const seatOf = (playerId: string): number => s.table!.seats.findIndex((x) => x?.playerId === playerId)
+const nickOf = (playerId: string): string => {
+  const nick = s.table!.seats.find((x) => x?.playerId === playerId)?.nickname ?? '玩家'
+  return botIds.value.has(playerId) ? `🤖 ${nick}` : nick
+}
+const colorOf = (playerId: string): string => {
+  const i = seatOf(playerId)
+  return SEAT_COLORS[i >= 0 ? i : 0]!
+}
+
+const coinFlash = computed(() => s.coinFlash)
+const coinNote = computed(() => {
+  const f = coinFlash.value
+  if (!f) return null
+  return `金币 ${f.delta > 0 ? '+' : ''}${f.delta} · ${COIN_REASON_LABELS[f.reason]}`
+})
+
+function roundText(r: { rank: number; eliminatedRound: number | null }): string {
+  if (r.eliminatedRound !== null) return `第 ${r.eliminatedRound} 轮`
+  return r.rank === 1 ? '存活' : '—'
+}
+
+function reasonText(): string {
+  if (!result.value) return ''
+  switch (result.value.reason) {
+    case 'head':
+      return '机头被击中'
+    case 'allPlanes':
+      return '全部飞机被击落'
+    case 'forfeit':
+      return '对手掉线或中途离开'
+    case 'lastStanding':
+      return '最后存活'
+  }
+}
+
+function rematch() {
+  socket.send({ type: 'setReady', ready: true, rulesVersion: s.table?.rulesVersion ?? 0 })
+}
+
+function dismiss() {
+  store.dismissResult() // resultDismissed=true → routeView 回等候室
+}
+
+function leave() {
+  if (!s.roomClosed) socket.send({ type: 'leaveRoom' })
+  store.resetToLobby() // 守卫把我们从任何页带回大厅
+}
+</script>
+
+<template>
+  <view v-if="result" class="result">
+    <view class="sheet">
+      <text class="h1" :class="myRank === 1 ? 'win' : 'lose'">{{ myRank === 1 ? '胜利' : `第 ${myRank} 名` }}</text>
+      <text class="muted">{{ reasonText() }} · {{ total }} 人</text>
+
+      <view class="ranking">
+        <view
+          v-for="(r, i) in result.ranking"
+          :key="r.playerId"
+          class="flap"
+          :style="{ animationDelay: 120 * i + 'ms' }"
+          :class="{ me: r.playerId === s.playerId }"
+        >
+          <text class="rank">{{ r.rank }}</text>
+          <view class="dot" :style="{ background: colorOf(r.playerId) }" />
+          <text class="nick">{{ nickOf(r.playerId) }}</text>
+          <text class="stat muted">{{ roundText(r) }} · 命中 {{ r.hits }}</text>
+        </view>
+      </view>
+
+      <text v-if="withBots" class="bots muted">本局有电脑参与，不计段位</text>
+      <text
+        v-else-if="s.rankFlash"
+        class="rank-note"
+        :class="s.rankFlash.delta > 0 ? 'up' : s.rankFlash.delta < 0 ? 'down' : ''"
+      >
+        {{
+          s.rankFlash.delta > 0
+            ? `段位 +1 星 · ${TIERS[s.rankFlash.tier] ?? tierLabel(s.rankFlash.tier)} ${s.rankFlash.stars}★`
+            : s.rankFlash.delta < 0
+              ? `段位 −1 星 · ${TIERS[s.rankFlash.tier] ?? tierLabel(s.rankFlash.tier)} ${s.rankFlash.stars}★`
+              : '保星成功（连败保护或垫底保护）'
+        }}
+      </text>
+      <text v-if="coinNote" class="coin-note" :class="coinFlash && coinFlash.delta > 0 ? 'up' : 'down'">{{ coinNote }}</text>
+
+      <button v-if="!s.roomClosed" class="btn primary" @tap="rematch">再来一局</button>
+      <button v-if="!s.roomClosed" class="btn ghost" @tap="dismiss">查看等候室</button>
+      <button class="btn" :class="s.roomClosed ? 'primary' : 'ghost'" @tap="leave">返回大厅</button>
+    </view>
+  </view>
+</template>
+
+<style lang="scss" scoped>
+@import '../../styles/tokens.scss';
+.result {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $pd-space-6;
+  background: rgba(4, 8, 18, 0.72);
+}
+.sheet {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $pd-space-3;
+  padding: $pd-space-6 $pd-space-4;
+  border-radius: $pd-radius-card;
+  background: $pd-bg-card;
+  border: 1px solid $pd-grid-line;
+  text-align: center;
+}
+.h1 {
+  font-size: 34px;
+  letter-spacing: 0.16em;
+}
+.h1.win {
+  color: $pd-accent;
+}
+.h1.lose {
+  color: $pd-ink;
+}
+.ranking {
+  width: 100%;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: $pd-space-2;
+}
+/* §6.5 逐名翻牌：120ms stagger 绕顶边落下 */
+.flap {
+  transform-origin: top center;
+  animation: flap-in 300ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+  display: grid;
+  grid-template-columns: 24px 10px 1fr auto;
+  gap: $pd-space-2;
+  align-items: center;
+  padding: $pd-space-2 10px;
+  border-radius: $pd-radius-button;
+  background: $pd-bg-raised;
+  border: 1px solid $pd-grid-line;
+  font-size: 13px;
+  text-align: left;
+}
+.flap.me {
+  outline: 1px solid $pd-accent;
+}
+@keyframes flap-in {
+  from {
+    opacity: 0;
+    transform: perspective(600px) rotateX(-72deg);
+  }
+}
+.rank {
+  font-size: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: $pd-ink;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.nick {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: $pd-ink;
+}
+.stat {
+  font-size: 11px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bots {
+  font-size: $pd-font-caption;
+}
+.rank-note {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rank-note.up {
+  color: $pd-accent;
+}
+.rank-note.down {
+  color: $pd-kill;
+}
+.coin-note {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  animation: coin-pop 420ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.coin-note.up {
+  color: $pd-warn;
+}
+.coin-note.down {
+  color: $pd-kill;
+}
+@keyframes coin-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+}
+.btn {
+  width: 100%;
+  border-radius: $pd-radius-button;
+  background: $pd-bg-raised;
+  color: $pd-ink;
+  border: 1px solid $pd-hairline;
+  font-size: $pd-font-body;
+}
+.btn.primary {
+  background: $pd-accent;
+  color: $pd-on-accent;
+  border: none;
+}
+.btn.ghost {
+  background: transparent;
+}
+.muted {
+  color: $pd-ink-soft;
+}
+</style>
