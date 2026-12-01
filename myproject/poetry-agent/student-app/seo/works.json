@@ -46,7 +46,7 @@
     },
     {
       "slug": "jing-ye-si",
-      "work_id": "work-jing-ye-si",
+      "work_id": null,
       "title": "静夜思",
       "author": "李白",
       "author_dates": "701—762",
@@ -76,7 +76,7 @@
     },
     {
       "slug": "chun-xiao",
-      "work_id": "work-chun-xiao",
+      "work_id": "work-t300-121",
       "title": "春晓",
       "author": "孟浩然",
       "author_dates": "689—740",

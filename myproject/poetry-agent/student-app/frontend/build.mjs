@@ -55,8 +55,6 @@ if (process.argv.includes('--web')) {
   rmSync(web, { recursive: true, force: true });
   mkdirSync(web, { recursive: true });
   for (const f of ['index.html', 'sw.js']) if (existsSync(join(here, f))) cpSync(join(here, f), join(web, f));
-  // PWA entry points live at the SITE ROOT (nginx routes them there explicitly: manifest needs
-  // application/manifest+json + no-cache, and start_url/icons in the manifest are root-relative).
   for (const f of ['manifest.webmanifest', 'icon.svg']) {
     const src = join(here, 'public', f);
     if (existsSync(src)) cpSync(src, join(web, f));
@@ -66,4 +64,36 @@ if (process.argv.includes('--web')) {
   cpSync(join(out, 'runtime'), join(web, 'dist', 'runtime'), { recursive: true });
   cpSync(join(out, 'platform-web'), join(web, 'dist', 'platform-web'), { recursive: true });
   console.log('assembled dist/web (point Capacitor webDir here; set public/runtime-config.js for the shell)');
+
+  // --base /app: 部署到站点子路径时,把 dist/web 里所有 root-relative 引用改挂到该前缀下。
+  // 线上 studio.sspacee.com 的 /app/ 由 Java :8888 直接服务,nginx 只把 /app/** 转给它;
+  // 未重写的 dist/web 一旦被拷上服务器,冷启动的 CSS/JS/manifest 会落到老师端 SPA 壳上
+  // (返回 200 text/html)——2026-11-30 与 12-01 各坏过一次,重写必须跟着构建走。
+  const bi = process.argv.indexOf('--base');
+  if (bi !== -1) {
+    const base = (process.argv[bi + 1] || '/app').replace(/\/+$/, '');
+    const pre = (f, from, to) => {
+      const p = join(web, f);
+      if (existsSync(p)) writeFileSync(p, readFileSync(p, 'utf8').split(from).join(to));
+    };
+    pre('index.html', 'href="/', `href="${base}/`);   // canonical/og 是绝对 URL,不受影响
+    pre('index.html', 'src="/', `src="${base}/`);
+    pre('src/main.js', `register('/sw.js')`, `register('${base}/sw.js')`);
+    const sp = join(web, 'sw.js');
+    if (existsSync(sp)) {
+      let s = readFileSync(sp, 'utf8');
+      s = s.replace(/(const SHELL = \[)([^\]]*\])/, (_, head, tail) => head + tail.replace(/'(\/[^']*)'/g, `'${base}$1'`));
+      s = s.replace(/const VERSION = '([^']+)';/, `const VERSION = '$1@${base.replace(/\//g, '')}';`); // 换 base 即换 cache key
+      writeFileSync(sp, s);
+    }
+    const mp = join(web, 'manifest.webmanifest');
+    if (existsSync(mp)) {
+      const m = JSON.parse(readFileSync(mp, 'utf8'));
+      m.start_url = base + m.start_url;
+      m.scope = base + m.scope;
+      for (const ic of m.icons || []) ic.src = base + ic.src;
+      writeFileSync(mp, JSON.stringify(m, null, 2) + '\n');
+    }
+    console.log(`rewrote dist/web for mount at ${base}/ (index.html, sw.js SHELL+VERSION, main.js register, manifest)`);
+  }
 }

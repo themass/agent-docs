@@ -71,6 +71,11 @@ ${body}
 
 function workPage(w) {
   const url = `${ORIGIN}/app/poems/${w.slug}.html`;
+  // 深链只在库里真有这首诗时(work_id=null 表示本库尚未收录,不链进产品);
+  // 路由用 #/poem/<id>(诗页),不用 #/lesson/<id>——课景 poetry_script 还没有,lesson 会 404。
+  const appLink = w.work_id
+    ? `<p style="font-size:13px;color:#5b564c"><a href="/app/#/poem/${esc(w.work_id)}">在「诗词时空」里读这首诗 →</a></p>`
+    : '';
   const otherLinks = data.works.filter(o => o.slug !== w.slug).map(o => `<a href="${esc(o.slug)}.html">《${esc(o.title)}》(${esc(o.author)})</a>`).join('');
   const description = `${w.author}《${w.title}》:${w.summary}本页含全文、逐词注释、创作背景与常见问题,史实标注出处。`;
   const body = `
@@ -78,7 +83,7 @@ function workPage(w) {
 <h1>${esc(w.title)}</h1>
 <p class="byline">${esc(w.author)}(${esc(w.author_dates)}) · ${esc(w.dynasty)} · ${esc(w.form)} · ${esc(w.written)}</p>
 <div class="poem">${w.lines.map(l => `<p>${esc(l)}</p>`).join('')}
-<p style="font-size:13px;color:#5b564c"><a href="/app/#/lesson/${esc(w.work_id)}">在「诗词时空」里读这一课 →</a></p>
+${appLink}
 </div>
 <section><h2>为什么写这首诗<span class="badge">史实,据正传与编年</span></h2><p>${esc(w.background)}</p></section>
 <section><h2>逐词注释<span class="badge">解释</span></h2><ol class="notes">${w.notes.map(n => `<li><strong>${esc(n.word)}</strong>:${esc(n.say)}</li>`).join('')}</ol></section>
