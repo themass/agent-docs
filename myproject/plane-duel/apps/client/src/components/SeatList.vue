@@ -69,21 +69,23 @@ function kickTap(playerId: string) {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--pd-space-2);
 }
 .seat {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--sea-dim);
-  border: 1px solid var(--grid-line);
+  gap: var(--pd-space-2);
+  padding: 10px var(--pd-space-3);
+  border-radius: var(--pd-radius-btn);
+  background: var(--pd-card);
+  border: 1px solid var(--pd-grid-line);
+  box-shadow: var(--pd-ring);
   font-size: 15px;
 }
 .seat.empty {
   border-style: dashed;
   background: transparent;
+  box-shadow: none;
 }
 .dot {
   width: 10px;
@@ -91,9 +93,11 @@ function kickTap(playerId: string) {
   border-radius: 50%;
   background: var(--seat);
   flex: none;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.06);  /* 座位色点带一圈 Halo，暗底可读 */
 }
 .seat.empty .dot {
-  background: var(--grid-line);
+  background: var(--pd-grid-line);
+  box-shadow: none;
 }
 .nick {
   flex: 1;
@@ -106,38 +110,38 @@ function kickTap(playerId: string) {
   flex: none;
   font-size: 11px;
   padding: 1px 6px;
-  border-radius: 999px;
-  border: 1px solid var(--grid-line);
-  color: var(--ink-soft);
+  border-radius: var(--pd-radius-chip);
+  border: 1px solid var(--pd-grid-line);
+  color: var(--pd-ink-soft);
 }
 .tag.warn {
-  color: var(--kill);
-  border-color: var(--kill);
+  color: var(--pd-kill);
+  border-color: var(--pd-kill);
 }
 .state {
   flex: none;
   font-size: 12px;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
   font-variant-numeric: tabular-nums;
 }
 .state.ok {
-  color: var(--ok);
+  color: var(--pd-ok);
 }
 .kick {
   flex: none;
   padding: 4px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--kill);
+  border-radius: var(--pd-radius-cell);
+  border: 1px solid var(--pd-kill);
   background: transparent;
-  color: var(--kill);
+  color: var(--pd-kill);
   font-size: 12px;
   cursor: pointer;
 }
 .kick.confirm {
-  background: var(--kill);
-  color: var(--bg-raised);
+  background: var(--pd-kill);
+  color: var(--pd-bg);
 }
 .muted {
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
 }
 </style>

@@ -106,33 +106,43 @@ async function copyCode() {
 .waiting {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--pd-space-3);
 }
 .code-block {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 12px 0;
+  gap: var(--pd-space-1);
+  padding: var(--pd-space-3) 0;
 }
 .label {
   font-size: 11px;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
   letter-spacing: 0.14em;
 }
+/* 房号 = 可点复制的 chip（§6.1 radius 999），数字 accent + tabular */
 .code {
-  border: 0;
-  background: none;
-  padding: 0 4px;
+  border: 1px solid var(--pd-grid-line);
+  border-radius: var(--pd-radius-chip);
+  background: var(--pd-card);
+  padding: var(--pd-space-2) var(--pd-space-6);
   font-family: var(--font-display);
-  font-size: 38px;
+  font-size: 34px;
   letter-spacing: 0.2em;
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
+  color: var(--pd-accent);
   cursor: pointer;
+  box-shadow: var(--pd-ring);
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+@media (hover: hover) {
+  .code:hover {
+    border-color: var(--pd-accent);
+    background: var(--pd-raised);
+  }
 }
 .code:active {
-  color: var(--accent);
+  background: var(--pd-raised);
 }
 .practice-title {
   font-family: var(--font-display);
@@ -143,7 +153,7 @@ async function copyCode() {
   margin: 0;
   text-align: center;
   font-size: 13px;
-  color: var(--accent);
+  color: var(--pd-warn);   /* 电脑补位 = 警示暖金，与青主色分层 */
 }
 .listed-row {
   display: flex;
@@ -155,7 +165,7 @@ async function copyCode() {
 .listed-row .switch {
   width: 22px;
   height: 22px;
-  accent-color: var(--accent);
+  accent-color: var(--pd-accent);
   cursor: pointer;
 }
 .small {
@@ -164,17 +174,18 @@ async function copyCode() {
 .card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  border-radius: 14px;
-  background: rgb(21 37 59 / 0.7);
-  border: 1px solid var(--grid-line);
+  gap: var(--pd-space-3);
+  padding: var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  background: var(--pd-card);
+  border: 1px solid var(--pd-grid-line);
+  box-shadow: var(--pd-shadow);
 }
 .card h2 {
   margin: 0;
   font-size: 14px;
   letter-spacing: 0.1em;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
 }
 .summary {
   margin: 0;

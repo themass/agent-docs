@@ -110,7 +110,7 @@ function leave() {
 .place {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--pd-space-3);
 }
 .bar {
   display: flex;
@@ -119,7 +119,7 @@ function leave() {
 }
 .label {
   font-size: 11px;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
   letter-spacing: 0.12em;
 }
 .code {
@@ -127,6 +127,7 @@ function leave() {
   font-size: 26px;
   letter-spacing: 0.18em;
   font-variant-numeric: tabular-nums;
+  color: var(--pd-accent);
 }
 .right {
   text-align: right;
@@ -136,9 +137,19 @@ function leave() {
   text-align: center;
 }
 .hint.ok {
-  color: var(--ok);
+  color: var(--pd-ok);
 }
 .center {
   text-align: center;
+}
+/* 自己的飞机 = 主色机身（摆放是自己的资产，不是敌方战果，别用 kill 红） */
+.place :deep(.cell.head) {
+  background: var(--pd-accent);
+}
+.place :deep(.cell.head::after) {
+  border-color: var(--pd-on-accent);
+}
+.place :deep(.cell.body) {
+  background: var(--pd-hit);
 }
 </style>
