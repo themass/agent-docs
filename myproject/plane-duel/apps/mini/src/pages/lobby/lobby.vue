@@ -1,0 +1,327 @@
+<script setup lang="ts">
+/**
+ * 大厅（§6.5/§6.6 屏 2）：金币条 → 段位卡 → 主按钮"开始对决"（上次档位）→ 四专区卡。
+ * 与 H5 Lobby 同语义；上次选择持久化在 uni storage（换设备回 2 人）。
+ * 金币明细 / 个人战绩 / 段位榜入口跳 Task 21 的页面。
+ */
+import { computed, ref } from 'vue'
+import { TIERS, sanitizeNickname, starCap } from '@plane-duel/shared'
+import { ensureSession } from '../../net/session'
+import { getItem, setItem } from '../../net/storage-mp'
+import { useRouteGuard } from '../../use-route-guard'
+
+const { store, socket } = ensureSession()
+const s = store.state
+useRouteGuard('lobby')
+
+const LAST_KEY = 'plane-duel:lastCapacity'
+function readLast(): 2 | 3 | 4 {
+  const v = Number(getItem(LAST_KEY))
+  return v === 3 || v === 4 ? v : 2
+}
+const lastCapacity = ref<2 | 3 | 4>(readLast())
+
+const ZONES = [
+  { capacity: 2 as const, title: '2 人对决', sub: '轮流开炮 · 先击落对方机头者胜' },
+  { capacity: 3 as const, title: '3 人混战', sub: '同时开炮 · 一炮打所有人' },
+  { capacity: 4 as const, title: '4 人混战', sub: '同时开炮 · 最后存活者胜' },
+]
+const LAST_TITLE = computed(() => ZONES.find((z) => z.capacity === lastCapacity.value)?.title ?? '2 人对决')
+
+function enterZone(c: 2 | 3 | 4) {
+  lastCapacity.value = c
+  setItem(LAST_KEY, String(c))
+  uni.navigateTo({ url: `/pages/zone/zone?c=${c}` })
+}
+
+function openCoins() {
+  uni.navigateTo({ url: '/pages/coins/coins' })
+}
+function openMe(tab?: string) {
+  uni.navigateTo({ url: '/pages/me/me' + (tab ? `?tab=${tab}` : '') })
+}
+
+// 好友房：6 位房号
+const code = ref('')
+const roomOpen = ref(false)
+function onCodeInput(e: { detail: { value: string } }) {
+  code.value = e.detail.value.replace(/\D/g, '').slice(0, 6)
+}
+function joinRoom() {
+  if (!/^\d{6}$/.test(code.value)) {
+    s.error = '请输入 6 位数字房间号'
+    return
+  }
+  socket.send({ type: 'joinRoom', roomCode: code.value })
+}
+
+// 改名（服务端 nickname.set；sanitize 口径同 shared）
+const editingNick = ref(false)
+const nickDraft = ref('')
+function startEditNick() {
+  nickDraft.value = s.nickname
+  editingNick.value = true
+}
+function commitNick() {
+  editingNick.value = false
+  const name = sanitizeNickname(nickDraft.value, '')
+  if (!name || name === s.nickname) return
+  s.nickname = name
+  setItem('plane-duel:nickname', name)
+  socket.send({ type: 'setNickname', nickname: name })
+}
+
+const tierText = computed(() => (s.profile ? TIERS[s.profile.rank.tier] ?? `段位${s.profile.rank.tier}` : ''))
+const starList = computed(() => {
+  if (!s.profile) return []
+  const cap = starCap(s.profile.rank.tier)
+  return Array.from({ length: cap }, (_, i) => i + 1 <= s.profile!.rank.stars)
+})
+</script>
+
+<template>
+  <view class="lobby">
+    <view class="topbar">
+      <view v-if="!editingNick" class="nick-btn" @tap="startEditNick">
+        <text>{{ s.nickname || '…' }}</text>
+        <text class="muted small"> 改名</text>
+      </view>
+      <view v-else class="nick-edit">
+        <input v-model="nickDraft" class="field-input" :maxlength="12" placeholder="昵称" @confirm="commitNick" />
+        <button class="btn primary nick-ok" @tap="commitNick">好</button>
+      </view>
+      <view class="spacer" />
+      <view class="coin-bar" @tap="openCoins">
+        <text class="coin">◎</text>
+        <text class="num">{{ s.coins }}</text>
+        <text class="go">›</text>
+      </view>
+    </view>
+
+    <view v-if="s.profile" class="rank-card">
+      <view class="card-main" @tap="openMe()">
+        <text class="tier">{{ tierText }}</text>
+        <view class="stars">
+          <text v-for="(on, i) in starList" :key="i" class="star" :class="{ on }" />
+        </view>
+        <text class="meta muted">第 {{ s.profile.season }} 赛季 · {{ s.profile.stats.wins }} 胜</text>
+        <text class="go">›</text>
+      </view>
+      <button class="board-btn" @tap="openMe('rank')">段位榜</button>
+    </view>
+
+    <button class="btn primary hero-go" @tap="enterZone(lastCapacity)">
+      <text class="hero-title">开始对决</text>
+      <text class="hero-sub">上次：{{ LAST_TITLE }}</text>
+    </button>
+
+    <view class="zones">
+      <view v-for="z in ZONES" :key="z.capacity" class="zone-card" @tap="enterZone(z.capacity)">
+        <text class="zone-title">{{ z.title }}</text>
+        <text class="zone-sub muted">{{ z.sub }}</text>
+        <text class="zone-go">›</text>
+      </view>
+      <view class="zone-card" @tap="roomOpen = !roomOpen">
+        <text class="zone-title">好友房</text>
+        <text class="zone-sub muted">6 位房号 · 和朋友开黑</text>
+        <text class="zone-go">{{ roomOpen ? '⌄' : '›' }}</text>
+      </view>
+    </view>
+
+    <view v-if="roomOpen" class="card row">
+      <input class="field-input grow" type="number" :maxlength="6" placeholder="6 位房间号" :value="code" @input="onCodeInput" @confirm="joinRoom" />
+      <button class="btn" :disabled="code.length !== 6" @tap="joinRoom">加入</button>
+    </view>
+
+    <view v-if="s.error" class="toast">{{ s.error }}</view>
+  </view>
+</template>
+
+<style lang="scss" scoped>
+@import '../../styles/tokens.scss';
+.lobby {
+  padding: $pd-space-3;
+  display: flex;
+  flex-direction: column;
+  gap: $pd-space-3;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: $pd-space-2;
+}
+.nick-btn {
+  padding: $pd-space-1 $pd-space-2;
+}
+.nick-edit {
+  display: flex;
+  gap: $pd-space-2;
+  flex: 1;
+}
+.nick-ok {
+  width: 96rpx;
+  padding: 0;
+}
+.spacer {
+  flex: 1;
+}
+.coin-bar {
+  display: flex;
+  align-items: center;
+  gap: $pd-space-2;
+  padding: $pd-space-2 $pd-space-4;
+  border-radius: $pd-radius-chip;
+  border: 1px solid $pd-grid-line;
+  background: $pd-bg-card;
+}
+.coin {
+  color: $pd-warn;
+}
+.num {
+  color: $pd-ink;
+  font-variant-numeric: tabular-nums;
+}
+.go {
+  color: $pd-ink-soft;
+}
+.rank-card {
+  display: flex;
+  gap: $pd-space-2;
+}
+.card-main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: $pd-space-1;
+  padding: $pd-space-3 $pd-space-6 $pd-space-3 $pd-space-4;
+  border-radius: $pd-radius-card;
+  background: $pd-bg-card;
+  border: 1px solid $pd-grid-line;
+}
+.tier {
+  font-size: $pd-font-title;
+  color: $pd-accent;
+  letter-spacing: 0.08em;
+}
+.stars {
+  display: flex;
+  gap: $pd-space-1;
+}
+.star {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  border: 1px solid $pd-accent;
+}
+.star.on {
+  background: $pd-accent;
+}
+.meta {
+  font-size: $pd-font-caption;
+}
+.card-main .go {
+  position: absolute;
+  right: $pd-space-3;
+  top: 50%;
+}
+.board-btn {
+  width: 160rpx;
+  border-radius: $pd-radius-card;
+  background: $pd-bg-card;
+  border: 1px solid $pd-grid-line;
+  color: $pd-ink-soft;
+  font-size: $pd-font-caption;
+}
+.btn {
+  border-radius: $pd-radius-button;
+  background: $pd-bg-card;
+  color: $pd-ink;
+  border: 1px solid $pd-hairline;
+  font-size: $pd-font-body;
+}
+.btn.primary {
+  background: $pd-accent;
+  color: $pd-on-accent;
+  border: none;
+}
+.btn[disabled] {
+  opacity: 0.5;
+}
+.hero-go {
+  padding: $pd-space-4;
+  display: flex;
+  flex-direction: column;
+  gap: $pd-space-1;
+  line-height: 1.5;
+}
+.hero-title {
+  font-size: $pd-font-title;
+  letter-spacing: 0.12em;
+}
+.hero-sub {
+  font-size: $pd-font-caption;
+  opacity: 0.8;
+}
+.zones {
+  display: flex;
+  flex-direction: column;
+  gap: $pd-space-3;
+}
+.zone-card {
+  display: flex;
+  align-items: center;
+  gap: $pd-space-2;
+  padding: $pd-space-4;
+  border-radius: $pd-radius-card;
+  background: $pd-bg-card;
+  border: 1px solid $pd-grid-line;
+}
+.zone-title {
+  font-size: 17px;
+  color: $pd-ink;
+}
+.zone-sub {
+  flex: 1;
+  font-size: $pd-font-caption;
+}
+.card {
+  padding: $pd-space-4;
+  border-radius: $pd-radius-card;
+  background: $pd-bg-card;
+  border: 1px solid $pd-grid-line;
+}
+.card.row {
+  display: flex;
+  gap: $pd-space-2;
+  align-items: center;
+}
+.grow {
+  flex: 1;
+}
+.field-input {
+  background: $pd-bg-raised;
+  border: 1px solid $pd-hairline;
+  border-radius: $pd-radius-button;
+  padding: $pd-space-2 $pd-space-3;
+  color: $pd-ink;
+  font-size: $pd-font-body;
+}
+.muted {
+  color: $pd-ink-soft;
+}
+.small {
+  font-size: $pd-font-caption;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 64rpx;
+  transform: translateX(-50%);
+  padding: $pd-space-2 $pd-space-4;
+  border-radius: $pd-radius-chip;
+  background: $pd-bg-raised;
+  color: $pd-kill;
+  font-size: $pd-font-caption;
+}
+</style>
