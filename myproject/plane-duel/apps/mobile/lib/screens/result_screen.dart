@@ -1,9 +1,12 @@
 /// 结算屏：排名翻牌（SplitFlap）+ 金币增减 + 再来一局（§6.5 对局流第四段）。
 /// 排名数据在 table.lastResult（TableResult）；金币 flash 来自 coinsChanged。
+/// "返回大厅"是插屏唯一出口（ads/interstitial_gate：≥3 局 && ≥5min；对局内不打断）。
 library;
 
 import 'package:flutter/material.dart';
 
+import '../ads/ad_service.dart';
+import '../ads/interstitial_gate.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import '../widgets/split_flap.dart';
@@ -11,6 +14,21 @@ import '../widgets/split_flap.dart';
 class ResultScreen extends StatelessWidget {
   const ResultScreen({super.key, required this.app});
   final AppState app;
+
+  Future<void> _leaveToLobby(BuildContext context) async {
+    // 一局结束先记账（mini result.vue 同口径）
+    final prefs = InterstitialPrefs();
+    final stat = bumpGames(await prefs.load());
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (shouldShowInterstitial(stage: 'result', stat: stat, nowMs: now)) {
+      await showInterstitialAd();
+      await prefs.save(InterstitialStat(games: 0, lastShownAtMs: now));
+    } else {
+      await prefs.save(stat);
+    }
+    app.send({'type': 'leaveRoom'});
+    app.store.resetToLobby();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -100,10 +118,7 @@ class ResultScreen extends StatelessWidget {
             const SizedBox(width: pdSpace3),
             OutlinedButton(
               style: pdGhostButton(),
-              onPressed: () {
-                app.send({'type': 'leaveRoom'});
-                app.store.resetToLobby();
-              },
+              onPressed: () => _leaveToLobby(context),
               child: const Text('返回大厅'),
             ),
           ],

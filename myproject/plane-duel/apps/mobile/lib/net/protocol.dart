@@ -137,6 +137,12 @@ List<Map<String, dynamic>> fromEvt(String evt, Map<String, dynamic> d, AuthFlag 
       return [
         {'type': 'coins', 'balance': d['balance'], 'ledger': ledger, 'daily': null}
       ];
+    case 'ad.challenge':
+      // App 广告腿第①段（Task 29）：一次性 challenge 交给 ads/AdService；
+      // store 不消费（apply 里未知 type 忽略）
+      return [
+        {'type': 'adChallenge', 'challenge': d['challenge'], 'expiresInMs': d['expiresInMs']}
+      ];
     case 'error':
       final message = (d['message'] ?? '') as String;
       return [

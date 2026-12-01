@@ -4,16 +4,35 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import 'ads/ad_service.dart';
 import 'net/auth.dart';
 import 'net/commands.dart' as cmds;
 import 'net/store.dart';
 import 'net/ws.dart';
 
 class AppState extends ChangeNotifier {
-  AppState({AuthClient? auth}) : auth = auth ?? AuthClient();
+  AppState({AuthClient? auth}) : auth = auth ?? AuthClient() {
+    ad = AdService(
+      // ad.start 走当前连接；没连上就静默，challenge 超时路径会给提示
+      sendCmd: (cmd, data) => _socket?.sendCmd(cmd, data),
+      provider: defaultAdProvider(),
+      onChallenge: (cb) {
+        _adChallenges.add(cb);
+        return () => _adChallenges.remove(cb);
+      },
+      toast: (msg) => adToast?.call(msg),
+    );
+  }
 
   final AuthClient auth;
   final GameStore store = GameStore();
+
+  /// App 广告腿（Task 29）：coins 页调 ad.watchRewarded；challenge 事件在此中转。
+  late final AdService ad;
+
+  /// toast 出口由当前页注入（ScaffoldMessenger 需要 context）；页退出时清掉。
+  void Function(String message)? adToast;
+  final List<void Function(String challenge)> _adChallenges = [];
 
   GameSocket? _socket;
   bool _expired = false;
@@ -46,6 +65,16 @@ class AppState extends ChangeNotifier {
       },
     );
     ws.onMessage((m) {
+      if (m['type'] == 'adChallenge') {
+        // 广告腿中转：给等 challenge 的 AdService（一次性，全部通知即可）
+        final c = (m['challenge'] ?? '').toString();
+        if (c.isNotEmpty) {
+          for (final cb in List.of(_adChallenges)) {
+            cb(c);
+          }
+        }
+        return; // store 不消费
+      }
       store.apply(m);
       notifyListeners();
     });

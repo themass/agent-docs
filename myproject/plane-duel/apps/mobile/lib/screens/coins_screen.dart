@@ -1,9 +1,10 @@
 /// 金币与任务屏：余额 + 当日配额 + 账本流水 + 看视频得金币入口
-/// （§6.5；每日任务卡 L3 预留；广告腿 Task 29 接入 ad.start）。
+/// （§6.5；每日任务卡 L3 预留；广告腿 Task 29：ads/AdService 两段式）。
 library;
 
 import 'package:flutter/material.dart';
 
+import '../ads/ad_service.dart';
 import '../app_state.dart';
 import '../rules/coins.dart';
 import '../theme.dart';
@@ -17,11 +18,41 @@ class CoinsScreen extends StatefulWidget {
 }
 
 class _CoinsScreenState extends State<CoinsScreen> {
+  bool _adBusy = false;
+
   @override
   void initState() {
     super.initState();
     // 进屏拉账本（WS coins.ledger）
     widget.app.send({'type': 'coinRequest'});
+    widget.app.adToast = _toast;
+  }
+
+  @override
+  void dispose() {
+    widget.app.adToast = null;
+    super.dispose();
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  /// App 腿两段式（Task 29）：ad.start 拿 challenge → 平台激励视频看完 →
+  /// 核销走平台 S2S（GET /api/game/v1/ad/callback 验签）→ 服务端发币后 WS 推
+  /// coins.now（store 已接，余额自动刷新）。App 端不发 coin.adReward。
+  Future<void> _watchAd() async {
+    if (_adBusy) return;
+    setState(() => _adBusy = true);
+    final outcome = await widget.app.ad.watchRewarded('coins-page', nowMs: DateTime.now().millisecondsSinceEpoch);
+    if (mounted) setState(() => _adBusy = false);
+    switch (outcome) {
+      case AdOutcome.rewarded:
+        _toast('奖励到账中…'); // 余额由 coins.now 刷新
+      default:
+        break; // 其余分支 AdService 内已 toast
+    }
   }
 
   String _reasonLabel(String reason) => switch (reason) {
@@ -65,12 +96,8 @@ class _CoinsScreenState extends State<CoinsScreen> {
               const Spacer(),
               OutlinedButton(
                 style: pdGhostButton(),
-                onPressed: () {
-                  // Task 29：ad.start challenge → 平台激励视频 → S2S 回调 → WS coins.now。
-                  // 这里先发命令占位；广告 SDK 桥接在 lib/ads/。
-                  widget.app.send({'type': 'adRewardRequest', 'slot': 'coins-page'});
-                },
-                child: const Text('看视频 +$coinAdGrant'),
+                onPressed: _adBusy ? null : _watchAd,
+                child: Text(_adBusy ? '广告播放中…' : '看视频 +$coinAdGrant'),
               ),
             ],
           ),
