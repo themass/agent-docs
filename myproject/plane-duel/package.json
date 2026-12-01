@@ -4,7 +4,8 @@
   "scripts": {
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
-    "cases": "tsx tool/export-cases/index.mjs"
+    "cases": "tsx tool/export-cases/index.mjs",
+    "parity": "tsx tool/export-cases/index.mjs && cd apps/mobile && flutter test test/rules_parity_test.dart"
   },
   "devDependencies": {
     "tsx": "^4.23.15",
