@@ -1,0 +1,980 @@
+{
+  "version": 1,
+  "generatedBy": "tool/export-cases/index.mjs",
+  "cases": [
+    {
+      "id": "place-ok-basic",
+      "fn": "place",
+      "input": {
+        "heads": [
+          {
+            "row": 1,
+            "col": 1
+          }
+        ],
+        "boardSize": 10,
+        "planeCount": 1
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "place-ok-two-apart",
+      "fn": "place",
+      "input": {
+        "heads": [
+          {
+            "row": 1,
+            "col": 1
+          },
+          {
+            "row": 1,
+            "col": 4
+          }
+        ],
+        "boardSize": 10,
+        "planeCount": 2
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "place-count-wrong",
+      "fn": "place",
+      "input": {
+        "heads": [
+          {
+            "row": 1,
+            "col": 1
+          }
+        ],
+        "boardSize": 10,
+        "planeCount": 2
+      },
+      "expect": {
+        "ok": false,
+        "reason": "count"
+      }
+    },
+    {
+      "id": "place-edge-head",
+      "fn": "place",
+      "input": {
+        "heads": [
+          {
+            "row": 0,
+            "col": 5
+          }
+        ],
+        "boardSize": 10,
+        "planeCount": 1
+      },
+      "expect": {
+        "ok": false,
+        "reason": "outOfBounds"
+      }
+    },
+    {
+      "id": "place-right-edge",
+      "fn": "place",
+      "input": {
+        "heads": [
+          {
+            "row": 9,
+            "col": 9
+          }
+        ],
+        "boardSize": 10,
+        "planeCount": 1
+      },
+      "expect": {
+        "ok": false,
+        "reason": "outOfBounds"
+      }
+    },
+    {
+      "id": "place-last-legal",
+      "fn": "place",
+      "input": {
+        "heads": [
+          {
+            "row": 8,
+            "col": 8
+          }
+        ],
+        "boardSize": 10,
+        "planeCount": 1
+      },
+      "expect": {
+        "ok": true
+      }
+    },
+    {
+      "id": "place-overlap",
+      "fn": "place",
+      "input": {
+        "heads": [
+          {
+            "row": 1,
+            "col": 1
+          },
+          {
+            "row": 2,
+            "col": 2
+          }
+        ],
+        "boardSize": 10,
+        "planeCount": 2
+      },
+      "expect": {
+        "ok": false,
+        "reason": "overlap"
+      }
+    },
+    {
+      "id": "place-count-priority",
+      "fn": "place",
+      "input": {
+        "heads": [
+          {
+            "row": 0,
+            "col": 0
+          }
+        ],
+        "boardSize": 10,
+        "planeCount": 2
+      },
+      "expect": {
+        "ok": false,
+        "reason": "count"
+      }
+    },
+    {
+      "id": "auto-place-zero-rng",
+      "fn": "autoPlace",
+      "input": {
+        "boardSize": 10,
+        "planeCount": 2,
+        "rngSeq": [
+          0,
+          0,
+          0
+        ]
+      },
+      "expect": [
+        {
+          "row": 1,
+          "col": 2
+        },
+        {
+          "row": 1,
+          "col": 5
+        }
+      ]
+    },
+    {
+      "id": "auto-place-cycling-rng",
+      "fn": "autoPlace",
+      "input": {
+        "boardSize": 12,
+        "planeCount": 4,
+        "rngSeq": [
+          0.5,
+          0.13,
+          0.77,
+          0.42,
+          0.91,
+          0.05,
+          0.66,
+          0.31,
+          0.88,
+          0.24
+        ]
+      },
+      "expect": [
+        {
+          "row": 4,
+          "col": 2
+        },
+        {
+          "row": 7,
+          "col": 9
+        },
+        {
+          "row": 9,
+          "col": 4
+        },
+        {
+          "row": 8,
+          "col": 1
+        }
+      ]
+    },
+    {
+      "id": "shot-miss",
+      "fn": "resolveShot",
+      "input": {
+        "planes": [
+          {
+            "id": "p1",
+            "head": {
+              "row": 2,
+              "col": 2
+            }
+          },
+          {
+            "id": "p2",
+            "head": {
+              "row": 6,
+              "col": 6
+            }
+          }
+        ],
+        "cell": {
+          "row": 0,
+          "col": 0
+        }
+      },
+      "expect": {
+        "result": "miss"
+      }
+    },
+    {
+      "id": "shot-head-priority",
+      "fn": "resolveShot",
+      "input": {
+        "planes": [
+          {
+            "id": "p1",
+            "head": {
+              "row": 2,
+              "col": 2
+            }
+          },
+          {
+            "id": "p2",
+            "head": {
+              "row": 6,
+              "col": 6
+            }
+          }
+        ],
+        "cell": {
+          "row": 2,
+          "col": 2
+        }
+      },
+      "expect": {
+        "result": "head",
+        "planeId": "p1"
+      }
+    },
+    {
+      "id": "shot-body",
+      "fn": "resolveShot",
+      "input": {
+        "planes": [
+          {
+            "id": "p1",
+            "head": {
+              "row": 2,
+              "col": 2
+            }
+          },
+          {
+            "id": "p2",
+            "head": {
+              "row": 6,
+              "col": 6
+            }
+          }
+        ],
+        "cell": {
+          "row": 1,
+          "col": 1
+        }
+      },
+      "expect": {
+        "result": "body",
+        "planeId": "p1"
+      }
+    },
+    {
+      "id": "shot-body-adjacent-plane",
+      "fn": "resolveShot",
+      "input": {
+        "planes": [
+          {
+            "id": "p1",
+            "head": {
+              "row": 2,
+              "col": 2
+            }
+          },
+          {
+            "id": "p2",
+            "head": {
+              "row": 6,
+              "col": 6
+            }
+          }
+        ],
+        "cell": {
+          "row": 6,
+          "col": 5
+        }
+      },
+      "expect": {
+        "result": "body",
+        "planeId": "p2"
+      }
+    },
+    {
+      "id": "rank-win-basic",
+      "fn": "rankChange",
+      "input": {
+        "state": {
+          "tier": 0,
+          "stars": 1,
+          "mmr": 1200,
+          "lossStreak": 0
+        },
+        "outcome": "win",
+        "opponentMmr": 1200
+      },
+      "expect": {
+        "state": {
+          "tier": 0,
+          "stars": 2,
+          "mmr": 1216,
+          "lossStreak": 0
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "rank-win-promote",
+      "fn": "rankChange",
+      "input": {
+        "state": {
+          "tier": 0,
+          "stars": 2,
+          "mmr": 1200,
+          "lossStreak": 0
+        },
+        "outcome": "win",
+        "opponentMmr": 1200
+      },
+      "expect": {
+        "state": {
+          "tier": 1,
+          "stars": 0,
+          "mmr": 1256,
+          "lossStreak": 0
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "rank-loss-star",
+      "fn": "rankChange",
+      "input": {
+        "state": {
+          "tier": 2,
+          "stars": 3,
+          "mmr": 1300,
+          "lossStreak": 0
+        },
+        "outcome": "loss",
+        "opponentMmr": 1300
+      },
+      "expect": {
+        "state": {
+          "tier": 2,
+          "stars": 2,
+          "mmr": 1284,
+          "lossStreak": 1
+        },
+        "delta": -1
+      }
+    },
+    {
+      "id": "rank-loss-demote",
+      "fn": "rankChange",
+      "input": {
+        "state": {
+          "tier": 2,
+          "stars": 0,
+          "mmr": 1300,
+          "lossStreak": 0
+        },
+        "outcome": "loss",
+        "opponentMmr": 1300
+      },
+      "expect": {
+        "state": {
+          "tier": 1,
+          "stars": 2,
+          "mmr": 1284,
+          "lossStreak": 1
+        },
+        "delta": -1
+      }
+    },
+    {
+      "id": "rank-loss-shelf-bottom",
+      "fn": "rankChange",
+      "input": {
+        "state": {
+          "tier": 0,
+          "stars": 0,
+          "mmr": 1150,
+          "lossStreak": 0
+        },
+        "outcome": "loss",
+        "opponentMmr": 1200
+      },
+      "expect": {
+        "state": {
+          "tier": 0,
+          "stars": 0,
+          "mmr": 1136,
+          "lossStreak": 1
+        },
+        "delta": 0
+      }
+    },
+    {
+      "id": "rank-keep-star-third-loss",
+      "fn": "rankChange",
+      "input": {
+        "state": {
+          "tier": 3,
+          "stars": 2,
+          "mmr": 1400,
+          "lossStreak": 2
+        },
+        "outcome": "loss",
+        "opponentMmr": 1400
+      },
+      "expect": {
+        "state": {
+          "tier": 3,
+          "stars": 2,
+          "mmr": 1384,
+          "lossStreak": 0
+        },
+        "delta": 0
+      }
+    },
+    {
+      "id": "rank-elo-underdog-win",
+      "fn": "rankChange",
+      "input": {
+        "state": {
+          "tier": 1,
+          "stars": 1,
+          "mmr": 1000,
+          "lossStreak": 0
+        },
+        "outcome": "win",
+        "opponentMmr": 1400
+      },
+      "expect": {
+        "state": {
+          "tier": 1,
+          "stars": 2,
+          "mmr": 1029,
+          "lossStreak": 0
+        },
+        "delta": 1
+      }
+    },
+    {
+      "id": "roll-same-day",
+      "fn": "rollDaily",
+      "input": {
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 3,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 0
+        },
+        "now": 1796097600000
+      },
+      "expect": {
+        "day": "2026-12-1",
+        "loginDone": false,
+        "gameGrants": 3,
+        "ticketPlays": 0,
+        "adGrants": 0,
+        "netGain": 0
+      }
+    },
+    {
+      "id": "roll-next-day",
+      "fn": "rollDaily",
+      "input": {
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 3,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 300
+        },
+        "now": 1796141100000
+      },
+      "expect": {
+        "day": "2026-12-2",
+        "loginDone": false,
+        "gameGrants": 0,
+        "ticketPlays": 0,
+        "adGrants": 0,
+        "netGain": 0
+      }
+    },
+    {
+      "id": "coin-basic-grant",
+      "fn": "applyCoin",
+      "input": {
+        "coins": {
+          "balance": 100,
+          "ledger": []
+        },
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 0,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 0
+        },
+        "op": {
+          "reason": "game",
+          "id": "g:1",
+          "at": 1796090400000,
+          "delta": 5
+        }
+      },
+      "expect": {
+        "balance": 105,
+        "applied": 5,
+        "capped": false,
+        "insufficient": false,
+        "netGain": 5,
+        "gameGrants": 1
+      }
+    },
+    {
+      "id": "coin-idempotent",
+      "fn": "applyCoin",
+      "input": {
+        "coins": {
+          "balance": 100,
+          "ledger": [
+            {
+              "id": "g:1",
+              "at": 0,
+              "delta": 1,
+              "reason": "game"
+            }
+          ]
+        },
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 0,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 0
+        },
+        "op": {
+          "reason": "game",
+          "id": "g:1",
+          "at": 1796090400000,
+          "delta": 5
+        }
+      },
+      "expect": {
+        "balance": 100,
+        "applied": 0,
+        "capped": false,
+        "insufficient": false
+      }
+    },
+    {
+      "id": "coin-net-gain-cut",
+      "fn": "applyCoin",
+      "input": {
+        "coins": {
+          "balance": 100,
+          "ledger": []
+        },
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 0,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 490
+        },
+        "op": {
+          "reason": "game",
+          "id": "g:2",
+          "at": 1796090400000,
+          "delta": 20
+        }
+      },
+      "expect": {
+        "balance": 110,
+        "applied": 10,
+        "capped": true,
+        "insufficient": false
+      }
+    },
+    {
+      "id": "coin-refund-exempt",
+      "fn": "applyCoin",
+      "input": {
+        "coins": {
+          "balance": 100,
+          "ledger": []
+        },
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 0,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 500
+        },
+        "op": {
+          "reason": "ticket-refund",
+          "id": "r:1",
+          "at": 1796090400000,
+          "delta": 50
+        }
+      },
+      "expect": {
+        "balance": 150,
+        "applied": 50,
+        "capped": false,
+        "insufficient": false,
+        "netGain": 500
+      }
+    },
+    {
+      "id": "coin-insufficient",
+      "fn": "applyCoin",
+      "input": {
+        "coins": {
+          "balance": 30,
+          "ledger": []
+        },
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 0,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 0
+        },
+        "op": {
+          "reason": "ticket-fee",
+          "id": "t:1",
+          "at": 1796090400000,
+          "delta": -50
+        }
+      },
+      "expect": {
+        "balance": 30,
+        "applied": 0,
+        "capped": false,
+        "insufficient": true
+      }
+    },
+    {
+      "id": "coin-game-daily-cap",
+      "fn": "applyCoin",
+      "input": {
+        "coins": {
+          "balance": 100,
+          "ledger": []
+        },
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 20,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 0
+        },
+        "op": {
+          "reason": "game",
+          "id": "g:9",
+          "at": 1796090400000,
+          "delta": 5
+        }
+      },
+      "expect": {
+        "balance": 100,
+        "applied": 0,
+        "capped": true,
+        "insufficient": false
+      }
+    },
+    {
+      "id": "coin-cross-day-roll",
+      "fn": "applyCoin",
+      "input": {
+        "coins": {
+          "balance": 100,
+          "ledger": []
+        },
+        "daily": {
+          "day": "2026-11-30",
+          "loginDone": false,
+          "gameGrants": 0,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 500
+        },
+        "op": {
+          "reason": "game",
+          "id": "g:3",
+          "at": 1796054460000,
+          "delta": 5
+        }
+      },
+      "expect": {
+        "balance": 105,
+        "applied": 5,
+        "capped": false,
+        "netGain": 5
+      }
+    },
+    {
+      "id": "nick-trim-ctrl",
+      "fn": "sanitize",
+      "input": {
+        "value": "  小\u0007明  ",
+        "fallback": "玩家"
+      },
+      "expect": "小明"
+    },
+    {
+      "id": "nick-over-12",
+      "fn": "sanitize",
+      "input": {
+        "value": "一二三四五六七八九十一二三",
+        "fallback": "兜底"
+      },
+      "expect": "兜底"
+    },
+    {
+      "id": "nick-emoji-counts",
+      "fn": "sanitize",
+      "input": {
+        "value": "😀😀😀😀😀😀😀😀😀😀",
+        "fallback": "兜底"
+      },
+      "expect": "😀😀😀😀😀😀😀😀😀😀"
+    },
+    {
+      "id": "nick-nonstring",
+      "fn": "sanitize",
+      "input": {
+        "value": 42,
+        "fallback": "兜底"
+      },
+      "expect": "兜底"
+    },
+    {
+      "id": "nick-empty",
+      "fn": "sanitize",
+      "input": {
+        "value": "   ",
+        "fallback": "兜底"
+      },
+      "expect": "兜底"
+    },
+    {
+      "id": "allow-basic",
+      "fn": "nickAllowed",
+      "input": {
+        "value": "小飞"
+      },
+      "expect": true
+    },
+    {
+      "id": "allow-bot-prefix",
+      "fn": "nickAllowed",
+      "input": {
+        "value": "Bot hunter"
+      },
+      "expect": false
+    },
+    {
+      "id": "allow-fullwidth-bot",
+      "fn": "nickAllowed",
+      "input": {
+        "value": "Ｂot"
+      },
+      "expect": false
+    },
+    {
+      "id": "allow-robot-cn",
+      "fn": "nickAllowed",
+      "input": {
+        "value": "机器人小飞"
+      },
+      "expect": false
+    },
+    {
+      "id": "allow-robot-cat-ok",
+      "fn": "nickAllowed",
+      "input": {
+        "value": "机器猫"
+      },
+      "expect": true
+    },
+    {
+      "id": "allow-profanity",
+      "fn": "nickAllowed",
+      "input": {
+        "value": "big fucker"
+      },
+      "expect": false
+    },
+    {
+      "id": "allow-emoji-robot",
+      "fn": "nickAllowed",
+      "input": {
+        "value": "小飞🤖"
+      },
+      "expect": false
+    },
+    {
+      "id": "ruleset-ok",
+      "fn": "ruleset",
+      "input": {
+        "input": {
+          "boardSize": 10,
+          "planeCount": 2,
+          "turnSeconds": 20,
+          "hintAllowed": true
+        }
+      },
+      "expect": {
+        "ok": true,
+        "rules": {
+          "boardSize": 10,
+          "planeCount": 2,
+          "turnSeconds": 20,
+          "hintAllowed": true
+        }
+      }
+    },
+    {
+      "id": "ruleset-shape",
+      "fn": "ruleset",
+      "input": {
+        "input": {
+          "boardSize": 10
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "shape"
+      }
+    },
+    {
+      "id": "ruleset-board-too-big",
+      "fn": "ruleset",
+      "input": {
+        "input": {
+          "boardSize": 17,
+          "planeCount": 1,
+          "turnSeconds": 20,
+          "hintAllowed": true
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "boardSize"
+      }
+    },
+    {
+      "id": "ruleset-plane-over-density",
+      "fn": "ruleset",
+      "input": {
+        "input": {
+          "boardSize": 8,
+          "planeCount": 3,
+          "turnSeconds": 20,
+          "hintAllowed": true
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "planeCount"
+      }
+    },
+    {
+      "id": "ruleset-turn-off-list",
+      "fn": "ruleset",
+      "input": {
+        "input": {
+          "boardSize": 10,
+          "planeCount": 1,
+          "turnSeconds": 21,
+          "hintAllowed": true
+        }
+      },
+      "expect": {
+        "ok": false,
+        "reason": "turnSeconds"
+      }
+    },
+    {
+      "id": "max-planes-10",
+      "fn": "maxPlanes",
+      "input": {
+        "boardSize": 10
+      },
+      "expect": 3
+    },
+    {
+      "id": "max-planes-14",
+      "fn": "maxPlanes",
+      "input": {
+        "boardSize": 14
+      },
+      "expect": 6
+    },
+    {
+      "id": "max-planes-6",
+      "fn": "maxPlanes",
+      "input": {
+        "boardSize": 6
+      },
+      "expect": 1
+    },
+    {
+      "id": "daily-consistent-daykey",
+      "fn": "initialDaily",
+      "input": {
+        "now": 1796097600000
+      },
+      "expect": {
+        "loginDone": false,
+        "netGain": 0
+      }
+    }
+  ]
+}
