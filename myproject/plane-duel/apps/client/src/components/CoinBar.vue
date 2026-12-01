@@ -24,27 +24,32 @@ const emit = defineEmits<{ open: [] }>()
 .coin-bar {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--grid-line);
-  background: rgb(21 37 59 / 0.7);
-  color: var(--ink);
+  gap: var(--pd-space-2);
+  padding: var(--pd-space-2) var(--pd-space-4);
+  border-radius: var(--pd-radius-chip);
+  border: 1px solid var(--pd-grid-line);
+  background: var(--pd-card);
+  color: var(--pd-ink);
   font-size: 14px;
   cursor: pointer;
+  box-shadow: var(--pd-ring);
 }
-.coin-bar:hover {
-  border-color: var(--pending);
+@media (hover: hover) {
+  .coin-bar:hover {
+    border-color: var(--pd-accent);
+    background: var(--pd-raised);
+  }
 }
 .coin {
-  color: var(--accent);
+  color: var(--pd-warn);   /* 金币=暖金（warn），与青主色分层 */
   font-size: 16px;
 }
 .num {
   font-family: var(--font-display);
   letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;   /* §6.2 数字 tabular */
 }
 .go {
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
 }
 </style>

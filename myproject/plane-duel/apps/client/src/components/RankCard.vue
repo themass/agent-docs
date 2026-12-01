@@ -36,7 +36,7 @@ const emit = defineEmits<{ open: []; rankList: [] }>()
 <style scoped>
 .rank-card {
   display: flex;
-  gap: 8px;
+  gap: var(--pd-space-2);
   align-items: stretch;
 }
 .card-main {
@@ -44,65 +44,75 @@ const emit = defineEmits<{ open: []; rankList: [] }>()
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--pd-space-1);
   align-items: flex-start;
-  padding: 12px 36px 12px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--grid-line);
-  background: rgb(21 37 59 / 0.7);
-  text-align: left;
+  padding: var(--pd-space-3) 36px var(--pd-space-3) var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  border: 1px solid var(--pd-grid-line);
+  background: var(--pd-card);
+  color: var(--pd-ink);
+  box-shadow: var(--pd-shadow);
   cursor: pointer;
-  color: var(--ink);
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
-.card-main:hover {
-  border-color: var(--pending);
+@media (hover: hover) {
+  .card-main:hover {
+    border-color: var(--pd-accent);
+    background: var(--pd-raised);
+  }
 }
 .tier {
   font-family: var(--font-display);
   font-size: 18px;
   letter-spacing: 0.1em;
-  color: var(--accent);
+  color: var(--pd-accent);
+  font-variant-numeric: tabular-nums;   /* §6.2 Rajdhani 数字 tabular */
 }
 .stars {
   display: flex;
-  gap: 4px;
+  gap: var(--pd-space-1);
 }
 .stars.marshal {
   font-size: 13px;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
+  font-variant-numeric: tabular-nums;
 }
 .star {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 1px solid var(--pending);
+  border: 1px solid var(--pd-accent);
   background: transparent;
 }
 .star.on {
-  background: var(--pending);
+  background: var(--pd-accent);
 }
 .meta {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .go {
   position: absolute;
-  right: 14px;
+  right: var(--pd-space-4);
   top: 50%;
   transform: translateY(-50%);
   font-size: 20px;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
 }
 .board-btn {
-  padding: 0 14px;
-  border-radius: 14px;
-  border: 1px solid var(--grid-line);
-  background: rgb(21 37 59 / 0.7);
-  color: var(--ink-soft);
+  padding: 0 var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  border: 1px solid var(--pd-grid-line);
+  background: var(--pd-card);
+  color: var(--pd-ink-soft);
   font-size: 13px;
   cursor: pointer;
+  box-shadow: var(--pd-ring);
 }
-.board-btn:hover {
-  border-color: var(--pending);
-  color: var(--ink);
+@media (hover: hover) {
+  .board-btn:hover {
+    border-color: var(--pd-accent);
+    color: var(--pd-ink);
+  }
 }
 </style>

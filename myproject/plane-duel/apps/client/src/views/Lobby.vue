@@ -1,4 +1,9 @@
 <script setup lang="ts">
+/**
+ * 大厅（spec §6.5 信息架构）：顶部金币条 → 段位卡 → 主按钮"开始对决"（上次档位）
+ * → 四专区卡（2/3/4 人 + 好友房展开房号输入）。token 全走 styles.css 的 --pd-*。
+ * 上次选择持久化在 localStorage（换设备/清缓存回 2 人）。
+ */
 import { ref } from 'vue'
 import { sanitizeNickname } from '@plane-duel/shared'
 import type { GameStore } from '../net/store'
@@ -11,7 +16,15 @@ import { fx } from '../fx/fx'
 const props = defineProps<{ store: GameStore; socket: SocketHandle }>()
 const s = props.store.state
 
+const LAST_KEY = 'plane-duel:lastCapacity'
+function readLast(): 2 | 3 | 4 {
+  const v = Number(localStorage.getItem(LAST_KEY))
+  return v === 3 || v === 4 ? v : 2
+}
+const lastCapacity = ref<2 | 3 | 4>(readLast())
+
 const code = ref('')
+const roomOpen = ref(false)
 const editingNick = ref(false)
 const nickDraft = ref('')
 // P6：大厅的静音开关（全局持久化在 fx 单例里）
@@ -24,12 +37,20 @@ const emit = defineEmits<{
   coin: []
 }>()
 
+function enterZone(c: 2 | 3 | 4) {
+  fx.play('tap')
+  lastCapacity.value = c
+  localStorage.setItem(LAST_KEY, String(c))
+  emit('zone', c)
+}
+
 function joinRoom() {
   const c = code.value.trim()
   if (!/^\d{6}$/.test(c)) {
     s.error = '请输入 6 位数字房间号'
     return
   }
+  fx.play('tap')
   props.socket.send({ type: 'joinRoom', roomCode: c })
 }
 
@@ -56,15 +77,13 @@ const ZONES = [
   { capacity: 3 as const, title: '3 人混战', sub: '同时开炮 · 一炮打所有人' },
   { capacity: 4 as const, title: '4 人混战', sub: '同时开炮 · 最后存活者胜' },
 ]
+const LAST_TITLE = ZONES.find(z => z.capacity === lastCapacity.value)?.title ?? '2 人对决'
 </script>
 
 <template>
   <section class="lobby">
-    <header class="hero">
-      <div class="emblem" aria-hidden="true">
-        <span v-for="i in 9" :key="i" :class="{ head: i === 5 }" />
-      </div>
-      <h1>飞机对决</h1>
+    <!-- 顶部条：昵称改名 + 金币条 + 静音（§6.5 金币条在顶） -->
+    <div class="topbar">
       <button v-if="!editingNick" type="button" class="nick-btn" @click="startEditNick">
         {{ s.nickname || '…' }} <span class="muted small">改名</span>
       </button>
@@ -78,11 +97,7 @@ const ZONES = [
         />
         <button type="button" class="btn primary nick-ok" @click="commitNick">好</button>
       </div>
-    </header>
-
-    <RankCard :store="props.store" @open="emit('profile')" @rank-list="emit('rankList')" />
-
-    <div class="coin-row">
+      <div class="spacer" />
       <CoinBar :store="props.store" @open="emit('coin')" />
       <button
         type="button"
@@ -95,21 +110,44 @@ const ZONES = [
       </button>
     </div>
 
-    <button
-      v-for="z in ZONES"
-      :key="z.capacity"
-      type="button"
-      class="zone-card"
-      @click="fx.play('tap'); emit('zone', z.capacity)"
-    >
-      <span class="zone-title">{{ z.title }}</span>
-      <span class="zone-sub muted">{{ z.sub }}</span>
-      <span class="zone-go" aria-hidden="true">›</span>
+    <RankCard :store="props.store" @open="emit('profile')" @rank-list="emit('rankList')" />
+
+    <!-- 主按钮：上次档位一键开局（§6.4 按压 0.97 + 光泽扫过在 .btn.primary） -->
+    <button type="button" class="btn primary hero-go" @click="enterZone(lastCapacity)">
+      <span class="hero-title">开始对决</span>
+      <span class="hero-sub">上次：{{ LAST_TITLE }}</span>
     </button>
 
-    <div class="card">
-      <div class="divider"><span>或输入房间号</span></div>
+    <!-- 四专区卡（§6.5）：三模式 + 好友房（展开房号输入） -->
+    <div class="zones">
+      <button
+        v-for="z in ZONES"
+        :key="z.capacity"
+        type="button"
+        class="zone-card"
+        @click="enterZone(z.capacity)"
+      >
+        <span class="zone-title">{{ z.title }}</span>
+        <span class="zone-sub muted">{{ z.sub }}</span>
+        <span class="zone-go" aria-hidden="true">›</span>
+      </button>
+
+      <button
+        type="button"
+        class="zone-card"
+        :aria-expanded="roomOpen"
+        @click="roomOpen = !roomOpen"
+      >
+        <span class="zone-title">好友房</span>
+        <span class="zone-sub muted">6 位房号 · 和朋友开黑</span>
+        <span class="zone-go" aria-hidden="true">{{ roomOpen ? '⌄' : '›' }}</span>
+      </button>
+    </div>
+
+    <div v-if="roomOpen" class="card">
+      <label class="sr-only" for="room-code">房间号</label>
       <input
+        id="room-code"
         class="input"
         inputmode="numeric"
         maxlength="6"
@@ -128,38 +166,20 @@ const ZONES = [
 .lobby {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--pd-space-3);
 }
-.hero {
-  text-align: center;
-  padding: 20px 0 4px;
-}
-.hero h1 {
-  font-family: var(--font-display);
-  font-size: 34px;
-  letter-spacing: 0.12em;
-  margin: 12px 0 4px;
-}
-.emblem {
-  display: inline-grid;
-  grid-template-columns: repeat(3, 14px);
-  gap: 3px;
-}
-.emblem span {
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
-  background: var(--hit);
-}
-.emblem span.head {
-  background: var(--kill);
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--pd-space-2);
+  padding: var(--pd-space-1) 0;
 }
 .nick-btn {
   background: none;
   border: 0;
-  padding: 4px 8px;
+  padding: var(--pd-space-1) var(--pd-space-2);
   font-size: 14px;
-  color: var(--ink-soft);
+  color: var(--pd-ink);
   cursor: pointer;
 }
 .small {
@@ -167,101 +187,121 @@ const ZONES = [
 }
 .nick-edit {
   display: flex;
-  gap: 8px;
+  gap: var(--pd-space-2);
   max-width: 280px;
-  margin: 0 auto;
 }
 .nick-input {
   flex: 1;
   min-width: 0;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--grid-line);
-  background: var(--sea-dim);
-  color: var(--ink);
+  padding: var(--pd-space-2) var(--pd-space-3);
+  border-radius: var(--pd-radius-btn);
+  border: 1px solid var(--pd-grid-line);
+  background: var(--pd-sea-bottom);
+  color: var(--pd-ink);
   font-size: 15px;
 }
 .nick-ok {
   width: auto;
-  padding: 8px 16px;
+  padding: var(--pd-space-2) var(--pd-space-4);
   font-size: 14px;
 }
-.coin-row {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
+.spacer {
+  flex: 1;
 }
 .sound-btn {
   width: 34px;
   height: 34px;
   padding: 0;
-  border-radius: 999px;
-  border: 1px solid var(--grid-line);
-  background: var(--bg-raised);
+  border-radius: var(--pd-radius-chip);
+  border: 1px solid var(--pd-grid-line);
+  background: var(--pd-card);
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
-  box-shadow: var(--ring);
+  box-shadow: var(--pd-ring);
+}
+
+/* 主按钮：display 字大号 + 副行"上次档位"（§6.4 光泽扫过在 .btn.primary 全局态） */
+.hero-go {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pd-space-1);
+  padding: var(--pd-space-4);
+}
+.hero-title {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.hero-sub {
+  font-size: 12px;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+.zones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--pd-space-3);
 }
 .zone-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--pd-space-1);
   align-items: flex-start;
   width: 100%;
-  padding: 16px 40px 16px 16px;
-  border-radius: 14px;
-  border: 1px solid var(--grid-line);
-  background: rgb(21 37 59 / 0.7);
+  padding: var(--pd-space-4) 36px var(--pd-space-4) var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  border: 1px solid var(--pd-grid-line);
+  background: var(--pd-card);
+  color: var(--pd-ink);
   text-align: left;
   cursor: pointer;
-  transition: border-color 120ms ease, transform 80ms ease;
+  box-shadow: var(--pd-shadow);
+  transition: border-color 120ms ease, background-color 120ms ease, transform 80ms ease;
 }
 .zone-card:active {
-  transform: scale(0.99);
+  transform: scale(0.97);
 }
-.zone-card:hover {
-  border-color: var(--pending);
+@media (hover: hover) {
+  .zone-card:hover {
+    border-color: var(--pd-accent);
+    background: var(--pd-raised);
+  }
 }
 .zone-title {
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: 18px;
   letter-spacing: 0.08em;
 }
 .zone-sub {
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.45;
 }
 .zone-go {
   position: absolute;
-  right: 16px;
+  right: var(--pd-space-4);
   top: 50%;
   transform: translateY(-50%);
-  font-size: 24px;
-  color: var(--ink-soft);
+  font-size: 20px;
+  color: var(--pd-ink-soft);
 }
 .card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: 14px;
-  background: rgb(21 37 59 / 0.7);
-  border: 1px solid var(--grid-line);
+  gap: var(--pd-space-3);
 }
-.divider {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink-soft);
-  font-size: 12px;
-}
-.divider::before,
-.divider::after {
-  content: '';
-  flex: 1;
+.sr-only {
+  position: absolute;
+  width: 1px;
   height: 1px;
-  background: var(--grid-line);
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 </style>
