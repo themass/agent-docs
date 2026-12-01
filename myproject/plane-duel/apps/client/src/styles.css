@@ -1,40 +1,75 @@
 /*
- * 视觉方向：午夜电竞（Astryx 主题 planeduel 落地）。
- * 近黑靛蓝底 + 电光青主色，命中用电光青、击落用珊瑚红、信息用天蓝；
- * 卡片是深色面板配白色内描边（inset ring），不是旧海图的纸面。
- * 令牌取自 themes/planeduel（Astryx theme editor 生成并出图确认），此处只保留客户端实际用到的子集。
+ * planeduel 设计 token（spec §6.1/§6.2/§6.3 权威值，2026-12-01 三端开工全量重写）。
+ * 色值逐字照 §6.1 表；三端各一份 token 文件，本文件是 H5 那份。
+ * 海面 = #101828→#0c1320 线性微渐变 + rgba(255,255,255,.06) 网格线；
+ * 深度 = 两层阴影 + 1px 内描边，不拟态不玻璃。
+ * 旧变量名保留为兼容别名（渐进替换视图用），取值一律向新色板收敛。
  */
 
 :root {
-  /* 背景层：body 近黑靛蓝，card 深灰面板，surface 交互抬起层 */
-  --bg: #0a0f1e;
-  --bg-raised: #1b1b1b;
-  --surface: #262626;
-  --paper: #ffffff;
-  --ink: #ffffff;
-  --ink-soft: #9e9e9e;
-  --grid-line: rgb(255 255 255 / 0.10);
-  --sea: #232323;
-  --sea-dim: #181818;
-  /* 语义色（dark）：hit 亮青、kill 珊瑚红、pending 天蓝、ok 绿 */
-  --hit: #51dff8;
-  --kill: #ff705d;
-  --pending: #6d9cfe;
-  --accent: #22d3ee;
-  --accent-ink: #51dff8;
-  --ok: #64af4c;
-  --ok-ink: #90ca90;
-  --focus: #22d3ee;
-  --warn: #ffce2f;
-  --warn-ink: #eec448;
-  /* 面板抬起感：外投影 + 1px 白色内描边（planeduel shadow-low 的深色档） */
-  --ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
-  --shadow: 0 2px 4px rgb(0 0 0 / 0.25), 0 4px 8px rgb(0 0 0 / 0.4), var(--ring);
+  /* ---- §6.1 色彩（权威值，逐字） ---- */
+  --pd-bg: #0a0f1e;          /* bg/body 页面底（近黑靛蓝） */
+  --pd-card: #141b2e;        /* bg/card 卡片/面板 */
+  --pd-raised: #1c2740;      /* bg/raised 抬起层/悬停 */
+  --pd-ink: #f4f7fb;         /* 主文本（非纯白，减眩光） */
+  --pd-ink-soft: #8fa3bf;    /* 次级文本（蓝灰） */
+  --pd-accent: #22d3ee;      /* 主行动/选中/焦点（电光青） */
+  --pd-on-accent: #06222b;   /* 主按钮上的文字 */
+  --pd-hit: #51dff8;         /* 命中（亮青） */
+  --pd-kill: #ff705d;        /* 击沉/危险（珊瑚） */
+  --pd-miss: #3b4a63;        /* 未中（冷灰蓝点） */
+  --pd-warn: #ffce2f;        /* 倒计时告急 */
+  --pd-ok: #5ed29c;          /* 成功/在线 */
 
-  --radius: 12px;
-  --font-display: Figtree, 'Avenir Next Condensed', 'DIN Condensed', 'PingFang SC', 'Hiragino Sans GB',
-    system-ui, sans-serif;
-  --font-body: Figtree, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+  /* 棋盘海面（§6.1 末行） */
+  --pd-sea-top: #101828;
+  --pd-sea-bottom: #0c1320;
+  --pd-grid-line: rgba(255, 255, 255, 0.06);
+
+  /* ---- §6.3 布局与形状 ---- */
+  --pd-space-1: 4px;
+  --pd-space-2: 8px;
+  --pd-space-3: 12px;
+  --pd-space-4: 16px;
+  --pd-space-6: 24px;
+  --pd-space-8: 32px;
+  --pd-radius-card: 12px;
+  --pd-radius-btn: 10px;
+  --pd-radius-cell: 4px;
+  --pd-radius-chip: 999px;
+  /* 两层阴影 + 1px 内描边 rgba(255,255,255,.08)；不拟态不玻璃 */
+  --pd-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --pd-shadow: 0 2px 4px rgba(0, 0, 0, 0.25), 0 4px 8px rgba(0, 0, 0, 0.4), var(--pd-ring);
+
+  /* ---- 兼容别名（旧视图未替换前继续生效；取值向新色板收敛） ---- */
+  --bg: var(--pd-bg);
+  --bg-raised: var(--pd-card);
+  --surface: var(--pd-raised);
+  --paper: var(--pd-ink);            /* 旧"白"→ ink #f4f7fb（非纯白减眩光） */
+  --ink: var(--pd-ink);
+  --ink-soft: var(--pd-ink-soft);
+  --grid-line: var(--pd-grid-line);
+  --sea: var(--pd-sea-top);
+  --sea-dim: var(--pd-sea-bottom);
+  --hit: var(--pd-hit);
+  --kill: var(--pd-kill);
+  --miss: var(--pd-miss);
+  --pending: var(--pd-accent);       /* 旧"天蓝等待"并入 accent */
+  --accent: var(--pd-accent);
+  --accent-ink: var(--pd-hit);
+  --ok: var(--pd-ok);
+  --ok-ink: var(--pd-ok);
+  --warn: var(--pd-warn);
+  --warn-ink: var(--pd-warn);
+  --focus: var(--pd-accent);
+  --ring: var(--pd-ring);
+  --shadow: var(--pd-shadow);
+  --radius: var(--pd-radius-card);
+
+  /* ---- §6.2 字（Rajdhani 显示 + Figtree 正文，数字 tabular） ---- */
+  --font-display: 'Rajdhani', 'Avenir Next Condensed', 'DIN Condensed', 'PingFang SC',
+    'Hiragino Sans GB', system-ui, sans-serif;
+  --font-body: 'Figtree', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
 
   color-scheme: dark;
 }
@@ -47,26 +82,28 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background: var(--bg);
-  color: var(--ink);
+  background: var(--pd-bg);
+  color: var(--pd-ink);
   font-family: var(--font-body);
-  font-size: 15px;
+  font-size: 15px;          /* §6.2 body 15 */
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   min-height: 100%;
 }
 
 body {
+  /* 顶部一点 accent 氛围光 + 海面微渐变（棋盘屏之外也保持同一底色族） */
   background:
     radial-gradient(circle at 50% -10%, rgb(34 211 238 / 0.10) 0%, transparent 55%),
-    var(--bg);
+    linear-gradient(180deg, var(--pd-sea-top) 0%, var(--pd-bg) 40%, var(--pd-bg) 100%);
   min-height: 100vh;
 }
 
 #app {
   max-width: 480px;
   margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  padding: max(16px, env(safe-area-inset-top)) var(--pd-space-4)
+    max(24px, env(safe-area-inset-bottom));
 }
 
 button {
@@ -74,23 +111,25 @@ button {
   color: inherit;
 }
 
+/* ---- 按钮（§6.3 圆角 10；按压缩放 0.97；§6.4 主按钮光泽扫过两态） ---- */
 .btn {
   display: block;
   width: 100%;
-  padding: 14px 16px;
-  border: 1px solid var(--grid-line);
-  border-radius: var(--radius);
-  background: var(--bg-raised);
+  padding: 14px var(--pd-space-4);
+  border: 1px solid var(--pd-grid-line);
+  border-radius: var(--pd-radius-btn);
+  background: var(--pd-card);
+  color: var(--pd-ink);
   font-size: 16px;
   font-weight: 600;
   letter-spacing: 0.02em;
   cursor: pointer;
-  box-shadow: var(--ring);
+  box-shadow: var(--pd-ring);
   transition: transform 80ms ease, border-color 120ms ease, background-color 120ms ease;
 }
 
 .btn:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -99,15 +138,41 @@ button {
 }
 
 .btn.primary {
-  /* 电光青主按钮：黑字（planeduel on-accent），按压时压暗 */
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #04121a;
-  box-shadow: 0 0 20px rgb(34 211 238 / 0.25), var(--ring);
+  background: var(--pd-accent);
+  border-color: var(--pd-accent);
+  color: var(--pd-on-accent);
+  box-shadow: 0 0 20px rgb(34 211 238 / 0.25), var(--pd-ring);
 }
 
 .btn.primary:active:not(:disabled) {
   background: #1eb8cf;
+}
+
+/* 光泽扫过（§6.4）：hover/press 一道斜高光划过；reduced-motion 由全局块直切 */
+.btn.primary {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.35) 50%, transparent 60%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .btn.primary:hover::after {
+    transform: translateX(120%);
+    transition: transform 500ms ease;
+  }
+}
+
+.btn.primary:active:not(:disabled)::after {
+  transform: translateX(120%);
+  transition: transform 350ms ease;
 }
 
 .btn.ghost {
@@ -118,18 +183,19 @@ button {
 .btn:focus-visible,
 .input:focus-visible,
 .cell:focus-visible {
-  outline: 2px solid var(--focus, #22d3ee);
+  outline: 2px solid var(--pd-accent);
   outline-offset: 2px;
 }
 
+/* ---- 输入（房号类走 display 字 + tabular 数字） ---- */
 .input {
   width: 100%;
-  padding: 14px 16px;
-  border: 1px solid var(--grid-line);
-  border-radius: var(--radius);
-  background: var(--sea-dim);
-  color: var(--ink);
-  font-size: 22px;
+  padding: 14px var(--pd-space-4);
+  border: 1px solid var(--pd-grid-line);
+  border-radius: var(--pd-radius-btn);
+  background: var(--pd-sea-bottom);
+  color: var(--pd-ink);
+  font-size: 22px;          /* §6.2 title 22 */
   font-family: var(--font-display);
   letter-spacing: 0.3em;
   text-align: center;
@@ -137,13 +203,21 @@ button {
 }
 
 .input::placeholder {
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
   letter-spacing: 0.1em;
   font-size: 16px;
 }
 
 .muted {
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
+}
+
+/* ---- 卡片（§6.3 内边距 16、间隙 12、圆角 12） ---- */
+.card {
+  background: var(--pd-card);
+  border-radius: var(--pd-radius-card);
+  padding: var(--pd-space-4);
+  box-shadow: var(--pd-shadow);
 }
 
 .toast {
@@ -151,21 +225,24 @@ button {
   left: 50%;
   bottom: max(24px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  padding: 10px 16px;
-  border-radius: 999px;
-  background: var(--kill);
+  padding: 10px var(--pd-space-4);
+  border-radius: var(--pd-radius-chip);
+  background: var(--pd-kill);
   color: #170403;
   font-size: 14px;
   font-weight: 600;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
   z-index: 50;
 }
 
+/* §6.4 全局降级：prefers-reduced-motion 下一切动画/过渡直切（信息不靠动画承载） */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation: none !important;
-    transition: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
