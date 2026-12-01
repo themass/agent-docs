@@ -1,0 +1,40 @@
+// 设计 tokens（spec §6.1/§6.2/§6.3，与 themes/planeduel 定稿值逐字一致）。
+// 小程序端 SCSS 变量；H5 端同名 --pd-* CSS 变量在 apps/client/src/styles.css。
+
+// 色彩
+$pd-bg-body: #0a0f1e; // 页面底（近黑靛蓝）
+$pd-bg-card: #141b2e; // 卡片/面板
+$pd-bg-raised: #1c2740; // 抬起层/悬停
+$pd-ink: #f4f7fb; // 主文本
+$pd-ink-soft: #8fa3bf; // 次级文本
+$pd-accent: #22d3ee; // 主行动/选中/焦点（电光青）
+$pd-on-accent: #06222b; // 主按钮上的文字
+$pd-hit: #51dff8; // 命中（亮青）
+$pd-kill: #ff705d; // 击沉/危险（珊瑚）
+$pd-miss: #3b4a63; // 未中（冷灰蓝点）
+$pd-warn: #ffce2f; // 倒计时告急
+$pd-ok: #5ed29c; // 成功/在线
+$pd-sea-top: #101828; // 棋盘海面渐变上端
+$pd-sea-bottom: #0c1320; // 棋盘海面渐变下端
+$pd-grid-line: rgba(255, 255, 255, 0.06); // 棋盘网格线
+$pd-hairline: rgba(255, 255, 255, 0.08); // 1px 内描边
+
+// 字号阶（小程序：中文系统字体 + Rajdhani 数字 loadFontFace）
+$pd-font-display: 34px;
+$pd-font-title: 22px;
+$pd-font-body: 15px;
+$pd-font-caption: 12px;
+
+// 间距阶（4 的倍数全端统一）
+$pd-space-1: 4px;
+$pd-space-2: 8px;
+$pd-space-3: 12px;
+$pd-space-4: 16px;
+$pd-space-6: 24px;
+$pd-space-8: 32px;
+
+// 圆角
+$pd-radius-card: 12px;
+$pd-radius-button: 10px;
+$pd-radius-cell: 4px;
+$pd-radius-chip: 999px;
