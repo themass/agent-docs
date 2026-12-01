@@ -23,8 +23,8 @@ describe('rippleFrames 涟漪（§6.5：命中 3 层同心圆扩散 200ms）', (
   it('首帧 r=0 alpha=1（200 内任意时刻给出 >2 层）', () => {
     const frames = rippleFrames(0)
     expect(frames.length).toBeGreaterThan(2)
-    expect(frames[0].r).toBe(0)
-    expect(frames[0].alpha).toBe(1)
+    expect(frames[0]!.r).toBe(0)
+    expect(frames[0]!.alpha).toBe(1)
   })
 
   it('末帧（t=200ms）全部 alpha=0，r 到各自最大且互不相同（同心）', () => {
@@ -39,9 +39,9 @@ describe('rippleFrames 涟漪（§6.5：命中 3 层同心圆扩散 200ms）', (
     const a = rippleFrames(50)
     const b = rippleFrames(100)
     for (let i = 0; i < RIPPLE_LAYERS; i++) {
-      expect(b[i].r).toBeGreaterThan(a[i].r)
-      expect(b[i].alpha).toBeLessThan(a[i].alpha)
-      expect(b[i].alpha).toBeGreaterThanOrEqual(0)
+      expect(b[i]!.r).toBeGreaterThan(a[i]!.r)
+      expect(b[i]!.alpha).toBeLessThan(a[i]!.alpha)
+      expect(b[i]!.alpha).toBeGreaterThanOrEqual(0)
     }
   })
 
@@ -75,8 +75,8 @@ describe('particles 爆散（§6.5：击沉 20–40 粒重力衰减 600ms）', (
     const ps = fresh()
     const whole = stepParticles(ps, 600)
     const half = stepParticles(ps, 300)
-    const wholeFall = whole.reduce((acc, p, i) => acc + (p.y - ps[i].y), 0)
-    const twoHalf = stepParticles(half, 300).reduce((acc, p, i) => acc + (p.y - half[i].y), 0)
+    const wholeFall = whole.reduce((acc, p, i) => acc + (p.y - ps[i]!.y), 0)
+    const twoHalf = stepParticles(half, 300).reduce((acc, p, i) => acc + (p.y - half[i]!.y), 0)
     expect(wholeFall).toBeGreaterThan(twoHalf)
   })
 
