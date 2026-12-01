@@ -5,6 +5,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { cellKey, type Cell } from '@plane-duel/shared'
+import BoardCanvas from '../components/BoardCanvas.vue'
 import BoardGrid from '../components/BoardGrid.vue'
 import Countdown from '../components/Countdown.vue'
 import { buildBoardCells, duelHintKeys } from '../board-model'
@@ -39,6 +40,11 @@ watch(
   () => [game.value.you.shots.length, s.error] as const,
   () => (pendingKey.value = null),
 )
+
+/** BoardCanvas fx 层句柄：出炮回包在敌方棋盘起爆，被打中在我方棋盘起爆 */
+type CanvasHandle = { burst: (cell: Cell, kind: 'miss' | 'body' | 'head') => void }
+const enemyCanvas = ref<CanvasHandle | null>(null)
+const ownCanvas = ref<CanvasHandle | null>(null)
 
 const selected = ref<Cell | null>(null)
 const selectedKey = computed(() => (selected.value ? cellKey(selected.value) : null))
@@ -77,7 +83,7 @@ function send(cell: Cell) {
   props.socket.send({ type: 'fire', row: cell.row, col: cell.col })
 }
 
-// P6 手感：出炮回包 → 命中音效 + 分级震动；被打中 → 机身/机头各有反馈；终局 → 胜负音
+// P6 手感：出炮回包 → 命中音效 + 分级震动 + 棋盘 fx；被打中 → 机身/机头各有反馈；终局 → 胜负音
 watch(
   () => game.value.you.shots.length,
   (n, old) => {
@@ -86,6 +92,7 @@ watch(
     if (shot === undefined) return
     fx.play(shot.result)
     haptics.vibrate(shot.result)
+    enemyCanvas.value?.burst({ row: shot.row, col: shot.col }, shot.result)
   },
 )
 watch(
@@ -96,6 +103,7 @@ watch(
     if (shot === undefined || shot.result === 'miss') return
     fx.play(shot.result)
     haptics.vibrate('inbound')
+    ownCanvas.value?.burst({ row: shot.row, col: shot.col }, shot.result)
   },
 )
 
@@ -138,7 +146,9 @@ function colLabel(c: number): string {
           推理提示
         </label>
       </div>
+      <BoardCanvas ref="enemyCanvas" :board-size="rules.boardSize" :cells="enemyCells" />
       <BoardGrid
+        plain
         :board-size="rules.boardSize"
         :cells="enemyCells"
         :disabled="!myTurn"
@@ -160,7 +170,8 @@ function colLabel(c: number): string {
           对手上一炮：{{ colLabel(game.you.incoming.at(-1)!.col) }}{{ game.you.incoming.at(-1)!.row + 1 }}
         </span>
       </div>
-      <BoardGrid :board-size="rules.boardSize" :cells="ownCells" disabled />
+      <BoardCanvas ref="ownCanvas" :board-size="rules.boardSize" :cells="ownCells" />
+      <BoardGrid plain :board-size="rules.boardSize" :cells="ownCells" disabled />
     </div>
   </section>
 </template>

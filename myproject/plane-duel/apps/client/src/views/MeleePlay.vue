@@ -8,6 +8,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { cellKey, type Cell } from '@plane-duel/shared'
+import BoardCanvas from '../components/BoardCanvas.vue'
 import BoardGrid from '../components/BoardGrid.vue'
 import Countdown from '../components/Countdown.vue'
 import { buildBoardCells, buildTargetCells, SEAT_COLORS } from '../board-model'
@@ -80,6 +81,11 @@ const ownCells = computed(() =>
 // M1：本回合是否已开炮以服务端为准（刷新后仍在），本地只留选中格
 const selected = ref<Cell | null>(null)
 const selectedKey = computed(() => (selected.value ? cellKey(selected.value) : null))
+
+/** BoardCanvas fx 层句柄：出炮在目标棋盘起爆，被打中在我方棋盘起爆 */
+type CanvasHandle = { burst: (cell: Cell, kind: 'miss' | 'body' | 'head') => void }
+const targetCanvas = ref<CanvasHandle | null>(null)
+const ownCanvas = ref<CanvasHandle | null>(null)
 const playing = computed(() => game.value.phase === 'playing')
 const paused = computed(() => game.value.phase === 'paused')
 const iAmAlive = computed(() => game.value.you.alive)
@@ -116,6 +122,8 @@ watch(
     if (shot === undefined) return
     fx.play(shot.result)
     haptics.vibrate(shot.result)
+    // 一炮打所有人：合并视图按座位色画标记，fx 用中性主色在命中格起爆
+    targetCanvas.value?.burst({ row: shot.row, col: shot.col }, shot.result)
   },
 )
 watch(
@@ -127,6 +135,7 @@ watch(
     const heaviest = recent.some((x) => x.result === 'head') ? 'head' : 'body'
     fx.play(heaviest)
     haptics.vibrate('inbound')
+    ownCanvas.value?.burst({ row: recent.at(-1)!.row, col: recent.at(-1)!.col }, heaviest)
   },
 )
 
@@ -182,7 +191,14 @@ function leave() {
           推理提示
         </label>
       </div>
+      <BoardCanvas
+        ref="targetCanvas"
+        :board-size="rules.boardSize"
+        :cells="targetCells"
+        :mark-layout="focus === null ? 'merged' : 'single'"
+      />
       <BoardGrid
+        plain
         :board-size="rules.boardSize"
         :cells="targetCells"
         :disabled="!canFire"
@@ -209,7 +225,8 @@ function leave() {
       <div class="board-title">
         <span>我方海域 · 剩 {{ rules.planeCount - game.you.planesDestroyed }} 架</span>
       </div>
-      <BoardGrid :board-size="rules.boardSize" :cells="ownCells" disabled />
+      <BoardCanvas ref="ownCanvas" :board-size="rules.boardSize" :cells="ownCells" />
+      <BoardGrid plain :board-size="rules.boardSize" :cells="ownCells" disabled />
     </div>
 
     <div v-if="!iAmAlive" class="out">

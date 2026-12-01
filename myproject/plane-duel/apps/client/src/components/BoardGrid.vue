@@ -17,6 +17,11 @@ const props = defineProps<{
   selectedKey?: string | null
   /** 标记布局：merged = 2×2 小槽（合并视图）；single = 单个大标记（focus 视图） */
   markLayout?: 'merged' | 'single'
+  /**
+   * plain = 只做点击热区：视觉（海面/网格/标记/动画）交给 BoardCanvas，
+   * 本组件透明铺格保留 aria、选中/hint 描边（计划 Task 13）。
+   */
+  plain?: boolean
 }>()
 
 const emit = defineEmits<{ cellTap: [cell: Cell] }>()
@@ -48,14 +53,14 @@ const COLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
       <div class="row-labels" :style="{ '--n': boardSize }">
         <span v-for="i in boardSize" :key="i">{{ i }}</span>
       </div>
-      <div class="board" :style="{ '--n': boardSize }" role="grid" aria-label="棋盘">
+      <div class="board" :class="{ plain }" :style="{ '--n': boardSize }" role="grid" aria-label="棋盘">
         <button
           v-for="c in cells"
           :key="keyOf(c)"
           type="button"
           class="cell"
           :class="[
-            cellState(c),
+            plain ? '' : cellState(c),
             {
               disabled: disabled || isFired(c),
               pending: pendingKey === keyOf(c),
@@ -69,7 +74,7 @@ const COLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
           @click="onTap(c)"
         >
           <span
-            v-if="marksOf(c).length"
+            v-if="!plain && marksOf(c).length"
             class="marks"
             :class="markLayout === 'single' ? 'single' : 'merged'"
           >
@@ -269,6 +274,34 @@ const COLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 .mark.dim {
   opacity: 0.3;
+}
+
+/* plain：视觉交给 BoardCanvas，这里只剩透明热区 + 描边类交互态 */
+.board.plain {
+  background: transparent;
+  padding: 0;
+  gap: 2px;
+}
+.board.plain .cell {
+  background: transparent;
+  border-radius: 4px;
+}
+.board.plain .cell:not(.disabled):active {
+  background: rgb(34 211 238 / 0.14);   /* 点按反馈留在热区层 */
+}
+.board.plain .cell.hint {
+  outline: 1.5px dashed var(--pd-hit);
+  outline-offset: -3px;
+}
+.board.plain .cell.selected {
+  outline: 2px solid var(--pd-accent);
+  outline-offset: -2px;
+}
+.board.plain .cell.pending {
+  background: rgb(34 211 238 / 0.2);
+}
+.board.plain .cell.disabled {
+  cursor: default;
 }
 
 @keyframes pulse {
