@@ -8,6 +8,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { PRESETS, PRESET_LABELS, TICKETS, type Capacity, type PresetId, type RuleSet, type TicketId } from '@plane-duel/shared'
 import RuleEditor from '../components/RuleEditor.vue'
 import RoomList from '../components/RoomList.vue'
+import RadarSweep from '../components/RadarSweep.vue'
 import { botFillText } from '../lobby-model'
 import { practiceRequest, ruleSummary } from '../rule-editor-model'
 import type { GameStore } from '../net/store'
@@ -115,8 +116,9 @@ function createRoom(rules: RuleSet, listed: boolean) {
     </p>
 
     <div v-if="myQueue" class="card searching">
-      <div class="radar" aria-hidden="true" />
-      <p>
+      <!-- §6.4 匹配等待：雷达扫描跑在棋盘缩略图上（reduced-motion 静止） -->
+      <RadarSweep />
+      <p class="queue-line">
         排队中 <strong>{{ myQueue.waiting }}/{{ capacity }}</strong>
         <span class="muted"> · {{ PRESET_LABELS[myQueue.preset] }}</span>
         <span v-if="myQueue.ticket && myQueue.ticket !== 'free'" class="muted"> · {{ TICKET_LABELS[myQueue.ticket] }}</span>
@@ -175,12 +177,12 @@ function createRoom(rules: RuleSet, listed: boolean) {
 .zone {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--pd-space-3);
 }
 .head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--pd-space-2);
 }
 .head h1 {
   flex: 1;
@@ -200,33 +202,38 @@ function createRoom(rules: RuleSet, listed: boolean) {
   background: none;
   font-size: 26px;
   line-height: 1;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
   cursor: pointer;
 }
 .tickets {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: var(--pd-space-2);
 }
 .ticket {
   display: flex;
   flex-direction: column;
   gap: 2px;
   align-items: flex-start;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--grid-line);
-  background: rgb(21 37 59 / 0.7);
+  padding: 10px var(--pd-space-3);
+  border-radius: var(--pd-radius-card);
+  border: 1px solid var(--pd-grid-line);
+  background: var(--pd-card);
+  color: var(--pd-ink);
   text-align: left;
   cursor: pointer;
-  transition: border-color 120ms ease;
+  box-shadow: var(--pd-ring);
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
-.ticket:hover:not(:disabled) {
-  border-color: var(--pending);
+@media (hover: hover) {
+  .ticket:hover:not(:disabled) {
+    border-color: var(--pd-accent);
+    background: var(--pd-raised);
+  }
 }
 .ticket.on {
-  border-color: var(--accent);
-  background: rgb(240 160 48 / 0.12);
+  border-color: var(--pd-accent);
+  background: rgb(34 211 238 / 0.12);   /* accent 淡底 = 选中（色+边框双编码） */
 }
 .ticket:disabled {
   opacity: 0.45;
@@ -239,10 +246,11 @@ function createRoom(rules: RuleSet, listed: boolean) {
 }
 .ticket-price {
   font-size: 13px;
-  color: var(--accent);
+  color: var(--pd-warn);
+  font-variant-numeric: tabular-nums;
 }
 .ticket-price.free {
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
 }
 .ticket-sub {
   font-size: 11px;
@@ -260,20 +268,25 @@ function createRoom(rules: RuleSet, listed: boolean) {
   flex-direction: column;
   gap: 2px;
   align-items: flex-start;
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--grid-line);
-  background: rgb(21 37 59 / 0.7);
+  padding: 14px var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  border: 1px solid var(--pd-grid-line);
+  background: var(--pd-card);
+  color: var(--pd-ink);
   text-align: left;
   cursor: pointer;
-  transition: border-color 120ms ease;
+  box-shadow: var(--pd-ring);
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
-.preset:hover {
-  border-color: var(--pending);
+@media (hover: hover) {
+  .preset:hover {
+    border-color: var(--pd-accent);
+    background: var(--pd-raised);
+  }
 }
 .preset.on {
-  border-color: var(--accent);
-  background: rgb(240 160 48 / 0.12);
+  border-color: var(--pd-accent);
+  background: rgb(34 211 238 / 0.12);
 }
 .preset-name {
   font-family: var(--font-display);
@@ -287,16 +300,17 @@ function createRoom(rules: RuleSet, listed: boolean) {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px;
-  border-radius: 14px;
-  background: rgb(21 37 59 / 0.7);
-  border: 1px solid var(--grid-line);
+  padding: var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  background: var(--pd-card);
+  border: 1px solid var(--pd-grid-line);
+  box-shadow: var(--pd-shadow);
 }
 .card h2 {
   margin: 0;
   font-size: 14px;
   letter-spacing: 0.1em;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
 }
 .card p {
   margin: 0;
@@ -308,38 +322,31 @@ function createRoom(rules: RuleSet, listed: boolean) {
   align-items: center;
   text-align: center;
 }
+.queue-line {
+  font-variant-numeric: tabular-nums;   /* 排队 X/Y 数字 tabular */
+}
 .fill {
-  color: var(--accent);
+  color: var(--pd-accent);
   font-size: 14px;
-}
-.radar {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  border: 1px solid var(--pending);
-  background: conic-gradient(from 0deg, rgb(240 160 48 / 0.35), transparent 30%);
-  animation: sweep 1.6s linear infinite;
-}
-@keyframes sweep {
-  to {
-    transform: rotate(1turn);
-  }
 }
 .practice {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--pd-space-2);
 }
 .chip {
-  padding: 8px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--grid-line);
-  background: var(--sea-dim);
-  color: var(--ink);
+  padding: var(--pd-space-2) var(--pd-space-4);
+  border-radius: var(--pd-radius-chip);
+  border: 1px solid var(--pd-grid-line);
+  background: var(--pd-sea-bottom);
+  color: var(--pd-ink);
   font-size: 14px;
   cursor: pointer;
 }
-.chip:hover {
-  border-color: var(--pending);
+@media (hover: hover) {
+  .chip:hover {
+    border-color: var(--pd-accent);
+    background: var(--pd-raised);
+  }
 }
 </style>
