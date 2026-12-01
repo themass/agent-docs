@@ -1,122 +1,245 @@
-import 'package:material_ui/material_ui.dart';
+/// 应用入口：planeduel 主题 + 流程路由（§6.5）+ 底部导航 3 tab（对决/档案/更多）。
+library;
+
+import 'package:flutter/material.dart';
+
+import 'app_state.dart';
+import 'net/store.dart';
+import 'screens/coins_screen.dart';
+import 'screens/duel_screen.dart';
+import 'screens/lobby_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/me_screen.dart';
+import 'screens/place_screen.dart';
+import 'screens/result_screen.dart';
+import 'screens/waiting_screen.dart';
+import 'screens/zone_screen.dart';
+import 'theme.dart';
 
 void main() {
-  runApp(const MyApp());
+  runApp(const PlaneDuelApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class PlaneDuelApp extends StatelessWidget {
+  const PlaneDuelApp({super.key, this.app});
 
-  // This widget is the root of your application.
+  /// 测试注入离线 AppState；正式入口为 null（自建真实 AuthClient）。
+  final AppState? app;
+
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
+  Widget build(BuildContext context) => MaterialApp(
+        title: '飞机对决',
+        debugShowCheckedModeBanner: false,
+        theme: pdTheme(),
+        home: _Root(app: app ?? AppState()),
+      );
+}
+
+/// 登录态 + 对局流的顶层路由：store 状态驱动，页面不自己跳对局屏。
+class _Root extends StatefulWidget {
+  const _Root({required this.app});
+  final AppState app;
+
+  @override
+  State<_Root> createState() => _RootState();
+}
+
+/// 对局流分段（纯函数，测试直驱）：null = 大厅 tab；其余为对局流段。
+class PlaneDuelFlow {
+  static String? stage({
+    required bool roomClosed,
+    required bool hasTable,
+    String tablePhase = 'waiting',
+    bool hasLastResult = false,
+    bool resultDismissed = false,
+    bool hasGame = false,
+    String gamePhase = 'playing',
+  }) {
+    if (roomClosed) return 'closed';
+    if (!hasTable) return null;
+    if (tablePhase == 'waiting') {
+      // 有 lastResult 且未关闭 → 结算覆盖在等候之上
+      if (hasLastResult && !resultDismissed) return 'result';
+      return 'waiting';
+    }
+    if (!hasGame) return 'waiting';
+    switch (gamePhase) {
+      case 'placing':
+        return 'place';
+      case 'playing':
+      case 'paused':
+        return 'duel';
+      default:
+        return hasLastResult && !resultDismissed ? 'result' : 'waiting';
+    }
   }
+
+  static String? of(GameState s) => stage(
+        roomClosed: s.roomClosed,
+        hasTable: s.table != null,
+        tablePhase: s.table?.phase ?? 'waiting',
+        hasLastResult: s.table?.lastResult != null,
+        resultDismissed: s.resultDismissed,
+        hasGame: s.game != null,
+        gamePhase: s.game?.phase ?? 'playing',
+      );
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class _RootState extends State<_Root> {
+  AppState get _app => widget.app;
+  bool _booted = false;
+  bool _hasToken = false;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+  void initState() {
+    super.initState();
+    _app.addListener(() => setState(() {}));
+    _app.bootstrap().then((hasToken) {
+      if (!mounted) return;
+      setState(() {
+        _booted = true;
+        _hasToken = hasToken;
+      });
+      if (hasToken) _app.connectAfterLogin();
     });
   }
 
   @override
+  void dispose() {
+    _app.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
+    if (!_booted) return const Scaffold(body: Center(child: CircularProgressIndicator(color: pdAccent)));
+
+    if (!_hasToken || (_app.expired && _app.store.state.table == null)) {
+      return LoginScreen(app: _app, expired: _app.expired);
+    }
+
+    final s = _app.store.state;
+    // 对局流优先于 tab：牌桌在就渲染对局流对应段
+    final stage = PlaneDuelFlow.of(s);
+    if (stage != null) {
+      return Scaffold(
+        body: SafeArea(child: _flowBody(stage)),
+        appBar: AppBar(
+          title: Text(_flowTitle(stage)),
+          actions: [
+            if (s.error != null && stage == 'waiting') // 对局屏错误在页内展示，等候室兜底
+              IconButton(
+                icon: const Icon(Icons.error_outline, color: pdWarn),
+                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.error!))),
+              ),
           ],
         ),
+      );
+    }
+
+    return _Shell(app: _app);
+  }
+
+
+  String _flowTitle(String stage) => switch (stage) {
+        'waiting' => '等候室',
+        'place' => '摆放',
+        'duel' => '对决',
+        'result' => '结算',
+        _ => '房间已关闭',
+      };
+
+  Widget _flowBody(String stage) => switch (stage) {
+        'waiting' => WaitingScreen(app: _app),
+        'place' => PlaceScreen(app: _app),
+        'duel' => DuelScreen(app: _app),
+        'result' => ResultScreen(app: _app),
+        _ => Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('房主关闭了房间', style: pdTitle),
+                const SizedBox(height: pdSpace4),
+                FilledButton(
+                  style: pdPrimaryButton(),
+                  onPressed: () => _app.store.resetToLobby(),
+                  child: const Text('返回大厅'),
+                ),
+              ],
+            ),
+          ),
+      };
+}
+
+/// 底部导航 3 tab：对决 / 档案 / 更多（§6.5）。
+class _Shell extends StatefulWidget {
+  const _Shell({required this.app});
+  final AppState app;
+
+  @override
+  State<_Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<_Shell> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      LobbyScreen(
+        app: widget.app,
+        onZone: (preset) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ZoneScreen(app: widget.app, preset: preset))),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+      MeScreen(
+        app: widget.app,
+        onCoins: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CoinsScreen(app: widget.app))),
+      ),
+      _MoreScreen(app: widget.app),
+    ];
+    return Scaffold(
+      body: SafeArea(child: pages[_tab]),
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: pdBgCard,
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.waves_outlined), selectedIcon: Icon(Icons.waves), label: '对决'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: '档案'),
+          NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: '更多'),
+        ],
       ),
     );
   }
+}
+
+/// 更多：设置（音效/震动占位）+ 关于。广告入口在金币页；对局内零广告（§七）。
+class _MoreScreen extends StatelessWidget {
+  const _MoreScreen({required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(pdSpace4),
+        children: [
+          Text('设置', style: pdTitle),
+          const SizedBox(height: pdSpace3),
+          SwitchListTile(
+            title: Text('音效', style: pdBody),
+            value: true,
+            onChanged: (_) {}, // L3：接系统音量与静音开关
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(pdRadiusCard), side: const BorderSide(color: pdStroke)),
+          ),
+          const SizedBox(height: pdSpace2),
+          SwitchListTile(
+            title: Text('震动反馈', style: pdBody),
+            value: true,
+            onChanged: (_) {}, // L3：HapticFeedback 总开关
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(pdRadiusCard), side: const BorderSide(color: pdStroke)),
+          ),
+          const SizedBox(height: pdSpace6),
+          Text('飞机对决 v1.0.0', style: pdCaption),
+          Text('午夜电竞 · 冷色深海 + 电光青', style: pdCaption),
+        ],
+      );
 }
