@@ -45,6 +45,9 @@ const coinNote = computed(() => {
   return `金币 ${f.delta > 0 ? '+' : ''}${f.delta} · ${COIN_REASON_LABELS[f.reason]}`
 })
 
+/** §6.5 结算逐名翻牌：每名 120ms stagger（reduced-motion 下样式里直列，动画关掉） */
+const FLAP_STAGGER_MS = 120
+
 /** 出局轮次为空时：只有第 1 名才是"存活"（对决的输家也没有出局轮次，但并非存活） */
 function roundText(r: { rank: number; eliminatedRound: number | null }): string {
   if (r.eliminatedRound !== null) return `第 ${r.eliminatedRound} 轮`
@@ -84,7 +87,13 @@ function leave() {
       <p class="muted">{{ reasonText() }} · {{ total }} 人</p>
 
       <ol class="ranking">
-        <li v-for="r in result.ranking" :key="r.playerId" :class="{ me: r.playerId === s.playerId }">
+        <li
+          v-for="(r, i) in result.ranking"
+          :key="r.playerId"
+          class="flap"
+          :style="{ animationDelay: FLAP_STAGGER_MS * i + 'ms' }"
+          :class="{ me: r.playerId === s.playerId }"
+        >
           <span class="rank">{{ r.rank }}</span>
           <span class="dot" :style="{ '--seat': ['#22d3ee', '#6d9cfe', '#eaacf8', '#ff9e55'][seatOf(r.playerId) >= 0 ? seatOf(r.playerId) : 0] }" aria-hidden="true" />
           <span class="nick">{{ nickOf(r.playerId) }}</span>
@@ -120,7 +129,7 @@ function leave() {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: var(--pd-space-6);
   background: rgb(4 8 18 / 0.72);
   backdrop-filter: blur(3px);
   animation: sheet-fade 200ms ease-out;
@@ -131,14 +140,14 @@ function leave() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 22px 18px;
-  border-radius: 16px;
-  background: var(--bg-raised);
-  border: 1px solid var(--grid-line);
+  gap: var(--pd-space-3);
+  padding: var(--pd-space-6) var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  background: var(--pd-card);
+  border: 1px solid var(--pd-grid-line);
   text-align: center;
   animation: sheet-rise 260ms cubic-bezier(0.2, 1.2, 0.4, 1);
-  box-shadow: var(--shadow);
+  box-shadow: var(--pd-shadow);
 }
 /* P6 手感：结算弹层淡入 + 上滑 */
 @keyframes sheet-fade {
@@ -162,19 +171,19 @@ function leave() {
   margin: 0;
 }
 .win {
-  color: var(--accent);
+  color: var(--pd-accent);
 }
 .lose {
-  color: var(--ink);
+  color: var(--pd-ink);
 }
 .ranking {
   width: 100%;
   list-style: none;
-  margin: 4px 0 8px;
+  margin: 4px 0 var(--pd-space-2);
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--pd-space-2);
 }
 .bots-note {
   margin: 0;
@@ -183,41 +192,75 @@ function leave() {
 .rank-note {
   margin: 0;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 .rank-note.up {
-  color: var(--accent);
+  color: var(--pd-accent);
 }
 .rank-note.down {
-  color: var(--kill);
+  color: var(--pd-kill);
 }
 .coin-note {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  animation: coin-pop 420ms cubic-bezier(0.2, 1.4, 0.4, 1);   /* §6.5 金币反馈弹一下 */
 }
 .coin-note.up {
-  color: var(--accent);
+  color: var(--pd-warn);   /* 金币=暖金（与 CoinBar 同族） */
 }
 .coin-note.down {
-  color: var(--kill);
+  color: var(--pd-kill);
+}
+@keyframes coin-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.12);
+  }
 }
 .ranking li {
   display: grid;
   grid-template-columns: 24px 10px 1fr auto;
-  gap: 8px;
+  gap: var(--pd-space-2);
   align-items: center;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--sea-dim);
+  padding: var(--pd-space-2) 10px;
+  border-radius: var(--pd-radius-btn);
+  background: var(--pd-card);
+  border: 1px solid var(--pd-grid-line);
   font-size: 13px;
   text-align: left;
 }
+/* §6.5 逐名翻牌：每名 120ms stagger，绕顶边落下；reduced-motion 直列 */
+.flap {
+  transform-origin: top center;
+  animation: flap-in 300ms cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+}
+@keyframes flap-in {
+  from {
+    opacity: 0;
+    transform: perspective(600px) rotateX(-72deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flap {
+    animation: none;
+  }
+  .coin-note {
+    animation: none;
+  }
+}
 .ranking li.me {
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--pd-accent);
 }
 .rank {
   font-family: var(--font-display);
   font-size: 16px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .dot {
   width: 8px;
@@ -233,5 +276,6 @@ function leave() {
 .stat {
   font-size: 11px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 </style>

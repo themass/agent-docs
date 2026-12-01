@@ -24,6 +24,20 @@ function hhmm(at: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+/** 明细图标三型（Task 15 账本约定）：登录/对局/广告各一型，其余归通用 */
+function reasonIcon(reason: string): string {
+  switch (reason) {
+    case 'login':
+      return '⌂'
+    case 'game':
+      return '✈'
+    case 'ad':
+      return '▶'
+    default:
+      return '◎'
+  }
+}
+
 // 打开即拉（账本变动服务端只推余额，明细要靠快照）
 onMounted(refresh)
 </script>
@@ -38,6 +52,7 @@ onMounted(refresh)
 
       <ul v-if="cl && cl.entries.length" class="rows">
         <li v-for="e in cl.entries" :key="e.id" :class="{ gain: e.delta > 0 }">
+          <span class="icon" :class="e.reason" aria-hidden="true">{{ reasonIcon(e.reason) }}</span>
           <span class="why">{{ COIN_REASON_LABELS[e.reason] }}</span>
           <span class="when muted">{{ hhmm(e.at) }}</span>
           <span class="delta" :class="e.delta > 0 ? 'up' : 'down'">{{ e.delta > 0 ? `+${e.delta}` : e.delta }}</span>
@@ -66,7 +81,7 @@ onMounted(refresh)
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: var(--pd-space-6);
   background: rgb(6 12 22 / 0.72);
   backdrop-filter: blur(3px);
 }
@@ -78,11 +93,12 @@ onMounted(refresh)
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 20px 18px;
-  border-radius: 16px;
-  background: var(--bg-raised);
-  border: 1px solid var(--grid-line);
+  gap: var(--pd-space-3);
+  padding: var(--pd-space-6) var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  background: var(--pd-card);
+  border: 1px solid var(--pd-grid-line);
+  box-shadow: var(--pd-shadow);
 }
 .head {
   width: 100%;
@@ -99,7 +115,8 @@ onMounted(refresh)
 .bal {
   font-family: var(--font-display);
   font-size: 18px;
-  color: var(--accent);
+  color: var(--pd-warn);   /* 余额=暖金（与 CoinBar/结算金币行同族） */
+  font-variant-numeric: tabular-nums;
 }
 .rows {
   list-style: none;
@@ -108,17 +125,34 @@ onMounted(refresh)
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--pd-space-2);
 }
 .rows li {
   display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 8px;
+  grid-template-columns: auto 1fr auto auto;
+  gap: var(--pd-space-2);
   align-items: center;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--sea-dim);
+  padding: var(--pd-space-2) 10px;
+  border-radius: var(--pd-radius-btn);
+  background: var(--pd-sea-bottom);
+  border: 1px solid var(--pd-grid-line);
   font-size: 14px;
+}
+.icon {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 12px;
+  background: var(--pd-raised);
+  color: var(--pd-ink-soft);
+}
+.icon.game {
+  color: var(--pd-accent);
+}
+.icon.ad {
+  color: var(--pd-warn);
 }
 .why {
   overflow: hidden;
@@ -127,23 +161,26 @@ onMounted(refresh)
 }
 .when {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 .delta {
   font-family: var(--font-display);
   min-width: 44px;
   text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .delta.up {
-  color: var(--accent);
+  color: var(--pd-ok);
 }
 .delta.down {
-  color: var(--kill);
+  color: var(--pd-kill);
 }
 .caps {
   width: 100%;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: var(--pd-space-1) 14px;
+  font-variant-numeric: tabular-nums;
 }
 .small {
   font-size: 12px;
