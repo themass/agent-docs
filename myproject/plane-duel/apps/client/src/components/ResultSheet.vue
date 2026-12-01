@@ -10,7 +10,7 @@ import type { GameStore } from '../net/store'
 import type { SocketHandle } from '../net/socket'
 
 const props = defineProps<{ store: GameStore; socket: SocketHandle }>()
-const emit = defineEmits<{ dismiss: [] }>()
+const emit = defineEmits<{ dismiss: []; leave: [] }>()
 const s = props.store.state
 
 const result = computed<GameResult | null>(() => s.table?.lastResult ?? null)
@@ -75,6 +75,9 @@ function rematch() {
 function leave() {
   if (!s.roomClosed) props.socket.send({ type: 'leaveRoom' })
   props.store.resetToLobby()
+  // 走查发现：专区 ref 不复位的话 routeView 会停在专区，按钮文案却写"返回大厅"
+  // （与 WaitingRoom.leave 的 emit('back') 行为对齐）
+  emit('leave')
 }
 </script>
 

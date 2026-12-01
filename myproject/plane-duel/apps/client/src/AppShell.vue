@@ -52,6 +52,11 @@ function dismissResult() {
   store.dismissResult()
 }
 
+// 结算页"返回大厅"：store 复位后专区 ref 也要清空，routeView 才会落到大厅
+function leaveResult() {
+  zone.value = null
+}
+
 // 错误提示 3 秒后自动消失
 let errTimer: ReturnType<typeof setTimeout> | null = null
 watch(
@@ -138,6 +143,7 @@ const connText = computed(() => {
     :store="store"
     :socket="socket"
     @dismiss="dismissResult"
+    @leave="leaveResult"
   />
   <section v-else class="placeholder">
     <p>对局进行中…</p>
