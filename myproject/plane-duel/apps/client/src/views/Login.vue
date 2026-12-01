@@ -9,6 +9,7 @@
  * 失败一律透出服务端 error 中文文案（见 net/auth.ts）。tab 切换不清空已输入的用户名。
  */
 import { computed, onUnmounted, ref } from 'vue'
+import ScrambleTitle from '../components/ScrambleTitle.vue'
 import { findpass, login, register, resetpass } from '../net/auth'
 
 const props = defineProps<{
@@ -192,7 +193,8 @@ function onSubmit() {
       <div class="emblem" aria-hidden="true">
         <span v-for="i in 9" :key="i" :class="{ head: i === 5 }" />
       </div>
-      <h1>{{ heading }}</h1>
+      <!-- §6.4 Text Scramble：逐字解密标题（reduced-motion 直切静态） -->
+      <ScrambleTitle :text="heading" />
 
       <!-- 登录/注册 tab（重置流里不出现，用"返回登录"退出） -->
       <div v-if="mode !== 'reset'" class="tabs" role="tablist">
@@ -253,6 +255,8 @@ function onSubmit() {
           {{ busy ? '登录中…' : '登录' }}
         </button>
         <button type="button" class="link" @click="goReset">忘记密码？</button>
+        <!-- 三端开工：微信绑定说明文案位（小程序/App 用 wxlogin；H5 登录后档案里 wxbind） -->
+        <p class="wx-note">微信小程序 / App 可用微信一键登录；<br />账号互通——登录后在档案页可绑定微信。</p>
       </template>
 
       <!-- ===== 注册 ===== -->
@@ -537,5 +541,12 @@ function onSubmit() {
 .link:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+.wx-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  text-align: center;
 }
 </style>
