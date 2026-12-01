@@ -77,7 +77,7 @@ function timeText(at: number): string {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: var(--pd-space-6);
   background: rgb(6 12 22 / 0.72);
   backdrop-filter: blur(3px);
 }
@@ -89,11 +89,12 @@ function timeText(at: number): string {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 20px 18px;
-  border-radius: 16px;
-  background: var(--bg-raised);
-  border: 1px solid var(--grid-line);
+  gap: var(--pd-space-2);
+  padding: var(--pd-space-6) var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  background: var(--pd-card);
+  border: 1px solid var(--pd-grid-line);
+  box-shadow: var(--pd-shadow);
   text-align: center;
 }
 .sheet h2 {
@@ -101,52 +102,57 @@ function timeText(at: number): string {
   font-family: var(--font-display);
   font-size: 26px;
   letter-spacing: 0.14em;
-  color: var(--accent);
+  color: var(--pd-accent);
 }
 .sheet p {
   margin: 0;
+  font-variant-numeric: tabular-nums;
 }
 .warn {
-  color: var(--kill);
+  color: var(--pd-kill);
 }
 .stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: var(--pd-space-2);
   width: 100%;
 }
 .stat {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 4px;
-  border-radius: 10px;
-  background: var(--sea-dim);
+  padding: var(--pd-space-2) var(--pd-space-1);
+  border-radius: var(--pd-radius-btn);
+  background: var(--pd-sea-bottom);
+  border: 1px solid var(--pd-grid-line);
 }
 .stat b {
   font-size: 18px;
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
 }
 .stat span {
   font-size: 11px;
 }
 .recent {
   list-style: none;
-  margin: 6px 0 0;
+  margin: var(--pd-space-1) 0 0;
   padding: 0;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--pd-space-2);
   text-align: left;
 }
 .recent li {
   display: grid;
   grid-template-columns: 32px 1fr auto;
   grid-template-rows: auto auto;
-  column-gap: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--sea-dim);
+  column-gap: var(--pd-space-2);
+  padding: var(--pd-space-2) 10px;
+  border-radius: var(--pd-radius-btn);
+  background: var(--pd-sea-bottom);
+  border: 1px solid var(--pd-grid-line);
   font-size: 13px;
 }
 .res {
@@ -154,26 +160,29 @@ function timeText(at: number): string {
   align-self: center;
   font-family: var(--font-display);
   font-size: 16px;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
 }
+/* 胜/负双编码：色 + 字（胜负字本身已承载语义） */
 .win .res {
-  color: var(--accent);
+  color: var(--pd-ok);
 }
 .desc {
-  color: var(--ink);
+  color: var(--pd-ink);
 }
 .delta {
   align-self: center;
   font-weight: 600;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
+  font-variant-numeric: tabular-nums;
 }
 .delta.up {
-  color: var(--accent);
+  color: var(--pd-ok);
 }
 .delta.down {
-  color: var(--kill);
+  color: var(--pd-kill);
 }
 .when {
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 </style>

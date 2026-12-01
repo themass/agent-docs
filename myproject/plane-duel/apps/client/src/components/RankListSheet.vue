@@ -61,7 +61,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: var(--pd-space-6);
   background: rgb(6 12 22 / 0.72);
   backdrop-filter: blur(3px);
 }
@@ -73,11 +73,12 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 20px 18px;
-  border-radius: 16px;
-  background: var(--bg-raised);
-  border: 1px solid var(--grid-line);
+  gap: var(--pd-space-3);
+  padding: var(--pd-space-6) var(--pd-space-4);
+  border-radius: var(--pd-radius-card);
+  background: var(--pd-card);
+  border: 1px solid var(--pd-grid-line);
+  box-shadow: var(--pd-shadow);
 }
 .head {
   width: 100%;
@@ -94,7 +95,7 @@ onMounted(() => {
 .refresh {
   background: none;
   border: 0;
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
   font-size: 13px;
   cursor: pointer;
 }
@@ -109,28 +110,31 @@ onMounted(() => {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--pd-space-2);
 }
 .rows li {
   display: grid;
   grid-template-columns: 32px 1fr auto auto;
-  gap: 8px;
+  gap: var(--pd-space-2);
   align-items: center;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--sea-dim);
+  padding: var(--pd-space-2) 10px;
+  border-radius: var(--pd-radius-btn);
+  background: var(--pd-sea-bottom);
+  border: 1px solid var(--pd-grid-line);
   font-size: 14px;
 }
+/* 前三甲：warn 暖金名次（色+位序双编码，榜单本身已按名次排） */
 .rows li.top .pos {
-  color: var(--pending);
+  color: var(--pd-warn);
 }
 .rows li.me {
-  outline: 1px solid var(--pending);
+  outline: 1px solid var(--pd-accent);
 }
 .pos {
   font-family: var(--font-display);
-  color: var(--ink-soft);
+  color: var(--pd-ink-soft);
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .nick {
   overflow: hidden;
@@ -139,9 +143,11 @@ onMounted(() => {
 }
 .tier {
   font-size: 12px;
-  color: var(--accent);
+  color: var(--pd-accent);
+  font-variant-numeric: tabular-nums;
 }
 .wins {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 </style>
