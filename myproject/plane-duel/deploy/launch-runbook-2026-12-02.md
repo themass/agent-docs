@@ -228,10 +228,12 @@ journalctl -u vvv-link -n 50
 
 1. 填 AppID：`apps/mini/src/manifest.json` 第 3 行 `"appid": ""` → 真实 AppID
    （第 8 行 `"appid": "touristappid"` 是 mp-weixin 段的游客占位，填了真值后可留）。
-2. 微信后台 → 开发设置 → 服务器域名白名单：
-   - request：`https://game.sspacee.com`
-   - socket：`wss://game.sspacee.com`
-   - **不要**加 api.sspacee.com（三端统一走 game；见设计红线）
+2. 微信后台 → 开发设置 → 服务器域名白名单（与 `apps/mini/src/config.ts` 实际调用一致）：
+   - request：`https://api.sspacee.com`（API_BASE，证书/DNS 现在就是通的）
+   - socket：`wss://game.sspacee.com`（WS_URL，依赖 §1–§4 完成）
+   - （可选统一）§4 nginx 上线后把 `config.ts` 的 `API_BASE` 改指
+     `https://game.sspacee.com/vvv` 并重建，则白名单只留 game 一个域名；
+     不改也能跑，当前代码走 api 域名。
    - 白名单校验要求备案主体与小程序主体一致。
 3. 构建上传（本机）：
 
