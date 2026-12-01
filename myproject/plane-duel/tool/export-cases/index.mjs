@@ -7,7 +7,8 @@
  *
  * 运行：pnpm cases（tsx 直跑；共享包没在根 workspace 链接，走相对路径导入）。
  * fn 分派：place|autoPlace|resolveShot|rankChange|rollDaily|applyCoin|
- *          sanitize|nickAllowed|ruleset|maxPlanes|initialDaily
+ *          sanitize|nickAllowed|ruleset|maxPlanes|initialDaily|
+ *          fxRipple|fxSpawnCount|fxSpawn|fxStep|fxLifeZero|fxFall
  * input/expect 全部 JSON 可序列化；随机源以 rngSeq 数组给出，两端都按
  * `rngSeq[k++ % rngSeq.length]` 回放，保证确定性一致。
  * dayKey 用本地时区（两端同机执行）：涉及日期键的用例只用不带 Z 的本地时刻。
@@ -24,6 +25,9 @@ import {
   initialDaily,
   maxPlanes,
   resolveShot,
+  rippleFrames,
+  spawnParticles,
+  stepParticles,
   rollDaily,
   sanitizeNickname,
   isNicknameAllowed,
@@ -192,6 +196,63 @@ add('daily-consistent-daykey', 'initialDaily', { now: Date.parse('2026-12-01T12:
   assert.equal(d.day, rollDaily(daily('impossible-day'), i.now).day)
   return { loginDone: d.loginDone, netGain: d.netGain }
 }, { loginDone: false, netGain: 0 })
+
+// ---------------------------------------------------------- fx（特效共享数学，Task 28）
+// 粒子跨端逐位一致是刻意设计（fx.ts 无 Math.random）：spawn 与 step 的输出
+// 全浮点直比——JS 与 Dart 都是 IEEE754 double，同表达式同结果。
+const round3 = (v) => Math.round(v * 1000) / 1000
+const fx3 = (list) => list.map((p) => ({ x: round3(p.x), y: round3(p.y), vx: round3(p.vx), vy: round3(p.vy), life: p.life }))
+
+add('fx-ripple-at-0', 'fxRipple', { t: 0 }, (i) => rippleFrames(i.t), [
+  { r: 0, alpha: 1 },
+  { r: 0, alpha: 1 },
+  { r: 0, alpha: 1 },
+])
+add('fx-ripple-at-100', 'fxRipple', { t: 100 }, (i) => rippleFrames(i.t), [
+  { r: 4, alpha: 0.5 },
+  { r: 7.111111111111111, alpha: 0.5555555555555556 },
+  { r: 9, alpha: 0.625 },
+])
+add('fx-ripple-at-200', 'fxRipple', { t: 200 }, (i) => rippleFrames(i.t), [
+  { r: 8, alpha: 0 },
+  { r: 16, alpha: 0 },
+  { r: 24, alpha: 0 },
+])
+add('fx-ripple-clamp-neg', 'fxRipple', { t: -50 }, (i) => rippleFrames(i.t), rippleFrames(0))
+add('fx-ripple-clamp-over', 'fxRipple', { t: 400 }, (i) => rippleFrames(i.t), rippleFrames(200))
+
+add('fx-spawn-clamp-low', 'fxSpawnCount', { x: 0, y: 0, count: 5 }, (i) => spawnParticles(i.x, i.y, i.count).length, 20)
+add('fx-spawn-clamp-high', 'fxSpawnCount', { x: 0, y: 0, count: 99 }, (i) => spawnParticles(i.x, i.y, i.count).length, 40)
+add('fx-spawn-in-range', 'fxSpawnCount', { x: 0, y: 0, count: 24 }, (i) => spawnParticles(i.x, i.y, i.count).length, 24)
+// body=24 / head=36 是 H5 burst 的实际取数：钉前 3 粒（黄金角 + 整数散列速度）
+add('fx-spawn-head-3', 'fxSpawn', { x: 2, y: 3, count: 36, take: 3 }, (i) => fx3(spawnParticles(i.x, i.y, i.count).slice(0, i.take)), [
+  { x: 2, y: 3, vx: 0.6, vy: 0, life: 600 },
+  { x: 2, y: 3, vx: -0.914, vy: 0.837, life: 600 },
+  { x: 2, y: 3, vx: 0.077, vy: -0.875, life: 600 },
+])
+add('fx-spawn-body-3', 'fxSpawn', { x: 0, y: 0, count: 24, take: 3 }, (i) => fx3(spawnParticles(i.x, i.y, i.count).slice(0, i.take)), [
+  { x: 0, y: 0, vx: 0.6, vy: 0, life: 600 },
+  { x: 0, y: 0, vx: -0.914, vy: 0.837, life: 600 },
+  { x: 0, y: 0, vx: 0.077, vy: -0.875, life: 600 },
+])
+// 一步 100ms：life 线性减、端点阻力中点积分（drag=(start+end)/2/…），逐位钉死
+add('fx-step-once-100', 'fxStep', { ps: spawnParticles(1, 2, 20).slice(0, 3), dt: 100 }, (i) => fx3(stepParticles(i.ps, i.dt)), [
+  { x: 4.438, y: 4.292, vx: 0.55, vy: 0.367, life: 500 },
+  { x: -4.235, y: 9.087, vx: -0.838, vy: 1.134, life: 500 },
+  { x: 1.44, y: -0.721, vx: 0.07, vy: -0.435, life: 500 },
+])
+// 整段 600ms 全部 life=0（消亡靠数学，不靠画布清）
+add('fx-step-life-zero', 'fxLifeZero', { ps: spawnParticles(0, 0, 24), dt: 600 }, (i) => stepParticles(i.ps, i.dt).every((p) => p.life <= 0), true)
+// 重力单调性（fx.ts 注释钉的那条）：两段的总下坠之和为整数级，直接钉值
+add('fx-gravity-monotone', 'fxFall', { x: 3, y: 4, count: 30 }, (i) => {
+  const ps = spawnParticles(i.x, i.y, i.count)
+  const whole = stepParticles(ps, 600)
+  const half = stepParticles(ps, 300)
+  const wholeFall = whole.reduce((acc, p, k) => acc + (p.y - ps[k].y), 0)
+  const twoHalf = stepParticles(half, 300).reduce((acc, p, k) => acc + (p.y - half[k].y), 0)
+  assert.ok(wholeFall > twoHalf, '一次 600ms 下坠必须大于两个 300ms 半程')
+  return { whole: round3(wholeFall), twoHalf: round3(twoHalf) }
+}, { whole: 1334.396, twoHalf: 292.387 })
 
 mkdirSync(dirname(OUT), { recursive: true })
 writeFileSync(OUT, JSON.stringify({ version: 1, generatedBy: 'tool/export-cases/index.mjs', cases }, null, 2) + '\n')

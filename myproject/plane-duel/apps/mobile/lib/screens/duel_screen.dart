@@ -1,5 +1,6 @@
 /// 决斗屏：双方棋盘（duel 镜像 / melee 多方）+ 开炮 + 回合计时（§6.5 对局流第三段）。
-/// 命中涟漪/击沉粒子在 Task 28 接入（fx/particles）；这里保回合语义与触觉。
+/// 命中涟漪/击沉粒子在 fx/particles + board_painter（与 H5 同一数学），
+/// 击沉同拍 HapticFeedback.mediumImpact()；reduced-motion 下不起爆。
 library;
 
 import 'dart:async';
@@ -8,10 +9,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../fx/particles.dart';
 import '../rules/rules.dart';
 import '../rules/types.dart';
 import '../theme.dart';
 import '../widgets/board_grid.dart';
+import '../widgets/board_painter.dart';
 
 class DuelScreen extends StatefulWidget {
   const DuelScreen({super.key, required this.app});
@@ -21,17 +24,55 @@ class DuelScreen extends StatefulWidget {
   State<DuelScreen> createState() => _DuelScreenState();
 }
 
-class _DuelScreenState extends State<DuelScreen> with SingleTickerProviderStateMixin {
+class _DuelScreenState extends State<DuelScreen> with TickerProviderStateMixin {
   Cell? _selected;
   late final Timer _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
     if (mounted) setState(() {}); // 驱动倒计时文本
   });
 
+  // —— fx：shot 事件 → 起爆，AnimationController 每帧重画 ——
+  late final AnimationController _fxController = AnimationController(vsync: this, duration: const Duration(days: 1));
+  final List<Burst> _ownBursts = []; // 对手棋盘上我打出的弹
+  final List<Burst> _incomingBursts = []; // 我的海面上挨的弹
+  final Set<String> _seenShots = {};
+  final Set<String> _seenIncoming = {};
+
   AppState get app => widget.app;
+  bool _firstSync = true;
+
+  @override
+  void initState() {
+    super.initState();
+    app.store.addListener(_onStore);
+    // 动画心跳里剔除过期爆散：无 store 事件时也能自己收场（同 H5 raf 循环）
+    _fxController.addListener(() {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      _pruneBursts(now);
+      if (_ownBursts.isEmpty && _incomingBursts.isEmpty) {
+        _fxController.stop();
+        if (mounted) setState(() {});
+      }
+    });
+    // 进场先把已有 shot 建档（半路进屏不放旧爆），之后的事件才起爆
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncBursts(_firstSync);
+      _firstSync = false;
+    });
+  }
+
+  void _onStore() {
+    if (!mounted) return;
+    _syncBursts(_firstSync);
+    _firstSync = false;
+    setState(() {});
+  }
 
   @override
   void dispose() {
+    app.store.removeListener(_onStore);
     _ticker.cancel();
+    _fxController.dispose();
     super.dispose();
   }
 
@@ -43,6 +84,45 @@ class _DuelScreenState extends State<DuelScreen> with SingleTickerProviderStateM
     app.send({'type': 'fire', 'row': cell.row, 'col': cell.col});
     _selected = null;
     HapticFeedback.selectionClick();
+  }
+
+  /// store 变化后 diff：新出现的 shot/incoming 记录起爆（首帧只建档不起爆）。
+  void _syncBursts(bool firstSync) {
+    final g = app.store.state.game;
+    if (g == null) {
+      _ownBursts.clear();
+      _incomingBursts.clear();
+      _seenShots.clear();
+      _seenIncoming.clear();
+      _fxController.stop();
+      return;
+    }
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final s in g.you.shots) {
+      final key = '${s['targetId']}/${s['row']},${s['col']}';
+      if (_seenShots.add(key) && !firstSync && !reduced) {
+        _ownBursts.add(newBurst(s['row'] as int, s['col'] as int, s['result']?.toString() ?? 'miss', now));
+        if (s['result'] == 'head') HapticFeedback.mediumImpact(); // 击沉同拍
+      }
+    }
+    for (final e in g.you.incoming) {
+      final key = '${e['by']}/${e['row']},${e['col']}';
+      if (_seenIncoming.add(key) && !firstSync && !reduced) {
+        _incomingBursts.add(newBurst(e['row'] as int, e['col'] as int, e['result']?.toString() ?? 'miss', now));
+      }
+    }
+    _pruneBursts(now);
+    if (_ownBursts.isNotEmpty || _incomingBursts.isNotEmpty) {
+      if (!_fxController.isAnimating) _fxController.repeat();
+    } else {
+      _fxController.stop();
+    }
+  }
+
+  void _pruneBursts(int now) {
+    _ownBursts.removeWhere((b) => now - b.t0 > particleLifeMs);
+    _incomingBursts.removeWhere((b) => now - b.t0 > particleLifeMs);
   }
 
   @override
@@ -79,6 +159,9 @@ class _DuelScreenState extends State<DuelScreen> with SingleTickerProviderStateM
             for (final e in g.you.incoming)
               {'row': e['row'], 'col': e['col'], 'result': e['result']},
           ],
+          painter: _incomingBursts.isEmpty
+              ? null
+              : ShotFxPainter(boardSize: boardSize, bursts: _incomingBursts, repaint: _fxController),
         ),
         const SizedBox(height: pdSpace4),
         Text(melee ? '目标棋盘（点选后用「开炮」）' : '对手海域（点一格开炮）', style: pdCaption),
@@ -90,6 +173,9 @@ class _DuelScreenState extends State<DuelScreen> with SingleTickerProviderStateM
           ],
           highlight: _selected,
           onTapCell: melee ? (c) => setState(() => _selected = c) : (!yourTurn ? null : _fire),
+          painter: _ownBursts.isEmpty
+              ? null
+              : ShotFxPainter(boardSize: boardSize, bursts: _ownBursts, repaint: _fxController),
         ),
         const SizedBox(height: pdSpace4),
         if (!g.you.alive)

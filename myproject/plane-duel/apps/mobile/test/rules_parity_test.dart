@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plane_duel/fx/particles.dart';
 import 'package:plane_duel/rules/coins.dart';
 import 'package:plane_duel/rules/nickname.dart';
 import 'package:plane_duel/rules/placement.dart';
@@ -58,6 +59,28 @@ CoinsState _coins(Map<String, dynamic> j) => CoinsState(
           ),
       ],
     );
+
+// —— fx 用例辅助 ——（round3 与导出侧 Math.round(v*1000)/1000 同式：
+// Dart round 同为 ties→+∞，IEEE754 逐位一致）
+Particle _particle(Map<String, dynamic> j) => Particle(
+      x: (j['x'] as num).toDouble(),
+      y: (j['y'] as num).toDouble(),
+      vx: (j['vx'] as num).toDouble(),
+      vy: (j['vy'] as num).toDouble(),
+      life: (j['life'] as num).toDouble(),
+    );
+List<Map<String, Object?>> _fx3(List<Particle> ps) => [
+      for (final p in ps)
+        {'x': _round3(p.x), 'y': _round3(p.y), 'vx': _round3(p.vx), 'vy': _round3(p.vy), 'life': p.life},
+    ];
+double _round3(double v) => (v * 1000).round() / 1000;
+double _fall(List<Particle> stepped, List<Particle> base) {
+  var acc = 0.0;
+  for (var i = 0; i < stepped.length; i++) {
+    acc += stepped[i].y - base[i].y;
+  }
+  return acc;
+}
 
 /// 用例表里的时刻是 TS Date.parse 的本地时刻（无 Z）→ Dart 本地 DateTime。
 /// epoch 两端一致，dayKey 两端都用本地时区：同机执行即同结果（CI 单机）。
@@ -151,6 +174,42 @@ void main() {
             reason: '$id day 键不一致',
           );
           got = {'loginDone': d.loginDone, 'netGain': d.netGain};
+          break;
+        case 'fxRipple':
+          got = [for (final f in rippleFrames((input['t'] as num).toDouble())) {'r': f.r, 'alpha': f.alpha}];
+          break;
+        case 'fxSpawnCount':
+          got = spawnParticles((input['x'] as num).toDouble(), (input['y'] as num).toDouble(), input['count'] as int).length;
+          break;
+        case 'fxSpawn':
+          {
+            final n = input['take'] as int;
+            final ps = spawnParticles((input['x'] as num).toDouble(), (input['y'] as num).toDouble(), input['count'] as int).take(n).toList();
+            got = _fx3(ps);
+          }
+          break;
+        case 'fxStep':
+          {
+            final ps = [for (final e in (input['ps'] as List)) _particle(e as Map<String, dynamic>)];
+            got = _fx3(stepParticles(ps, (input['dt'] as num).toDouble()));
+          }
+          break;
+        case 'fxLifeZero':
+          {
+            final ps = [for (final e in (input['ps'] as List)) _particle(e as Map<String, dynamic>)];
+            got = stepParticles(ps, (input['dt'] as num).toDouble()).every((p) => p.life <= 0);
+          }
+          break;
+        case 'fxFall':
+          {
+            final ps = spawnParticles((input['x'] as num).toDouble(), (input['y'] as num).toDouble(), input['count'] as int);
+            final whole = stepParticles(ps, 600);
+            final half = stepParticles(ps, 300);
+            final wholeFall = _fall(whole, ps);
+            final twoHalf = _fall(stepParticles(half, 300), half);
+            expect(wholeFall > twoHalf, true, reason: '$id 一次 600ms 下坠必须大于两个 300ms 半程');
+            got = {'whole': _round3(wholeFall), 'twoHalf': _round3(twoHalf)};
+          }
           break;
         default:
           fail('用例表出现未知 fn：$fn（Dart 分派未覆盖）');
