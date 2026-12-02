@@ -14,16 +14,18 @@
   即 admin 面在公网可达、纯靠 token 守。**建议在应用机本机调**（下面示例走
   `127.0.0.1:8888`），token 不上公网链路。
 
-下文所有示例都在**应用机 shell** 里跑（`ssh 104` 之后），token 从 secrets 文件现读、绝不 echo：
+下文所有示例都在**应用机 shell** 里跑（`ssh 104` 之后），token 从 secrets 文件现读、绝不 echo。
+secrets 文件在 mboot 启动参数指定的位置（`-Dsecrets.file`，与服务器 checkout 同目录）：
 
 ```bash
-cd /root/work/testserverV
+cd /home/web/webroot/testserverV
 # 从 secrets 文件现读，只进变量不进回显（grep+cut 不回显整行以外的内容）
 ADMIN_TOKEN=*** -m1 '^game\.admin\.token=' secrets.properties | cut -d= -f2-)
 API=http://127.0.0.1:8888/api/game/v1/admin
 ```
 
-> 变量为空 = 未配置 ⇒ 一律 `ADMIN_DISABLED`（先补 runbook §5 的配置行再调）。
+> 变量为空 = 未配置 ⇒ 一律 `ADMIN_DISABLED`（线上当前就是这个状态——secrets 里还没有
+> `game.admin.token` 这行；先按 runbook §5 补上再调）。
 > **不要把 token 值打进命令回显、日志或 shell history**；curl 走本机 127.0.0.1。
 
 响应统一是 v1 信封：`{"errno":0,"data":…}` / `{"errno":<非0>,"error":"…","data":null}`。
