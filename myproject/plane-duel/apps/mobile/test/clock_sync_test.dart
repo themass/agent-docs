@@ -17,7 +17,7 @@ void main() {
 
     test('离群样本被中位数压掉', () {
       final c = ClockSync();
-      for (final s in [100, 105, 95, 10000]) c.observe(s + 1000000, 1000000);
+      for (final s in [100, 105, 95, 10000]) { c.observe(s + 1000000, 1000000); }
       expect(c.offset(), greaterThanOrEqualTo(95));
       expect(c.offset(), lessThanOrEqualTo(105));
     });
@@ -25,14 +25,14 @@ void main() {
     test('样本数封顶 5：旧样本被挤掉', () {
       final c = ClockSync();
       c.observe(5000, 0); // 一次巨大偏置，随后被 5 个正常样本全部挤掉
-      for (var i = 0; i < 5; i++) c.observe(10 + i, 0);
+      for (var i = 0; i < 5; i++) { c.observe(10 + i, 0); }
       expect(c.offset(), lessThanOrEqualTo(12));
     });
 
     test('±30 分钟手机走偏可被校准（now() 对齐服务端）', () {
       final c = ClockSync();
       final skew = 30 * 60 * 1000;
-      for (var i = 0; i < 3; i++) c.observe(1000000 + skew, 1000000);
+      for (var i = 0; i < 3; i++) { c.observe(1000000 + skew, 1000000); }
       expect(c.now(2000000), 2000000 + skew);
     });
 
