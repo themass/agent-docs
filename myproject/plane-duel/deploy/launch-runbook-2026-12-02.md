@@ -107,6 +107,15 @@ curl -s -o /dev/null -w '%{http_code}\n' https://game.sspacee.com/
 curl -s https://game.sspacee.com/vvv/api/game/v1/health
 ```
 
+缓存/压缩自检（perf spec §B；改过 nginx conf 先 `nginx -t && nginx -s reload`）：
+
+```bash
+ASSET=$(ls /home/web/webroot/plane-duel/assets/*.js | head -1 | xargs basename)
+curl -s -H 'Accept-Encoding: gzip' -I "https://game.sspacee.com/assets/$ASSET" \
+  | grep -i 'content-encoding\|cache-control'
+# 期望：content-encoding: gzip 且 cache-control: public, immutable（max-age=31536000）
+```
+
 ## 4. WS 验证（本机）
 
 ```bash
