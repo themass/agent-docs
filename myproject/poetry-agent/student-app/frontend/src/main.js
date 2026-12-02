@@ -12,14 +12,10 @@ import { createAgent } from './data/agent-client.js';
 import { el, clear } from './core/dom.js';
 import { S } from './strings.js';
 import { home } from './views/home.js';
-import { timeline } from './views/timeline.js';
-import { overview } from './views/overview.js';
-import { catalog } from './views/catalog.js';
-import { poem } from './views/poem.js';
-import { lesson } from './views/lesson.js';
-import { parent } from './views/parent.js';
-import { settings } from './views/settings.js';
-import { notfound } from './views/notfound.js';
+// Boot-light: only 首页 stays in the shell. Everything else (and with it the lesson machinery:
+// kernel, character, confetti) is imported per route, so the first paint fetches one module graph
+// instead of ~90 small files (measured 2026-12-03). The boot.test.mjs guard fails a static import.
+const lazy = (load, name) => async (...args) => (await load())[name](...args);
 
 const platform = createPlatform();
 // Native shell: wait until its secure storage has been read into memory before any preference or credential is used.
@@ -44,14 +40,14 @@ app.configReady = repo.config().then(cfg => {
 
 const routes = [
   { pattern: '/', view: home },
-  { pattern: '/timeline', view: timeline },
-  { pattern: '/timeline/overview', view: overview },
-  { pattern: '/catalog', view: catalog },
-  { pattern: '/poem/:workId', view: poem },
-  { pattern: '/lesson/:workId/:step', view: lesson },
-  { pattern: '/lesson/:workId', view: lesson },
-  { pattern: '/parent', view: parent },
-  { pattern: '/settings', view: settings },
+  { pattern: '/timeline', view: lazy(() => import('./views/timeline.js'), 'timeline') },
+  { pattern: '/timeline/overview', view: lazy(() => import('./views/overview.js'), 'overview') },
+  { pattern: '/catalog', view: lazy(() => import('./views/catalog.js'), 'catalog') },
+  { pattern: '/poem/:workId', view: lazy(() => import('./views/poem.js'), 'poem') },
+  { pattern: '/lesson/:workId/:step', view: lazy(() => import('./views/lesson.js'), 'lesson') },
+  { pattern: '/lesson/:workId', view: lazy(() => import('./views/lesson.js'), 'lesson') },
+  { pattern: '/parent', view: lazy(() => import('./views/parent.js'), 'parent') },
+  { pattern: '/settings', view: lazy(() => import('./views/settings.js'), 'settings') },
 ];
 
 const router = createRouter({ routes, onRoute: async (m, isCurrent) => {
@@ -59,7 +55,7 @@ const router = createRouter({ routes, onRoute: async (m, isCurrent) => {
   clear(root);
   root.append(el('p', { class: 'soft loading', role: 'status', text: '正在打开…' }));
   let page;
-  try { page = m ? await m.route.view(app, m.params, { query: m.query, isCurrent }) : await notfound(); }
+  try { page = m ? await m.route.view(app, m.params, { query: m.query, isCurrent }) : await lazy(() => import('./views/notfound.js'), 'notfound')(); }
   catch { page = el('section', { class: 'page' }, el('h1', { text: '出了点问题' }), el('p', { text: '这一页没打开。文字内容不受影响，可以回到首页再试。' }), el('a', { class: 'btn', href: '#/', text: '回到首页' })); }
   if (!isCurrent()) return;
   clear(root); root.append(page); root.focus?.(); window.scrollTo?.(0, 0);
