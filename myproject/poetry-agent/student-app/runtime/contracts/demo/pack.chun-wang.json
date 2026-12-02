@@ -56,13 +56,15 @@
       "id": "ann-chun-wang-shanhe",
       "lineSeq": 1,
       "kind": "WORD",
-      "text": "山河：山和河，指大地山川。"
+      "text": "山河：山和河，指大地山川。",
+      "claimId": "claim-ann-shanhe"
     },
     {
       "id": "ann-chun-wang-fenghuo",
       "lineSeq": 5,
       "kind": "WORD",
-      "text": "烽火：战火，这里指战事。"
+      "text": "烽火：战火，这里指战事。",
+      "claimId": "claim-ann-fenghuo"
     }
   ],
   "backgrounds": [

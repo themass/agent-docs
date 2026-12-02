@@ -13,6 +13,7 @@ import { renderLines } from '../ui/lines.js';
 import { renderMedia } from '../ui/media.js';
 import { S } from '../strings.js';
 import { renderStep } from './lesson-steps.js';
+import { showCitations } from './poem.js';
 import { agentBubble } from '../ui/speaker.js';
 
 export async function lesson(app, { workId, step }, { isCurrent }) {
@@ -26,7 +27,7 @@ export async function lesson(app, { workId, step }, { isCurrent }) {
   function onPack(pack) {
     if (!isCurrent()) return;
     lines = renderLines({ lines: pack.lines, annotations: pack.annotations, pinyin: store.pinyinOn(), showNotes: true,
-      onTap: () => {} });
+      onTap: () => {}, onNote: claimId => showCitations(app, claimId) });
     shell.replaceChildren(
       el('div', { class: 'lesson-top' }, el('a', { class: 'back', href: `#/poem/${workId}`, text: '‹ 诗词页' }), el('strong', { text: pack.title })),
       el('div', { class: 'lesson-grid' }, el('aside', { class: 'poem-side' }, lines.el), el('div', { class: 'lesson-main' }, skeleton())),

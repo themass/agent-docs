@@ -4,7 +4,7 @@
  */
 import { el, activatable } from '../core/dom.js';
 
-export function renderLines({ lines, annotations = [], pinyin = false, onTap, showNotes = false }) {
+export function renderLines({ lines, annotations = [], pinyin = false, onTap, showNotes = false, onNote }) {
   const hot = new Set();
   let selected = null;
   let tap = onTap || (() => {});
@@ -22,7 +22,7 @@ export function renderLines({ lines, annotations = [], pinyin = false, onTap, sh
       refresh();
       if (showNotes) {
         const notes = visibleNotes(line.seq);
-        noteBox.replaceChildren(...(notes.length ? notes.map(n => el('p', { class: 'note', text: n.text })) : [el('p', { class: 'note soft', text: '这一句的字词说明还在整理。' })]));
+        noteBox.replaceChildren(...(notes.length ? notes.map(noteEl) : [el('p', { class: 'note soft', text: '这一句的字词说明还在整理。' })]));
         noteBox.hidden = false;
       }
       tap(line.seq);
@@ -30,6 +30,17 @@ export function renderLines({ lines, annotations = [], pinyin = false, onTap, sh
     root.append(li);
     items.set(line.seq, li);
   }
+  /**
+   * One note. When the note is backed by a claim, the reader can ask 这条出自哪儿 — the same button
+   * 写作年代 already has, so 「每句史实有出处」 is something they can check, not something we assert.
+   * A note without a claimId (older fixtures) simply has no button: we never open an empty sheet.
+   */
+  function noteEl(a) {
+    return el('p', { class: 'note' }, a.text,
+      (a.claimId && onNote) ? el('button', { class: 'linkline', type: 'button', text: '看出处',
+        'aria-label': `这条注释的出处：${a.text.slice(0, 20)}`, onclick: () => onNote(a.claimId) }) : null);
+  }
+
   function refresh() {
     for (const [seq, li] of items) {
       li.classList.toggle('hot', hot.has(seq));

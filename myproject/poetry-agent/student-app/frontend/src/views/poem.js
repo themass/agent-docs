@@ -46,7 +46,7 @@ export async function poem(app, { workId }) {
     el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: store.pinyinOn() && hasPinyin, disabled: !hasPinyin, onchange: e => { store.set('pinyin', e.target.checked); app.refresh(); } }),
       el('span', { text: hasPinyin ? '拼音' : '暂无拼音' })));
   const lines = renderLines({ lines: pack.lines, annotations: pack.annotations, pinyin: store.pinyinOn(), showNotes: true,
-    onTap: seq => highlight([seq]) });
+    onTap: seq => highlight([seq]), onNote: claimId => showCitations(app, claimId) });
   // 氛围层只是装饰：文字/注释/点句交互全在 lines 里，这层任何一环不过就整个不启动。
   const stage = el('div', { class: 'atmo-stage' }, lines.el);
   mountAtmosphere({ host: stage, enabled: atmosphereAllowed({
@@ -59,7 +59,8 @@ export async function poem(app, { workId }) {
 
   if (pack.annotations.length) {
     root.append(el('h2', { text: '注释' }), el('ul', { class: 'plain' },
-      ...pack.annotations.map(a => el('li', { text: a.text }))));
+      ...pack.annotations.map(a => el('li', {}, a.text,
+        a.claimId ? el('button', { class: 'linkline', type: 'button', text: '看出处', onclick: () => showCitations(app, a.claimId) }) : null))));
   }
 
   const rows = new Map();
