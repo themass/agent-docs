@@ -8,6 +8,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import type { Capacity } from '@plane-duel/shared'
 import Lobby from './views/Lobby.vue'
 import Zone from './views/Zone.vue'
+import Campaign from './views/Campaign.vue'
 import WaitingRoom from './views/WaitingRoom.vue'
 import Place from './views/Place.vue'
 import DuelPlay from './views/DuelPlay.vue'
@@ -41,10 +42,12 @@ const s = store.state
 
 /** 大厅内部的两级：专区列表 → 某个专区 */
 const zone = ref<Capacity | null>(null)
+/** 运营层（ops §5.5）：大厅的闯关入口覆盖层；进桌自动让位给桌流程 */
+const overlay = ref<'none' | 'campaign'>('none')
 /** P3/P4 弹层：个人战绩 / 段位榜 / 金币账本 */
 const sheet = ref<'none' | 'profile' | 'rankList' | 'coin'>('none')
 
-const view = computed(() => routeView(s, zone.value))
+const view = computed(() => routeView(s, zone.value, overlay.value))
 
 const mode = computed(() => s.game?.mode ?? 'duel')
 
@@ -114,6 +117,7 @@ const connText = computed(() => {
     :store="store"
     :socket="socket"
     @zone="zone = $event"
+    @campaign="overlay = 'campaign'"
     @profile="sheet = 'profile'"
     @rank-list="sheet = 'rankList'"
     @coin="sheet = 'coin'"
@@ -124,6 +128,12 @@ const connText = computed(() => {
     :socket="socket"
     :capacity="zone"
     @back="zone = null"
+  />
+  <Campaign
+    v-else-if="view === 'campaign'"
+    :store="store"
+    :socket="socket"
+    @back="overlay = 'none'"
   />
   <WaitingRoom
     v-else-if="view === 'waiting'"

@@ -5,7 +5,10 @@
  * 排队中点别的档位 = 换队列（服务端 queueJoin 会先退出当前队列）。
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { PRESETS, PRESET_LABELS, TICKETS, serverClock, type Capacity, type PresetId, type RuleSet, type TicketId } from '@plane-duel/shared'
+import { PRESETS, PRESET_LABELS, serverClock, type Capacity, type PresetId, type RuleSet, type TicketId, type VenueView } from '@plane-duel/shared'
+import { fetchVenues, } from '../net/http'
+import { getVpnToken } from '../net/socket'
+import { venueFee } from '../ops-model'
 import RuleEditor from '../components/RuleEditor.vue'
 import RoomList from '../components/RoomList.vue'
 import RadarSweep from '../components/RadarSweep.vue'
@@ -26,7 +29,15 @@ const capacityText = computed(() => (props.capacity === 2 ? '2 人对决' : `${p
 
 /** 门票档（spec §廿二.7）：只对匹配排队生效；免费档不发 ticket 字段（v4 兼容路径） */
 const ticket = ref<TicketId>('free')
-const canAfford = (id: TicketId) => s.coins >= TICKETS[id].fee
+
+// 场地目录（ops plan Task 10，Review Focus #5）：拉一次；失败 venues=null →
+// venueFee 逐值回退 TICKETS 打包常量（渲染与改动前一致）。行缺失=运营停用 → 档位禁用。
+const venues = ref<readonly VenueView[] | null>(null)
+const priceOf = (id: TicketId) => venueFee(venues.value, props.capacity, id)
+const canAfford = (id: TicketId) => {
+  const p = priceOf(id)
+  return p !== null && s.coins >= p.fee
+}
 
 /** 只认本专区的队列：在别的专区排队时，这里显示未排队 */
 const myQueue = computed(() => (s.queue && s.queue.capacity === props.capacity ? s.queue : null))
@@ -37,6 +48,13 @@ let clock: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   clock = setInterval(() => (now.value = serverClock.now(Date.now())), 1000)
   props.socket.send({ type: 'roomListSubscribe', capacity: props.capacity })
+  fetchVenues(getVpnToken())
+    .then((v) => {
+      venues.value = v
+      // 当前选中档恰被运营停用：回免费档（免费也停用则按钮各自禁用，排队入口自然不可点）
+      if (priceOf(ticket.value) === null) ticket.value = 'free'
+    })
+    .catch(() => (venues.value = null))
 })
 onUnmounted(() => {
   if (clock !== undefined) clearInterval(clock)
@@ -105,9 +123,9 @@ function createRoom(rules: RuleSet, listed: boolean) {
       >
         <span class="ticket-name">{{ TICKET_LABELS[id] }}</span>
         <span class="ticket-price" :class="{ free: id === 'free' }">
-          {{ id === 'free' ? '0' : `${TICKETS[id].fee} 币` }}
+          {{ id === 'free' ? '0' : `${priceOf(id)?.fee ?? 0} 币` }}
         </span>
-        <span v-if="id !== 'free'" class="ticket-sub muted">胜者 +{{ TICKETS[id].reward }}</span>
+        <span v-if="id !== 'free'" class="ticket-sub muted">胜者 +{{ priceOf(id)?.reward ?? 0 }}</span>
         <span v-else class="ticket-sub muted">随时可退</span>
       </button>
     </div>

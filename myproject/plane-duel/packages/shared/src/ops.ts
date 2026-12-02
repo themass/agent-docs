@@ -18,6 +18,17 @@ export type VenueView = {
   reward: number
 }
 
+/**
+ * 关卡目录的打包镜像（V005 种子 20 关逐行对齐：seq/chapter/label）。
+ * campaign.state 只回 {seq,won,bestMoves}，章与中文名走这里——三端各持一份
+ * 同值常量（Dart 端在 lib/rules/campaign.dart），admin 不改目录（R5：seq 封闭）。
+ */
+export const CAMPAIGN_LEVELS: readonly CampaignLevelView[] = Array.from({ length: 20 }, (_, i) => ({
+  seq: i + 1,
+  chapter: Math.floor(i / 5) + 1,
+  label: `第 ${i + 1} 关`,
+}))
+
 // ---------------------------------------------------------------- 打卡（§5.1）
 
 /** 奖励表：第 7 天封顶，之后回 day1（服务端按 streak 取模，前端只展示下发值） */
@@ -51,6 +62,9 @@ export type CampaignLevelState = 'locked' | 'available' | 'cleared'
 export type CampaignItem = { level: CampaignLevelView; state: CampaignLevelState }
 
 export type CampaignGroup = { chapter: number; items: CampaignItem[] }
+
+/** store/AppShell 层的闯关缓存（campaign.state evt data 原样） */
+export type CampaignSnapshot = { levels: CampaignStateView[]; next: number }
 
 /**
  * 关卡地图分组：章按关卡列表的首现顺序成组；三态判定与服务端严格解锁同口径——

@@ -99,6 +99,10 @@ export function toCmd(m: ClientMessage): { cmd: string; data: Json } | null {
       return { cmd: 'coins.ledger', data: {} }
     case 'adRewardRequest':
       return { cmd: 'coin.adReward', data: { adRef: m.slot } }
+    case 'campaignStart':
+      return { cmd: 'campaign.start', data: { seq: m.seq } }
+    case 'campaignStateRequest':
+      return { cmd: 'campaign.state', data: {} }
   }
 }
 

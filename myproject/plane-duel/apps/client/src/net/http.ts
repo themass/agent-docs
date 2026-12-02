@@ -6,7 +6,7 @@
  * GameProfileService.MatchBrief），映射成 shared 的 GameSummary 喂 ProfileSheet。
  */
 
-import type { Capacity, GameSummary, Mode, PresetId } from '@plane-duel/shared'
+import type { Capacity, CheckinView, GameSummary, Mode, PresetId, VenueView } from '@plane-duel/shared'
 import { defaultWsUrl } from './socket'
 
 /**
@@ -63,4 +63,35 @@ export async function fetchRecent(token: string, limit = 10): Promise<GameSummar
     hits: m.hits,
     delta: m.deltaStar,
   }))
+}
+
+// ---------------------------------------------------------------- 运营层（ops plan Task 10）
+
+/** GET /coins/checkin 的打卡态；失败抛错（大厅打卡条拿不到就整条隐藏）。 */
+export async function fetchCheckin(token: string): Promise<CheckinView> {
+  const res = await fetch(`${defaultApiBase()}/coins/checkin`, { headers: { 'Vpn-Token': token } })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const body = (await res.json()) as GameResponse<CheckinView>
+  if (body.errno !== 0 || body.data === null) throw new Error(body.error ?? 'errno ' + body.errno)
+  return body.data
+}
+
+/** POST /coins/checkin 的打卡结果（granted=0 是今日已打的幂等回包，不是错误）。 */
+export async function postCheckin(
+  token: string,
+): Promise<{ granted: number; balance: number; streak: number; nextReward: number }> {
+  const res = await fetch(`${defaultApiBase()}/coins/checkin`, { method: 'POST', headers: { 'Vpn-Token': token } })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const body = (await res.json()) as GameResponse<{ granted: number; balance: number; streak: number; nextReward: number }>
+  if (body.errno !== 0 || body.data === null) throw new Error(body.error ?? 'errno ' + body.errno)
+  return body.data
+}
+
+/** GET /venues：启用中的场地行（运营价）；旧 jar 404/UNSUPPORTED 抛错 → 调用方回退打包常量。 */
+export async function fetchVenues(token: string): Promise<VenueView[]> {
+  const res = await fetch(`${defaultApiBase()}/venues`, { headers: { 'Vpn-Token': token } })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const body = (await res.json()) as GameResponse<VenueView[]>
+  if (body.errno !== 0 || body.data === null) throw new Error(body.error ?? 'errno ' + body.errno)
+  return body.data
 }

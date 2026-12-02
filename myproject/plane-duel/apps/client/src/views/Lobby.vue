@@ -4,11 +4,12 @@
  * → 四专区卡（2/3/4 人 + 好友房展开房号输入）。token 全走 styles.css 的 --pd-*。
  * 上次选择持久化在 localStorage（换设备/清缓存回 2 人）。
  */
-import { ref } from 'vue'
-import { sanitizeNickname } from '@plane-duel/shared'
+import { onMounted, ref } from 'vue'
+import { checkinBarText, sanitizeNickname, type CheckinView } from '@plane-duel/shared'
 import type { GameStore } from '../net/store'
 import type { SocketHandle } from '../net/socket'
-import { saveNickname } from '../net/socket'
+import { getVpnToken, saveNickname } from '../net/socket'
+import { fetchCheckin, postCheckin } from '../net/http'
 import RankCard from '../components/RankCard.vue'
 import CoinBar from '../components/CoinBar.vue'
 import { fx } from '../fx/fx'
@@ -32,10 +33,35 @@ const muted = ref(fx.muted)
 
 const emit = defineEmits<{
   zone: [capacity: 2 | 3 | 4]
+  campaign: []
   profile: []
   rankList: []
   coin: []
 }>()
+
+// 打卡条（ops spec §5.1）：拉不到（旧 jar 无 /coins/checkin、网络错、无 token）就整条隐藏，
+// 大厅与改动前一致；点击即打卡，成功后余额进 store（金币条跟着走）。
+const checkin = ref<CheckinView | null>(null)
+const checkingIn = ref(false)
+onMounted(() => {
+  fetchCheckin(getVpnToken())
+    .then((v) => (checkin.value = v))
+    .catch(() => (checkin.value = null))
+})
+async function doCheckin() {
+  if (checkingIn.value || checkin.value === null || !checkin.value.canCheckin) return
+  checkingIn.value = true
+  try {
+    const r = await postCheckin(getVpnToken())
+    s.coins = r.balance
+    checkin.value = { streak: r.streak, canCheckin: false, nextReward: r.nextReward }
+    fx.play('tap')
+  } catch {
+    // 打卡失败不动条（服务端幂等，重再点安全）
+  } finally {
+    checkingIn.value = false
+  }
+}
 
 function enterZone(c: 2 | 3 | 4) {
   fx.play('tap')
@@ -110,6 +136,19 @@ const LAST_TITLE = ZONES.find(z => z.capacity === lastCapacity.value)?.title ?? 
       </button>
     </div>
 
+    <!-- 打卡条（ops §5.1）：topbar 与段位卡之间；服务端态拿不到就整条不渲染 -->
+    <button
+      v-if="checkin !== null"
+      type="button"
+      class="checkin-bar"
+      :class="{ done: !checkin.canCheckin }"
+      :disabled="checkingIn || !checkin.canCheckin"
+      @click="doCheckin"
+    >
+      <span class="ck-mark" aria-hidden="true">{{ checkin.canCheckin ? '📅' : '✅' }}</span>
+      <span class="ck-text">{{ checkinBarText(checkin) }}</span>
+    </button>
+
     <RankCard :store="props.store" @open="emit('profile')" @rank-list="emit('rankList')" />
 
     <!-- 主按钮：上次档位一键开局（§6.4 按压 0.97 + 光泽扫过在 .btn.primary） -->
@@ -142,6 +181,13 @@ const LAST_TITLE = ZONES.find(z => z.capacity === lastCapacity.value)?.title ?? 
         <span class="zone-sub muted">6 位房号 · 和朋友开黑</span>
         <span class="zone-go" aria-hidden="true">{{ roomOpen ? '⌄' : '›' }}</span>
       </button>
+
+      <!-- 闯关入口（ops §5.5）：单人 PvE 打电脑，章→关递进解锁 -->
+      <button type="button" class="zone-card" @click="emit('campaign')">
+        <span class="zone-title">闯关</span>
+        <span class="zone-sub muted">打电脑 · 一关一关解锁</span>
+        <span class="zone-go" aria-hidden="true">›</span>
+      </button>
     </div>
 
     <div v-if="roomOpen" class="card">
@@ -167,6 +213,31 @@ const LAST_TITLE = ZONES.find(z => z.capacity === lastCapacity.value)?.title ?? 
   display: flex;
   flex-direction: column;
   gap: var(--pd-space-3);
+}
+/* 打卡条（ops §5.1）：一条扁卡片，可点时 accent 描边 */
+.checkin-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--pd-space-2);
+  padding: 10px var(--pd-space-4);
+  border: 1px solid var(--pd-accent);
+  border-radius: var(--pd-radius-btn);
+  background: var(--pd-card);
+  color: var(--pd-ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--pd-ring);
+  transition: transform 80ms ease;
+}
+.checkin-bar:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.checkin-bar.done {
+  border-color: var(--pd-grid-line);
+  color: var(--pd-ink-soft);
+  cursor: default;
 }
 .topbar {
   display: flex;

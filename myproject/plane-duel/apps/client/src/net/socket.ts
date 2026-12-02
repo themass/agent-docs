@@ -137,6 +137,10 @@ function toCmd(m: ClientMessage): { cmd: string; data: Json } | null {
       return { cmd: 'coins.ledger', data: {} }
     case 'adRewardRequest':
       return { cmd: 'coin.adReward', data: { adRef: m.slot } }
+    case 'campaignStart':
+      return { cmd: 'campaign.start', data: { seq: m.seq } }
+    case 'campaignStateRequest':
+      return { cmd: 'campaign.state', data: {} }
   }
 }
 
@@ -233,6 +237,9 @@ function fromEvt(evt: string, d: AnyJson, auth: { authed: boolean }): ServerMess
       const ledger = (d.ledger ?? []).map((e: AnyJson) => ({ id: e.entryKey, at: e.atMs, delta: e.delta, reason: e.reason }))
       return [{ type: 'coins', balance: d.balance, ledger, daily: null } as unknown as ServerMessage]
     }
+    case 'campaign.state':
+      // data {levels:[{seq,won,bestMoves}], next}（Hub campaignStateNode）；旧 jar 无此事件
+      return [{ type: 'campaignState', levels: d.levels ?? [], next: d.next ?? 0 }]
     case 'error':
       return [{ type: 'error', code: mapErrorCode(d.code, d.message ?? ''), message: d.message }]
     default:

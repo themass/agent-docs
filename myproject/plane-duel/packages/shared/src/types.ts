@@ -181,6 +181,9 @@ export type ClientMessage =
   // P4（spec §廿二.6）
   | { type: 'coinRequest' }
   | { type: 'adRewardRequest'; slot: 'coins' }
+  // 运营层（ops spec §5.5）：闯关入口
+  | { type: 'campaignStart'; seq: number }
+  | { type: 'campaignStateRequest' }
 
 export type ClientMessageType = ClientMessage['type']
 
@@ -225,6 +228,11 @@ export type ServerMessage =
   | { type: 'coins'; balance: number; ledger: CoinEntry[]; daily: DailyState }
   /** 每次加/扣钱即时推；balance 是推后的新余额 */
   | { type: 'coinsChanged'; delta: number; reason: CoinReason; balance: number; capped?: boolean }
+  // 运营层（ops spec §5.5）：campaign.state 应答（campaignStart 成功也带一帧）
+  | { type: 'campaignState'; levels: CampaignLevelStateEntry[]; next: number }
+
+/** campaign.state evt data 的 levels 元素（旧 jar 没这事件，永远不会构造） */
+export type CampaignLevelStateEntry = { seq: number; won: boolean; bestMoves: number | null }
 
 export type ServerMessageType = ServerMessage['type']
 
