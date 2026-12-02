@@ -78,17 +78,31 @@ curl -I https://game.sspacee.com/        # 200/301 即通
 certbot renew --dry-run                  # 续期回归
 ```
 
-> **续期坑（2026-12-02 实证，重要）**：该机有全局钩子
+> **续期坑（2026-12-02 实证）——✅ 当日已根治**：该机原有全局钩子
 > `/etc/letsencrypt/renewal-hooks/pre/stop-nginx.sh`（给 gpt/jc 两张 **standalone** 证书让出 :80）。
 > 它先停 nginx ⇒ **webroot 型证书（game/studio/sspacee/livekit）的 http-01 必然
 > `Connection refused`**，整轮 renew 失败，站点还被停在停的状态
 > （实测：dry-run 后 :80/:443 全灭，`nginx -s reload` 报 `invalid PID number "" in /var/run/nginx.pid`，
-> 手工 `nginx` 拉起才活）。已补 `/etc/letsencrypt/renewal-hooks/post/start-nginx.sh`
-> （跑完把 nginx 拉回来，dry-run 也复原），但 **webroot 校验本身要求 nginx 在跑**：
-> 排续期时要么先把 gpt/jc 转成 webroot（钩子随之可删），要么本域单独
-> `certbot renew --cert-name game.sspacee.com` 前确认 nginx 起着。
-> 另：`/root/local/nginx/sbin/nginx`（旧目录）与 `nginx-1.24.0` 并存，钩子里调的是旧路径，
-> 停不干净/停错二进制都可能——改钩子前先 `ls -d /root/local/nginx*` 看清。
+> 手工 `nginx` 拉起才活）。
+>
+> **根治步骤（2026-12-02 已在线上执行，全部通过）**：
+> 1. `newapi_http.conf`（gpt :80）与 `jc-site-http.conf`（jc :80）各补
+>    `location ^~ /.well-known/acme-challenge/ { root /var/www/letsencrypt; }`
+>    （改前留 `.bak-<UTC时间戳>`；`nginx -t` 过才 reload，本机 self-test 两域 200）。
+> 2. gpt/jc 转 webroot 重签：
+>    `certbot certonly --webroot -w /var/www/letsencrypt -d <域> --force-renewal`
+>    （renewal conf 里 authenticator 变 webroot + `webroot_map`；新证书 exp 2027-03-02）。
+> 3. 三个钩子全部清掉/换掉，原件备份在应用机 `/root/work/le-hook-backups/`：
+>    - pre/stop-nginx.sh —— 删除（病根）；
+>    - deploy/start-nginx.sh —— 旧钩子调旧路径 `/root/local/nginx` 且是"启动"语义，
+>      nginx 在跑时必报 `Address already in use`（gpt 重签时被它拖累报错但签发本身成功）；
+>      换成 `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh`（`-t && -s reload`，实测退出 0）；
+>    - post/start-nginx.sh —— 兜底钩子，钩子体系已不需要，一并移走。
+> 4. 验证：`certbot renew --dry-run` 六张全绿（log: `no renewal failures`），
+>    期间 0.5s 轮询 `pgrep -x nginx` 零掉线样本；六站 https 外部 200/301。
+>
+> ⚠ 遗留提醒：`/root/local/nginx/sbin/nginx`（旧目录）仍在机器上，与 `nginx-1.24.0` 并存，
+> 旧钩子调的就是它——以后写任何钩子/脚本一律用 `/root/local/nginx-1.24.0/sbin/nginx`。
 
 ## 2. V003 迁移（上新 jar 之前；库在第三台 mysql.sspacee.com:6666）
 
