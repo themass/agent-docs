@@ -20,6 +20,7 @@ import 'dart:convert';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'clock_sync.dart';
 import 'protocol.dart';
 
 typedef ChannelFactory = StreamChannel<dynamic> Function(String url);
@@ -87,6 +88,9 @@ class GameSocket {
           return; // 无法解析的服务端消息：忽略
         }
         if (m is! Map) return;
+        // perf spec §C：信封级 serverNowMs（旧 jar 无此字段 → 不校准，offset 恒 0）
+        final serverNow = m['serverNowMs'];
+        if (serverNow is int) serverClock.observe(serverNow, DateTime.now().millisecondsSinceEpoch);
         final evt = m['evt'];
         if (evt is! String) return;
         final d = (m['data'] as Map?)?.cast<String, dynamic>() ?? const {};

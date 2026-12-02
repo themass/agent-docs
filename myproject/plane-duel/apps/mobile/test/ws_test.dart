@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stream_channel/stream_channel.dart';
+import 'package:plane_duel/net/clock_sync.dart';
 import 'package:plane_duel/net/ws.dart';
 
 class FakeChannel {
@@ -193,6 +194,27 @@ void main() {
       }
       expect(expired, 0);
       expect(delays.length, 8);
+      ws.close();
+    });
+  });
+
+  group('信封 serverNowMs 校准（perf spec §C）', () {
+    test('带字段的帧喂 serverClock；旧 jar 帧不污染', () async {
+      final ch = FakeChannel();
+      final ws = GameSocket(baseUrl: 'wss://x/ws', token: 't', channelFor: (_) => ch.channel, scheduler: (fn, ms) => fn());
+      ws.connect();
+      final skew = 7 * 60 * 1000;
+      for (var i = 0; i < 3; i++) {
+        ch.sendToClient({'v': 1, 'evt': 'phase.changed', 'seq': i, 'ref': null,
+          'serverNowMs': DateTime.now().millisecondsSinceEpoch + skew, 'data': {'phase': 'playing'}});
+        await pumpEventQueue();
+      }
+      final off = serverClock.offset();
+      expect(off, greaterThanOrEqualTo(skew - 50));
+      expect(off, lessThanOrEqualTo(skew + 50));
+      ch.sendToClient({'v': 1, 'evt': 'phase.changed', 'data': {'phase': 'playing'}}); // 旧 jar 无字段
+      await pumpEventQueue();
+      expect(serverClock.now(DateTime.now().millisecondsSinceEpoch) - DateTime.now().millisecondsSinceEpoch, greaterThan(0));
       ws.close();
     });
   });

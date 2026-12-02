@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../net/clock_sync.dart';
 import '../fx/particles.dart';
 import '../rules/rules.dart';
 import '../rules/types.dart';
@@ -135,7 +136,9 @@ class _DuelScreenState extends State<DuelScreen> with TickerProviderStateMixin {
     final yourTurn = melee ? !g.you.submitted && g.you.alive : g.turn == s.playerId;
     final boardSize = (s.table?.rules['boardSize'] as num?)?.toInt() ?? 10;
 
-    final remaining = g.deadlineAt == null ? null : ((g.deadlineAt! - DateTime.now().millisecondsSinceEpoch) / 1000).ceil();
+    // perf spec §C：倒计时按校准后的服务端时钟读数（手机走偏不影响读秒）
+    final remaining =
+        g.deadlineAt == null ? null : ((g.deadlineAt! - serverClock.now(DateTime.now().millisecondsSinceEpoch)) / 1000).ceil();
 
     return ListView(
       padding: const EdgeInsets.all(pdSpace4),
