@@ -33,13 +33,21 @@
 
 ## 1. 证书 + vhost（应用机，两步，顺序不能反）
 
+**✅ 2026-12-02 已执行完毕**：证书已签（exp 2027-03-02），:80/:443 都在跑，外部
+`https://game.sspacee.com/` 200、`/vvv/api/game/v1/health` errno 0、WS 握手 401（后端拒无 token = 通路对）。
+下面保留完整流程 + 踩过的坑，换机重建照走。
+
 应用机 nginx 不在 PATH：`/root/local/nginx-1.24.0/sbin/nginx`；
 server 配置目录 `conf/server/`（poetry.sspacee.com 同款惯例，无 snippets）。
+⚠ **路由片段放 `conf/locations/`，不放 `conf/server/`**：该机 nginx.conf 顶层有
+`include server/*.conf` 通配，纯 location 片段丢进 server/ 会被 http 层直接吞掉——
+`"location" directive is not allowed here`（2026-12-02 实测踩过）。
 
 ```bash
-cd /root/local/nginx-1.24.0   # 仓库 testserverV git pull 后
+cd /root/local/nginx-1.24.0   # 仓库 testserverV git pull 后（checkout = /home/web/webroot/testserverV）
 cp <repo>/deploy/nginx/game-sspacee.conf        conf/server/
-cp <repo>/deploy/nginx/game-routes-sspacee.conf conf/server/
+mkdir -p conf/locations
+cp <repo>/deploy/nginx/game-routes-sspacee.conf conf/locations/
 /root/local/nginx-1.24.0/sbin/nginx -t && /root/local/nginx-1.24.0/sbin/nginx -s reload
 ```
 
@@ -47,9 +55,11 @@ cp <repo>/deploy/nginx/game-routes-sspacee.conf conf/server/
 > location），`:443` 块整体注释——证书文件不存在时 `nginx -t` 会挂，所以先只放 :80。
 
 ```bash
-mkdir -p /var/www/letsencrypt
+mkdir -p /var/www/letsencrypt   # webroot 根；acme token 落在 .well-known/acme-challenge/，目录要真实存在
 bash <repo>/deploy/ssl/certbot-game-sspacee.sh you@example.com
 ```
+
+> 机器上已有 LE 账户时 certbot 自动复用（0.40 没有 `--reuse-account`，别加）。
 
 成功后取消 `game-sspacee.conf` 里 `:443` 块的注释，再：
 
@@ -67,6 +77,18 @@ bash <repo>/deploy/ssl/certbot-game-sspacee.sh you@example.com
 curl -I https://game.sspacee.com/        # 200/301 即通
 certbot renew --dry-run                  # 续期回归
 ```
+
+> **续期坑（2026-12-02 实证，重要）**：该机有全局钩子
+> `/etc/letsencrypt/renewal-hooks/pre/stop-nginx.sh`（给 gpt/jc 两张 **standalone** 证书让出 :80）。
+> 它先停 nginx ⇒ **webroot 型证书（game/studio/sspacee/livekit）的 http-01 必然
+> `Connection refused`**，整轮 renew 失败，站点还被停在停的状态
+> （实测：dry-run 后 :80/:443 全灭，`nginx -s reload` 报 `invalid PID number "" in /var/run/nginx.pid`，
+> 手工 `nginx` 拉起才活）。已补 `/etc/letsencrypt/renewal-hooks/post/start-nginx.sh`
+> （跑完把 nginx 拉回来，dry-run 也复原），但 **webroot 校验本身要求 nginx 在跑**：
+> 排续期时要么先把 gpt/jc 转成 webroot（钩子随之可删），要么本域单独
+> `certbot renew --cert-name game.sspacee.com` 前确认 nginx 起着。
+> 另：`/root/local/nginx/sbin/nginx`（旧目录）与 `nginx-1.24.0` 并存，钩子里调的是旧路径，
+> 停不干净/停错二进制都可能——改钩子前先 `ls -d /root/local/nginx*` 看清。
 
 ## 2. V003 迁移（上新 jar 之前；库在第三台 mysql.sspacee.com:6666）
 
