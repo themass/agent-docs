@@ -10,7 +10,6 @@ export default function TabLayout() {
   // The bar used a fixed height, which sat under the phone's navigation bar. The design height is
   // kept, and the safe-area inset is added below it instead of overlapping.
   const insets = useSafeAreaInsets();
-  console.log('[safe-area-debug] insets=' + JSON.stringify(insets));
   if (status === 'loading') return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={theme.colors.primary} /></View>;
   if (status !== 'signedIn') return <Redirect href="/login" />;
   return <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: theme.colors.primary, tabBarInactiveTintColor: theme.colors.muted, tabBarStyle: { height: 66 + Math.max(insets.bottom, 0), paddingTop: 7, paddingBottom: Math.max(insets.bottom, 8), borderTopColor: theme.colors.border, backgroundColor: theme.colors.surface }, tabBarLabelStyle: { fontSize: 11, fontWeight: '600' } }}>
