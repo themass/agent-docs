@@ -72,6 +72,8 @@ export async function poem(app, { workId }) {
       const row = el('div', { class: 'context-row', dataset: { layer: b.layer } },
         el('strong', { text: S.layers[b.layer] }), el('p', { text: b.body }),
         b.claimKind ? kindBadge(b.claimKind) : null,
+        // 「他为什么写下这首诗」里的每一条也带 claimId：标了史实就得能查出书卷，读者不用信我们。
+        b.claimId ? el('button', { class: 'linkline', type: 'button', text: '看出处', onclick: () => showCitations(app, b.claimId) }) : null,
         seqs.length ? el('button', { class: 'linkline', type: 'button', text: `↳ 对应第 ${seqs.join('、')} 句`, onclick: () => highlight(seqs, true) })
           : el('p', { class: 'soft', text: '这条背景暂时没绑定诗句。' }));
       rows.set(b.id, { row, seqs });

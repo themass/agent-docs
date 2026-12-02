@@ -176,6 +176,7 @@ function back(env) {
     for (const b of bgs) {
       const seqs = env.pack.relations.filter(r => r.backgroundId === b.id).map(r => r.lineSeq);
       panel.append(el('div', { class: 'card' }, el('strong', { text: S.layers[b.layer] }), el('p', { text: b.body }),
+        b.claimId ? el('button', { class: 'linkline', type: 'button', text: '看出处', onclick: () => showCitations(env.app, b.claimId) }) : null,
         el('button', { class: 'linkline', type: 'button', text: `↳ 也对应第 ${seqs.join('、')} 句`, onclick: () => env.lines.setHot(seqs, { scroll: true }) })));
     }
     if (!facts.length && !bgs.length) panel.append(el('p', { class: 'soft', text: '这条背景暂时没绑定诗句，读读上下句试试。' }));
