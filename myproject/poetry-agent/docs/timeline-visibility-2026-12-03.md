@@ -38,3 +38,18 @@ C. **时间轴按作者定位诗（需要改 Java+前端）**：新增一路查�
 
 推荐 C：它把「不铸造」与「看得见」同时保住，代价是两端各一小组改动 + 一条
 必须同步的口径（放置≠写作）。动工前需与审核线确认 `positionedBy` 的措辞。
+
+## 附记：C 案已实施（2026-12-03）
+
+- 后端（testserverV `testjava_springboot`）：`PoetryMapper.authorPositioned` 新查询 —— WORK 经
+  `poetry_work_author`（**attribution='ACCEPTED'**）连到已发布 PERSON，作者 span 与时间窗重叠才返回；
+  作品的 `time_precision` 仍是 UNKNOWN、年份列仍是 NULL，SQL 里不碰 WORK 行。
+  关键发现：线上 ACCEPTED 恰好就是已发布作品的三条，其余 125 条 work_author 是 PENDING——
+  **放置自动骑在审核门上**，审核线放量一首，时间轴多一首（现在可放置 24 首）。
+- 载荷：`Timeline.authorPositioned`（分页）带 id/title/authorId/authorName/作者生卒/
+  `positionedBy:'AUTHOR'`。**故意不传 positionYear**——放哪儿是表现层决定，不是事实。
+- 前端：`core/time.js positionedItem()` 把点放在作者 span **中点**（中点本身拒绝选年份），
+  `spanText` 强制输出「系年不详，按作者年代放置（杜甫 712—770年）」，轴上画空心斜体点
+  （`.tl-placed`），列表/摘要同一文案。浏览器已验证两种模式；点它出摘要卡，不误导为年份。
+- 测试：vvv-poetry 116 绿（含门语义：PENDING→不出现、未发布作者/作品→不出现、窗口不重叠→不出现），
+  vvv-student 40 绿，前端 30 绿。

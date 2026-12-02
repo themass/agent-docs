@@ -83,5 +83,21 @@
   "coverageNotice": "仅展示当前已发布且有年代范围的内容；空白代表尚未覆盖，不代表历史上不存在。年代不可考的内容请通过目录查询。",
   "lessonWorkIds": [
     "work-chun-wang"
-  ]
+  ],
+  "authorPositioned": {
+    "items": [
+      {
+        "id": "work-demo-han-shan-si",
+        "title": "寒夜思（演示）",
+        "authorId": "person-du-fu",
+        "authorName": "杜甫",
+        "authorStartYear": 712,
+        "authorEndYear": 770,
+        "positionedBy": "AUTHOR"
+      }
+    ],
+    "limit": 100,
+    "offset": 0,
+    "hasMore": false
+  }
 }

@@ -112,6 +112,9 @@ async function api(req, res, url) {
       if (!Number.isFinite(from) || !Number.isFinite(to) || to < from || to - from > 5000) return fail(res, 400, 'Invalid request parameters');
       const t = fixture('timeline.json');
       t.results.items = t.results.items.filter(i => i.timePrecision !== 'UNKNOWN' && i.startYear <= to && i.endYear >= from);
+      // Same window rule as the real mapper: a positioned work shows when the AUTHOR's span overlaps the window.
+      if (t.authorPositioned) t.authorPositioned.items = t.authorPositioned.items
+        .filter(p => p.authorStartYear <= to && p.authorEndYear >= from);
       return ok(res, t);
     }
     let r;

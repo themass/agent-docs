@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHash, matchRoute } from '../src/core/router.js';
 import { createStore, createKv } from '../src/core/store.js';
-import { gaps, lanes, spanText, yearText } from '../src/core/time.js';
+import { gaps, lanes, positionedItem, spanText, yearText } from '../src/core/time.js';
 import { memKv } from './helpers.mjs';
 
 test('router: params, query, trailing slash, hostile segments', () => {
@@ -46,4 +46,24 @@ test('time: disputed/unknown dates are said out loud; gaps are not empty space',
   const { placed, count } = lanes([{ start: 0, end: 10 }, { start: 5, end: 12 }, { start: 20, end: 25 }], 1);
   assert.equal(count, 2);
   assert.equal(placed.find(p => p.start === 20).lane, 0);
+});
+
+test('timeline C: a work placed by its author never reads as dated', () => {
+  const p = { id: 'work-x', title: '春思', authorId: 'person-du', authorName: '杜甫',
+    authorStartYear: 712, authorEndYear: 770, positionedBy: 'AUTHOR' };
+  const it = positionedItem(p);
+  assert.equal(it.id, 'work-x');
+  assert.equal(it.title, '春思');                                          // 轴上的点要显示标题，不能是 undefined
+  assert.equal(it.entityType, 'WORK');
+  assert.equal(it.positionedBy, 'AUTHOR');
+  // 放在作者生平的中间，不是生年——放的位置本身就是「不裁决」。
+  assert.equal(it.startYear, 741);
+  assert.equal(it.endYear, 741);
+  // 说法必须自己承认系年不详，且带作者生卒；绝不能只剩一个年份。
+  const t = spanText(it);
+  assert.match(t, /系年不详/);
+  assert.match(t, /按作者年代放置/);
+  assert.match(t, /712—770/);
+  // 真录入行绝不会被误标：只有 positionedBy 存在时才是放置。
+  assert.equal(spanText({ startYear: 741, endYear: 741, timePrecision: 'EXACT' }), '741年');
 });

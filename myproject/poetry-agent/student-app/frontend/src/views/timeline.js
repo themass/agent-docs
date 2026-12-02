@@ -4,7 +4,7 @@
  * empty space, and the coverage sentence comes from the API. Selecting dims what is not from the same time.
  */
 import { el, activatable } from '../core/dom.js';
-import { gaps, lanes, overlaps, spanText } from '../core/time.js';
+import { gaps, lanes, overlaps, positionedItem, spanText } from '../core/time.js';
 
 export const LEVELS = [
   { span: 1500, name: '朝代', types: ['DYNASTY'] },
@@ -22,7 +22,11 @@ export async function timeline(app) {
 
   let data;
   try { data = await repo.timeline(-1000, 1000, 100); } catch { return fail(root, app); }
-  const items = data.results.items;
+  // 系年不详的诗按作者生平放置（点放在生平中点，文案自己声明这不是写作年份）——见 core/time.js positionedItem。
+  const items = [
+    ...data.results.items,
+    ...(data.authorPositioned?.items || []).map(positionedItem),
+  ];
   const lessons = new Set(data.lessonWorkIds || []);
   const firstLesson = items.find(i => i.entityType === 'WORK' && lessons.has(i.id));
   const state = { center: firstLesson?.startYear ?? 750, level: firstLesson ? 3 : 1, selected: null };
@@ -37,7 +41,10 @@ export async function timeline(app) {
     const from = Math.round(state.center - half), to = Math.round(state.center + half);
     let view = items;
     if (to - from <= MAX_QUERY_SPAN) {
-      try { view = (await repo.timeline(Math.max(-9999, from - lv.span), Math.min(9999, to + lv.span), 100)).results.items; } catch { /* keep what we have */ }
+      try {
+        const fresh = await repo.timeline(Math.max(-9999, from - lv.span), Math.min(9999, to + lv.span), 100);
+        view = [...fresh.results.items, ...(fresh.authorPositioned?.items || []).map(positionedItem)];
+      } catch { /* keep what we have */ }
     }
     body.replaceChildren(app.platform.env.isNarrow() ? list(view, lv, state, lessons, onSelect) : axis(view, lv, from, to, state, lessons, onSelect));
     body.prepend(controls(state, draw));
@@ -48,7 +55,9 @@ export async function timeline(app) {
       const it = state.selected;
       if (!it) { summary.hidden = true; return; }
       summary.hidden = false;
-      summary.append(el('h2', { text: it.title }), el('p', { class: 'soft', text: spanText(it) }), it.summary ? el('p', { text: it.summary }) : null);
+      // 用 el() 组装再挂：原生 append(null) 会写出字面 "null" 文本节点。
+      summary.append(el('h2', { text: it.title }), el('p', { class: 'soft', text: spanText(it) }),
+        ...(it.summary ? [el('p', { text: it.summary })] : []));
       if (it.entityType === 'WORK') {
         summary.append(lessons.has(it.id) ? el('a', { class: 'btn primary', href: `#/poem/${it.id}`, text: '读这首诗' })
           : el('p', { class: 'soft', text: '场景整理中，原文先放这里。' }));
@@ -86,7 +95,12 @@ function controls(state, draw) {
     el('button', { class: 'btn', type: 'button', 'aria-label': '放大', text: '+', disabled: state.level === LEVELS.length - 1, onclick: go(() => { state.level += 1; }) }));
 }
 
-function visible(items, lv) { return items.filter(i => lv.types.includes(i.entityType) && i.timePrecision !== 'UNKNOWN' && i.startYear != null); }
+// A positioned work carries timePrecision='UNKNOWN' on purpose (its own dating is unknown), so the
+// filter must let marked items through by their positioning marker — never by loosening the UNKNOWN rule.
+function visible(items, lv) {
+  return items.filter(i => lv.types.includes(i.entityType)
+    && (i.positionedBy != null || (i.timePrecision !== 'UNKNOWN' && i.startYear != null)));
+}
 
 function axis(items, lv, from, to, state, lessons, onSelect) {
   const span = to - from;
@@ -108,7 +122,9 @@ function axis(items, lv, from, to, state, lessons, onSelect) {
   for (const p of placed) {
     const it = p.it;
     const point = it.entityType === 'WORK';
-    const cls = point ? (lessons.has(it.id) ? 'tl-point tl-square' : 'tl-point tl-dot') : 'tl-bar';
+    // 放置点（按作者年代）用空心点样式，与有年份的点一眼可辨。
+    const cls = (point ? (lessons.has(it.id) ? 'tl-point tl-square' : 'tl-point tl-dot') : 'tl-bar')
+      + (it.positionedBy ? ' tl-placed' : '');
     const left = pct(it.startYear), width = point ? 0 : Math.max(0.8, pct(it.endYear ?? it.startYear) - left);
     rows.append(mark(cls, it, `left:${left}%;top:${p.lane * 3.1}rem;${width ? `width:${width}%` : ''}`, state, onSelect));
   }

@@ -103,6 +103,10 @@ fieldset { border: 1px solid var(--rule); border-radius: var(--r2); margin: var(
 .tl-bar { background: rgba(45, 74, 94, .14); border-left: 3px solid var(--fact); padding: 0 var(--s2); border-radius: var(--r1); }
 .tl-point::before { content: ""; width: 14px; height: 14px; margin-right: 6px; background: var(--ink); flex: none; }
 .tl-dot::before { border-radius: 50%; } .tl-square::before { border-radius: 2px; }
+/* Placed by the author's lifetime, not dated: hollow point in the "not organised" colour, so a reader
+   can see at a glance that this mark carries no year of its own. */
+.tl-placed { font-style: italic; }
+.tl-placed::before { background: transparent; border: 2px solid var(--unknown); }
 .selected, .tl-bar.selected, .tl-band.selected { outline: 2px solid var(--accent); } .tl-point.selected::before { background: var(--accent); }
 .dim { opacity: .25; }
 .tl-label { overflow: hidden; text-overflow: ellipsis; }
