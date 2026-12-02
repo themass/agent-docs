@@ -69,8 +69,9 @@ class WaitingScreen extends StatelessWidget {
         Row(
           children: [
             Expanded(
+              // 等候室英雄动作 = 就绪（开局钥匙），金色；离开退到幽灵位
               child: FilledButton(
-                style: pdPrimaryButton(),
+                style: seat != null && seat.ready ? pdPrimaryButton() : pdMainButton(),
                 onPressed: seat == null
                     ? null
                     : () => app.send({'type': 'setReady', 'ready': !(seat.ready), 'rulesVersion': t.rulesVersion}),

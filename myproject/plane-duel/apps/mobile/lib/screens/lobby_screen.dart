@@ -156,7 +156,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: pdSpace3,
           crossAxisSpacing: pdSpace3,
-          childAspectRatio: 1.9,
+          childAspectRatio: 1.7,
           children: [
             for (final id in presets.keys) _zoneCard(id),
           ],
@@ -266,12 +266,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
           children: [
             Row(
               children: [
-                SizedBox(width: 34, height: 34, child: CustomPaint(painter: _ZonePreviewPainter(size: r.boardSize, planes: r.planeCount))),
+                SizedBox(width: 30, height: 30, child: CustomPaint(painter: _ZonePreviewPainter(size: r.boardSize, planes: r.planeCount))),
                 const SizedBox(width: pdSpace2),
                 Expanded(child: Text(presetLabels[presetId]!, style: pdTitle.copyWith(color: pdAccent))),
               ],
             ),
-            Text('${r.boardSize}×${r.boardSize} · ${r.planeCount} 机 · ${r.turnSeconds}s', style: pdCaption),
+            // 11 号小字：窄卡上「14×14 · 3 机 · 15s」不换行不溢出
+            Text('${r.boardSize}×${r.boardSize} · ${r.planeCount} 机 · ${r.turnSeconds}s',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: pdCaption),
           ],
         ),
       ),

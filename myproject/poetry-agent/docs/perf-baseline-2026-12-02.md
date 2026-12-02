@@ -38,10 +38,16 @@ for a in "api/student/v1/works" "api/student/v1/timeline?fromYear=618&toYear=907
 1. **RTT 主导，不是服务端慢**：同一条腿三次相差可达 2 倍，tls 握手一项就 0.5–2.1s。
    服务端处理时间从应用机本机看都 <50ms 量级。移动端真机在国内走国内节点才是主路径，
    这份基线的价值是**同链路可比**，不是绝对值达标。
-2. **⚠ 静态源码 no-cache**：`/app/src/*.js` 是带内容哈希需求的静态文件，现在每个都
-   `no-cache`（Java StudentStaticResources 现行头）。每次回访都要重新条件拉取全部
-   kernel 模块。改进方向（未做）：`src/` 长缓存 + index.html 保持 no-cache；
-   改前先确认 sw.js 的 SHELL 缓存策略不会与之打架。
+2. **~~⚠ 静态源码 no-cache~~ 判定作废（同日核实）**：这条写的时候只看了响应头。
+   实际链条是：Java `StudentStaticResources` 默认对 `/app/**` 发**一年 immutable**，
+   nginx（studio-site-https.conf `location ~ ^/app/(src|public)/`）**故意**
+   `proxy_hide_header` 后改 `no-cache`，注释写明原因：**build.mjs 不做文件名内容哈希**
+   （稳定名 src/main.js 等），一年缓存 = 任何部署对回访者永久不可见——那是此前的
+   断站根因，不是现状缺陷。sw.js 按 `VERSION`（xs-v7）换缓存代际，SHELL 六件预缓存，
+   更新路径已经是闭的。**要上长缓存，前置条件是 build.mjs 先做文件名哈希**
+   （重写全部 import 说明符 + SHELL 清单 + index.html 引用），不是改一行头。
+   回访的真实成本是 SHELL 六件各一次 304 条件往返——RTT 主导时这才是可感知的开销，
+   对症的是国内节点/CDN，不是缓存头。
 3. **pack 是最慢 API 腿（2.3–3.9s）**：4.7 KB 响应。若真机基线同样突出，先查
    `StudentContentMapper` 的 pack 查询而不是网络。
 4. 下一份基线应在**国内线路**测（真机或国内跳板），并加 LCP/开场（openLesson→首帧）
