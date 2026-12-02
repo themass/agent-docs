@@ -22,11 +22,38 @@
       "predictiveBackGestureEnabled": true
     },
     "plugins": [
-      ["expo-router", { "root": "src/app" }],
-      ["expo-secure-store", { "configureAndroidBackup": true }],
-      "expo-document-picker"
+      [
+        "expo-router",
+        {
+          "root": "src/app"
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "configureAndroidBackup": true
+        }
+      ],
+      "expo-document-picker",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#5B46E5",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "dark": {
+            "backgroundColor": "#171233",
+            "image": "./assets/splash-icon.png"
+          }
+        }
+      ],
+      "expo-sharing"
     ],
-    "experiments": { "typedRoutes": true },
-    "web": { "favicon": "./assets/favicon.png" }
+    "experiments": {
+      "typedRoutes": true
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
   }
 }

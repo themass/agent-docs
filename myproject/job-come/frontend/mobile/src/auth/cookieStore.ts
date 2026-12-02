@@ -5,6 +5,12 @@ type CookieName = 'jc_session' | 'jc_guest';
 type CookieMap = Partial<Record<CookieName, string>>;
 const COOKIE_NAMES: CookieName[] = ['jc_session', 'jc_guest'];
 
+/** True when a stored session or guest cookie exists, without exposing its value. */
+export async function hasStoredCookie(): Promise<boolean> {
+  const cookies = await readCookies();
+  return Boolean(cookies.jc_session || cookies.jc_guest);
+}
+
 async function readCookies(): Promise<CookieMap> {
   const stored = await SecureStore.getItemAsync(STORAGE_KEY);
   if (!stored) return {};

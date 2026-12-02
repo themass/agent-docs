@@ -2,6 +2,13 @@ import { clearCookies, readCookieHeader, updateCookiesFromResponse } from '../au
 
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/$/, '');
 
+/** Notified when the server rejects the stored session, so the app can drop its cached view. */
+let unauthorizedHandler: (() => void) | null = null;
+export function onUnauthorized(handler: () => void): () => void {
+  unauthorizedHandler = handler;
+  return () => { if (unauthorizedHandler === handler) unauthorizedHandler = null; };
+}
+
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number, public readonly code?: string) {
     super(message);
@@ -23,7 +30,10 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     throw new Error('无法连接服务，请检查网络和服务器地址。');
   }
   await updateCookiesFromResponse(response.headers);
-  if (response.status === 401) await clearCookies();
+  if (response.status === 401) {
+    await clearCookies();
+    unauthorizedHandler?.();
+  }
   if (!response.ok) {
     let message = `请求失败（${response.status}）。`;
     let code: string | undefined;

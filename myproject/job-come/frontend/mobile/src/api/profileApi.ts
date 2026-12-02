@@ -3,12 +3,17 @@ import { apiRequest } from './client';
 export type ProfileSource = {
   id: string; file_name: string; parse_status: string; parse_phase?: string | null; parse_error?: string | null;
 };
+export type ProfileExperience = {
+  id: string; company: string; title: string; start_date?: string | null; end_date?: string | null;
+  location?: string | null; scope?: string | null; highlights?: string[];
+};
+
 export type Profile = {
   id: string; status: string; version: number; locale: string;
   payload: {
     contact: { name?: string | null; email?: string | null; phone?: string | null; location?: string | null };
     summary?: string | null;
-    experiences?: { company: string; title: string; start_date?: string; highlights?: string[] }[];
+    experiences?: ProfileExperience[];
     education?: { school: string; degree?: string | null; major?: string | null }[];
     skills?: { name: string }[];
   };
@@ -21,6 +26,28 @@ export type ProfileList = { profiles: ProfileListItem[]; active_profile_id: stri
 
 export function listProfiles(): Promise<ProfileList> { return apiRequest<ProfileList>('/profiles'); }
 export function getProfile(id: string): Promise<Profile> { return apiRequest<Profile>(`/profiles/${encodeURIComponent(id)}`); }
+/**
+ * Save the contact block and summary. The server takes the whole payload and checks
+ * expected_version, so the untouched sections are sent back as they came and a stale write
+ * is refused (409) instead of overwriting a newer copy from another device.
+ */
+export function updateProfileContact(
+  profileId: string,
+  profile: Profile,
+  contact: { name: string; email: string; phone: string; location: string },
+  summary: string,
+): Promise<Profile> {
+  const payload = {
+    ...profile.payload,
+    contact: { ...profile.payload.contact, ...contact },
+    summary: summary.trim() || null,
+  };
+  return apiRequest<Profile>(`/profiles/${encodeURIComponent(profileId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ payload, expected_version: profile.version }),
+  });
+}
+
 export function activateProfile(id: string): Promise<Profile> {
   return apiRequest<Profile>(`/profiles/${encodeURIComponent(id)}/activate`, { method: 'POST' });
 }

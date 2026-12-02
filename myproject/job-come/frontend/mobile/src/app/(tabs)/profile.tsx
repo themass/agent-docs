@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '../../api/client';
 import { activateProfile, getProfile, listProfiles, uploadResume, type Profile, type ProfileListItem } from '../../api/profileApi';
 import { useAuth } from '../../auth/AuthProvider';
+import { rememberProfileName } from '../../auth/sessionCache';
 import { theme } from '../../theme';
 
 const ACCEPTED_TYPES = [
@@ -20,27 +25,37 @@ export default function ProfileRoute() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [switchingId, setSwitchingId] = useState<string | null>(null);
 
   const refreshProfiles = useCallback(async () => {
     const result = await listProfiles();
     setProfiles(result.profiles);
     const id = result.active_profile_id ?? activeProfileId ?? result.profiles[0]?.id ?? null;
-    if (id) {
-      if (id !== activeProfileId && !result.active_profile_id) setActiveProfileId(id);
-      setProfile(await getProfile(id));
-    } else setProfile(null);
+    if (!id) { setProfile(null); return; }
+    if (id !== activeProfileId && !result.active_profile_id) setActiveProfileId(id);
+    setProfile(await getProfile(id));
   }, [activeProfileId, setActiveProfileId]);
 
   useEffect(() => {
     let mounted = true;
     listProfiles().then(async (result) => {
       if (!mounted) return;
+      // The list carries name and date, so the page is usable the moment it lands. The detail
+      // request is slow on this network; it fills the card in behind the list instead of
+      // holding the whole screen on a spinner.
       setProfiles(result.profiles);
+      setLoading(false);
+      const known = result.profiles.find((item) => item.id === result.active_profile_id)?.contact_name;
+      if (known) void rememberProfileName(known);
       const id = result.active_profile_id ?? activeProfileId ?? result.profiles[0]?.id ?? null;
       if (id) {
         if (id !== activeProfileId && !result.active_profile_id) setActiveProfileId(id);
-        const detail = await getProfile(id);
-        if (mounted) setProfile(detail);
+        try {
+          const detail = await getProfile(id);
+          if (mounted) setProfile(detail);
+        } catch (cause) {
+          if (mounted) setError(cause instanceof Error ? cause.message : '暂时无法读取档案。');
+        }
       }
     }).catch((cause: unknown) => {
       if (mounted) setError(cause instanceof Error ? cause.message : '暂时无法读取档案。');
@@ -70,16 +85,34 @@ export default function ProfileRoute() {
       setProfile(uploaded);
       setActiveProfileId(uploaded.id);
       await refreshProfiles();
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : cause instanceof Error ? cause.message : '上传失败，请重试。');
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally { setBusy(false); }
   }
 
   async function selectProfile(id: string) {
-    setError(null); setBusy(true);
-    try { const selected = await activateProfile(id); setProfile(selected); setActiveProfileId(id); await refreshProfiles(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : '切换档案失败。'); }
-    finally { setBusy(false); }
+    if (busy || id === activeProfileId) return;
+    setError(null);
+    // Feedback first: the activate call takes seconds on this network, and without it the
+    // list looks dead. The row marked switching is the answer to the tap.
+    setSwitchingId(id);
+    await Haptics.selectionAsync();
+    setBusy(true);
+    try {
+      // activate returns the whole profile, so no follow-up getProfile round trip.
+      const selected = await activateProfile(id);
+      setProfile(selected);
+      setActiveProfileId(id);
+      setProfiles((current) => current.map((item) => ({ ...item, is_active: item.id === id })));
+      setSwitchingId(null);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (cause) {
+      setSwitchingId(null);
+      setError(cause instanceof Error ? cause.message : '切换档案失败。');
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally { setBusy(false); }
   }
 
   const source = profile?.sources?.[0];
@@ -88,20 +121,48 @@ export default function ProfileRoute() {
     <Text style={styles.kicker}>YOUR PROFILE</Text><Text style={styles.title}>简历档案</Text><Text style={styles.subtitle}>整理职业经历，让每次求职都有清晰起点。</Text>
     {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
     {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在读取档案…</Text></View> : null}
-    {!loading && !profile ? <View style={styles.empty}><View style={styles.fileIcon}><Text style={styles.fileIconText}>＋</Text></View><Text style={styles.cardTitle}>先从一份简历开始</Text><Text style={styles.cardBody}>支持 PDF、Word、TXT、JPG、PNG 或 WebP，单个文件最大 15 MB。上传后会自动整理为档案草稿。</Text><Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={[styles.primaryButton, busy && styles.dim]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>从手机选择简历</Text>}</Pressable></View> : null}
+    {!loading && !profile && profiles.length === 0 ? <View style={styles.empty}><View style={styles.fileIcon}><Text style={styles.fileIconText}>＋</Text></View><Text style={styles.cardTitle}>先从一份简历开始</Text><Text style={styles.cardBody}>支持 PDF、Word、TXT、JPG、PNG 或 WebP，单个文件最大 15 MB。上传后会自动整理为档案草稿。</Text><Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={[styles.primaryButton, busy && styles.dim]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>从手机选择简历</Text>}</Pressable></View> : null}
+    {!loading && !profile && profiles.length > 0 ? <View style={styles.profileCard}><View style={styles.progress}><ActivityIndicator color={theme.colors.primary} /><View style={styles.progressCopy}><Text style={styles.progressTitle}>正在读取档案详情</Text><Text style={styles.muted}>网络较慢时，下面列表可以先用。</Text></View></View></View> : null}
     {profile ? <>
       <View style={styles.profileCard}><View style={styles.profileTop}><View style={styles.profileAvatar}><Text style={styles.profileAvatarText}>{(profile.payload.contact.name || 'J').slice(0, 1)}</Text></View><View style={styles.profileHeadline}><Text style={styles.cardTitle}>{profile.payload.contact.name || '待完善的职业档案'}</Text><Text style={styles.profileEmail}>{profile.payload.contact.email || '简历档案 · 草稿'}</Text></View><View style={styles.statusPill}><Text style={styles.statusText}>{parseState === 'done' ? '已整理' : parseState === 'failed' ? '需重试' : '处理中'}</Text></View></View>
         {profile.payload.summary ? <Text style={styles.summary}>{profile.payload.summary}</Text> : null}
         <View style={styles.metrics}><Metric value={String(profile.payload.experiences?.length ?? 0)} label="工作经历" /><Metric value={String(profile.payload.education?.length ?? 0)} label="教育经历" /><Metric value={String(profile.payload.skills?.length ?? 0)} label="技能" /></View>
-        {parseState && !['done', 'failed'].includes(parseState) ? <View style={styles.progress}><ActivityIndicator color={theme.colors.primary} /><View style={styles.progressCopy}><Text style={styles.progressTitle}>正在整理你的简历</Text><Text style={styles.muted}>完成后会自动显示解析结果，请稍候。</Text></View></View> : null}
+        {parseState && !['done', 'failed'].includes(parseState) ? <View style={styles.progress}><ParseRing /><View style={styles.progressCopy}><Text style={styles.progressTitle}>正在整理你的简历</Text><Text style={styles.muted}>完成后会自动显示解析结果，请稍候。</Text></View></View> : null}
         {parseState === 'failed' ? <View style={styles.failed}><Text style={styles.failedTitle}>这份简历暂时没能解析</Text><Text style={styles.failedText}>{source?.parse_error || '原文件已保留，可以重新上传再试一次。'}</Text><Pressable accessibilityRole="button" onPress={() => void chooseResume()} style={styles.retry}><Text style={styles.retryText}>重新上传</Text></Pressable></View> : null}
         {source?.file_name ? <View style={styles.source}><Text style={styles.sourceLabel}>最近上传</Text><Text numberOfLines={1} style={styles.sourceName}>{source.file_name}</Text></View> : null}
       </View>
       <Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{busy ? '正在上传…' : '上传另一份简历'}</Text></Pressable>
-      {profiles.length > 1 ? <View style={styles.otherProfiles}><Text style={styles.sectionTitle}>其他档案</Text>{profiles.filter((item) => item.id !== activeProfileId).map((item) => <Pressable key={item.id} onPress={() => void selectProfile(item.id)} style={styles.profileRow}><Text style={styles.profileRowTitle}>{item.contact_name || '未命名档案'}</Text><Text style={styles.chevron}>›</Text></Pressable>)}</View> : null}
+      <View style={styles.actions}>
+        <ActionTile icon="create-outline" label="修改档案" note="联系方式与个人概述" onPress={() => router.push({ pathname: '/resume/edit', params: { id: profile.id } })} />
+        <ActionTile icon="sparkles-outline" label="优化并下载" note="生成拔高稿 · PDF / Word" onPress={() => router.push({ pathname: '/resume/elevate', params: { id: profile.id } })} />
+        <ActionTile icon="chatbubbles-outline" label="简历教练" note="对话式补充与改写" onPress={() => router.push({ pathname: '/coach-chat', params: { roleId: 'resume-coach' } })} />
+      </View>
+      {profiles.length > 1 ? <View style={styles.otherProfiles}><Text style={styles.sectionTitle}>其他档案</Text>{profiles.filter((item) => item.id !== activeProfileId).map((item) => {
+          const switching = switchingId === item.id;
+          return <Pressable key={item.id} accessibilityRole="button" disabled={busy} onPress={() => void selectProfile(item.id)} style={({ pressed }) => [styles.profileRow, pressed && styles.profileRowPressed, switching && styles.profileRowSwitching]}>
+            <View style={styles.profileRowCopy}><Text style={styles.profileRowTitle}>{item.contact_name || '未命名档案'}</Text><Text style={styles.profileRowMeta}>{switching ? '正在切换…' : `更新于 ${item.updated_at.slice(0, 10)}`}</Text></View>
+            {switching ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.chevron}>›</Text>}
+          </Pressable>;
+        })}</View> : null}
     </> : null}
   </ScrollView></SafeAreaView>;
 }
+/** Indeterminate arc that rotates smoothly while the server parses the resume. */
+function ParseRing() {
+  const angle = useSharedValue(0);
+  useEffect(() => { angle.value = withRepeat(withTiming(360, { duration: 1100 }), -1, false); }, [angle]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle.value}deg` }] }));
+  return <View style={styles.ringTrack}><Animated.View style={[styles.ringArc, style]} /></View>;
+}
+
+function ActionTile({ icon, label, note, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; note: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}>
+    <Ionicons name={icon} size={19} color={theme.colors.primary} />
+    <Text style={styles.tileLabel}>{label}</Text>
+    <Text style={styles.tileNote}>{note}</Text>
+  </Pressable>;
+}
+
 function Metric({ value, label }: { value: string; label: string }) { return <View style={styles.metric}><Text style={styles.metricValue}>{value}</Text><Text style={styles.metricLabel}>{label}</Text></View>; }
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.background }, content: { paddingHorizontal: 21, paddingTop: 16, paddingBottom: 30 },
@@ -109,6 +170,13 @@ const styles = StyleSheet.create({
   empty: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 20, alignItems: 'center', padding: 23, paddingVertical: 30 }, fileIcon: { width: 54, height: 54, borderRadius: 17, backgroundColor: theme.colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 15 }, fileIconText: { color: theme.colors.primary, fontSize: 28, fontWeight: '400' }, cardTitle: { color: theme.colors.ink, fontSize: 17, fontWeight: '700' }, cardBody: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 9 },
   primaryButton: { alignSelf: 'stretch', minHeight: 51, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary, borderRadius: 13, marginTop: 21 }, primaryButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' }, dim: { opacity: 0.65 },
   profileCard: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 19, padding: 17 }, profileTop: { flexDirection: 'row', alignItems: 'center' }, profileAvatar: { width: 47, height: 47, borderRadius: 16, backgroundColor: theme.colors.primarySoft, alignItems: 'center', justifyContent: 'center' }, profileAvatarText: { color: theme.colors.primary, fontSize: 18, fontWeight: '800' }, profileHeadline: { flex: 1, marginLeft: 12 }, profileEmail: { color: theme.colors.muted, fontSize: 12, marginTop: 4 }, statusPill: { backgroundColor: '#F1F3F9', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 }, statusText: { color: theme.colors.primary, fontSize: 10, fontWeight: '700' }, summary: { color: theme.colors.ink, fontSize: 13, lineHeight: 20, marginTop: 16 },
+  ringTrack: { width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: '#D9D2FB' },
+  ringArc: { position: 'absolute', width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: theme.colors.primary, borderRightColor: 'transparent', borderBottomColor: 'transparent' },
   metrics: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 17, paddingTop: 15 }, metric: { flex: 1, alignItems: 'center' }, metricValue: { color: theme.colors.ink, fontSize: 19, fontWeight: '700' }, metricLabel: { color: theme.colors.muted, fontSize: 10, marginTop: 4 }, progress: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.colors.primarySoft, borderRadius: 13, padding: 13, marginTop: 15 }, progressCopy: { flex: 1, gap: 4 }, progressTitle: { color: theme.colors.ink, fontSize: 12, fontWeight: '700' }, muted: { color: theme.colors.muted, fontSize: 11 }, failed: { backgroundColor: '#FEF3F2', borderRadius: 13, padding: 13, marginTop: 15 }, failedTitle: { color: theme.colors.danger, fontSize: 13, fontWeight: '700' }, failedText: { color: '#7A271A', fontSize: 12, lineHeight: 18, marginTop: 6 }, retry: { alignSelf: 'flex-start', marginTop: 9, paddingVertical: 5 }, retryText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' }, source: { borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 14, paddingTop: 12 }, sourceLabel: { color: theme.colors.muted, fontSize: 10, fontWeight: '700' }, sourceName: { color: theme.colors.ink, fontSize: 12, marginTop: 5 },
-  secondaryButton: { minHeight: 49, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.primary, borderRadius: 13, marginTop: 12 }, secondaryButtonText: { color: theme.colors.primary, fontSize: 13, fontWeight: '700' }, otherProfiles: { marginTop: 25 }, sectionTitle: { color: theme.colors.ink, fontSize: 16, fontWeight: '700', marginBottom: 9 }, profileRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, borderRadius: 13, paddingHorizontal: 15, paddingVertical: 13, marginBottom: 8 }, profileRowTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '600' }, chevron: { color: theme.colors.muted, fontSize: 22 }, loading: { alignItems: 'center', gap: 11, paddingVertical: 55 }, errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+  actions: { flexDirection: 'row', gap: 9, marginTop: 10 },
+  tile: { flex: 1, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, padding: 12, gap: 5 },
+  tilePressed: { opacity: 0.7, borderColor: theme.colors.primary },
+  tileLabel: { color: theme.colors.ink, fontSize: 13, fontWeight: '700' },
+  tileNote: { color: theme.colors.muted, fontSize: 10, lineHeight: 14 },
+  secondaryButton: { minHeight: 49, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.primary, borderRadius: 13, marginTop: 12 }, secondaryButtonText: { color: theme.colors.primary, fontSize: 13, fontWeight: '700' }, otherProfiles: { marginTop: 25 }, sectionTitle: { color: theme.colors.ink, fontSize: 16, fontWeight: '700', marginBottom: 9 }, profileRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, borderRadius: 13, paddingHorizontal: 15, paddingVertical: 13, marginBottom: 8 }, profileRowPressed: { opacity: 0.7 }, profileRowSwitching: { borderColor: theme.colors.primary, backgroundColor: theme.colors.primarySoft }, profileRowCopy: { flex: 1, marginRight: 10 }, profileRowTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '600' }, profileRowMeta: { color: theme.colors.muted, fontSize: 11, marginTop: 4 }, chevron: { color: theme.colors.muted, fontSize: 22 }, loading: { alignItems: 'center', gap: 11, paddingVertical: 55 }, errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
 });

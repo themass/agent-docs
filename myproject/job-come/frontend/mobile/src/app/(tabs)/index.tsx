@@ -2,13 +2,14 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../auth/AuthProvider';
+import { useGreeting } from '../../hooks/useGreeting';
 import { theme } from '../../theme';
 
 export default function HomeRoute() {
   const { user, logout, activeProfileId } = useAuth();
-  const firstName = user?.display_name?.trim().split(/\s+/)[0] || '你好';
+  const greeting = useGreeting(activeProfileId, user?.display_name);
   return <SafeAreaView style={styles.safe} edges={['top']}><ScrollView contentContainerStyle={styles.content}>
-    <View style={styles.top}><View><Text style={styles.wordmark}>JOBCOME</Text><Text style={styles.greeting}>{firstName}，早上好</Text></View><Pressable accessibilityRole="button" accessibilityLabel="退出登录" onPress={() => void logout()} style={styles.avatar}><Text style={styles.avatarText}>{(user?.display_name || user?.email || 'J').slice(0, 1).toUpperCase()}</Text></Pressable></View>
+    <View style={styles.top}><View><Text style={styles.wordmark}>JOBCOME</Text><Text style={styles.greeting}>{greeting}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="退出登录" onPress={() => void logout()} style={styles.avatar}><Text style={styles.avatarText}>{(user?.display_name || user?.email || 'J').slice(0, 1).toUpperCase()}</Text></Pressable></View>
     <Text style={styles.subtitle}>每一步准备，都离下一份工作更近。</Text>
     <View style={styles.hero}><View style={styles.heroOrb} /><Text style={styles.heroEyebrow}>你的求职工作台</Text><Text style={styles.heroTitle}>{activeProfileId ? '准备好，继续向前。' : '先把简历准备好。'}</Text><Text style={styles.heroBody}>{activeProfileId ? '简历档案已连接，可以继续整理申请与面试计划。' : '上传一份简历，JobCome 会帮你整理成可持续完善的档案。'}</Text><Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/profile')} style={styles.heroButton}><Text style={styles.heroButtonText}>{activeProfileId ? '查看我的简历' : '开始整理简历'} <Text style={styles.heroArrow}>→</Text></Text></Pressable></View>
     <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>你的求职工具</Text><Text style={styles.sectionCaption}>WORKSPACE</Text></View>

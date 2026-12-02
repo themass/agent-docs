@@ -67,6 +67,32 @@ export function listMockSessions(profileId: string): Promise<{ mock_sessions: Mo
   return apiRequest<{ mock_sessions: MockSessionListItem[] }>(`/coach/profiles/${encodeURIComponent(profileId)}/mock-sessions`);
 }
 
+/** Live map of a running agent interview: what the interviewer has asked and what stage we are at.
+ * Mirrors MockProgressResponse on the server (web lib/api/coach.ts is the reference). */
+export type MockProgress = {
+  style: string | null;
+  status: string;
+  started_at: string | null;
+  /** opening | experience | core | scenario | candidate_qa */
+  stage: string;
+  suggested_stage: string;
+  stage_counts: Record<string, number>;
+  candidate_qa: boolean;
+  asked_main: number;
+  main_limit: number;
+  remaining_main: number;
+  must_have: string[];
+  covered: string[];
+  uncovered: string[];
+  current_question_id: string | null;
+  skipped: number;
+  swaps_left: number;
+};
+
+export function getMockProgress(sessionId: string): Promise<MockProgress> {
+  return apiRequest<MockProgress>(`/coach/mock/sessions/${encodeURIComponent(sessionId)}/progress`);
+}
+
 export function getMockReport(sessionId: string): Promise<MockReport> {
   return apiRequest<MockReport>(`/coach/mock/sessions/${encodeURIComponent(sessionId)}/report`);
 }
