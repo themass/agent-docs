@@ -24,8 +24,9 @@ ADMIN_TOKEN=*** -m1 '^game\.admin\.token=' secrets.properties | cut -d= -f2-)
 API=http://127.0.0.1:8888/api/game/v1/admin
 ```
 
-> 变量为空 = 未配置 ⇒ 一律 `ADMIN_DISABLED`（线上当前就是这个状态——secrets 里还没有
-> `game.admin.token` 这行；先按 runbook §5 补上再调）。
+> 变量为空 = 未配置 ⇒ 一律 `ADMIN_DISABLED`。**2026-12-02 线上已配置**：secrets 里已有
+> `game.admin.token` 行（当日按 runbook §5 生成），admin 面实测活着（economy 200、
+> 错 token ⇒ `NOT_AUTHED`）。换机重建时才需要重新生成。
 > **不要把 token 值打进命令回显、日志或 shell history**；curl 走本机 127.0.0.1。
 
 响应统一是 v1 信封：`{"errno":0,"data":…}` / `{"errno":<非0>,"error":"…","data":null}`。
