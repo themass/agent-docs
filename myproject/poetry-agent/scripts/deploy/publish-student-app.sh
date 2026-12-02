@@ -27,6 +27,7 @@ FRONTEND="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../student-app/frontend" && pw
 SEO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../student-app/seo" && pwd -P)"
 SSH_HOST="${PAP_SSH_HOST:-104}"
 TARGET="${PAP_TARGET:-/home/web/webroot/poetry-student-app}"
+STUDIO_TARGET="${PAP_STUDIO_DIR:-/home/web/webroot/poetry-studio}"   # 站点根 robots/sitemap 的家
 BASE="/app"
 
 DRY_RUN=false
@@ -65,24 +66,34 @@ if [[ "$DRY_RUN" == true ]]; then
   exit 0
 fi
 
-# 4) 打包上传：COPYFILE_DISABLE=1 防 macOS AppleDouble（线上目录里的 ._ 垃圾就是这么来的）
+# 4) 打包上传：COPYFILE_DISABLE=1 + --no-mac-metadata 防 macOS AppleDouble 与 xattr 噪音
+#    （线上目录里的 ._ 垃圾就是历史手工 scp 留下的）
 STAGE_LOCAL="$(mktemp -d)"; trap 'rm -rf "$STAGE_LOCAL"' EXIT
-COPYFILE_DISABLE=1 tar --exclude='._*' --exclude='.DS_Store' -czf "$STAGE_LOCAL/app.tgz" -C "$FRONTEND/dist/web" .
-COPYFILE_DISABLE=1 tar --exclude='._*' --exclude='.DS_Store' -czf "$STAGE_LOCAL/seo.tgz" -C "$SEO/dist" .
+COPYFILE_DISABLE=1 tar --no-mac-metadata --exclude='._*' --exclude='.DS_Store' -czf "$STAGE_LOCAL/app.tgz" -C "$FRONTEND/dist/web" .
+COPYFILE_DISABLE=1 tar --no-mac-metadata --exclude='._*' --exclude='.DS_Store' -czf "$STAGE_LOCAL/seo.tgz" -C "$SEO/dist" .
 
 # 5) 服务器侧：先解到 staging，校验后换名；失败还原，绝不把一个在服务的站点清空
+#    落位按线上 nginx 真实路由（studio-site-https.conf，2026-12-02 实测）：
+#      /app/poems/**  → location ^~ /app/poems/ → Java 读 student.app.root/poems/
+#      /robots.txt、/sitemap.xml（**站点根**，不是 /app/ 下）→ nginx 直接吃
+#        poetry-studio 那个 webroot；/app/robots.txt 与 /app/sitemap.xml 无 location，
+#        落到 location /app/ → Java → errno 10000。所以 robots/sitemap 只进 studio webroot。
 scp -q "$STAGE_LOCAL/app.tgz" "$STAGE_LOCAL/seo.tgz" "$SSH_HOST:/tmp/"
-ssh "$SSH_HOST" bash -s -- "$TARGET" <<'REMOTE'
+ssh "$SSH_HOST" bash -s -- "$TARGET" "$STUDIO_TARGET" <<'REMOTE'
 set -euo pipefail
-TARGET="$1"
+TARGET="$1"; STUDIO="$2"
 STAGE="$(mktemp -d "${TARGET}.staging.XXXXXX")"
 trap 'rm -rf "$STAGE"; rm -f /tmp/app.tgz /tmp/seo.tgz' EXIT
 tar xzf /tmp/app.tgz -C "$STAGE"
+rm -rf /tmp/seo-extract; mkdir -p /tmp/seo-extract
+tar xzf /tmp/seo.tgz -C /tmp/seo-extract
+# poems/ 进学生端 webroot（location ^~ /app/poems/ 吃它）；robots/sitemap 不进（那里没有
+# location 能吃 /app/robots.txt，它们只属于站点根的 studio webroot）
 mkdir -p "$STAGE/poems"
-tar xzf /tmp/seo.tgz -C "$STAGE" --exclude='poems'    # robots/sitemap 落根
-tar xzf /tmp/seo.tgz -C "$STAGE/poems" poems          # poems/ 子树
+cp -r /tmp/seo-extract/poems/. "$STAGE/poems/"
 [[ -f "$STAGE/index.html" ]] || { echo "staging 里没有 index.html，放弃" >&2; exit 1; }
 grep -q '/app/' "$STAGE/src/main.js" || { echo "staging 的 main.js 不带 /app 前缀，放弃" >&2; exit 1; }
+[[ -f "$STAGE/poems/index.html" ]] || { echo "staging 里没有 poems/index.html，放弃" >&2; exit 1; }
 # 清掉历史手工发布留下的 AppleDouble 垃圾
 find "$STAGE" -name '._*' -delete
 find "$STAGE" -type d -exec chmod 755 {} +
@@ -92,16 +103,28 @@ OLD="${TARGET}.old.$$"
 mv "$TARGET" "$OLD"
 if mv "$STAGE" "$TARGET"; then
   trap - EXIT
-  rm -rf "$OLD" /tmp/app.tgz /tmp/seo.tgz
+  rm -rf "$OLD"
 else
   mv "$OLD" "$TARGET" 2>/dev/null || true
   echo "换名失败，已还原 $TARGET" >&2
   exit 1
 fi
-# 起来后自检（Java 直接服务该目录，无需 reload）
+# 站点根的 robots/sitemap：先备份再换（它们不在本目录，nginx 从 studio webroot 直接吃）
+if [[ -d "$STUDIO" && -w "$STUDIO" ]]; then
+  for f in robots.txt sitemap.xml; do
+    [[ -f "$STUDIO/$f" ]] && cp -p "$STUDIO/$f" "$STUDIO/$f.bak-$(date +%Y%m%d-%H%M%S)"
+    cp "/tmp/seo-extract/$f" "$STUDIO/$f" && chown web:web "$STUDIO/$f" && chmod 644 "$STUDIO/$f"
+  done
+  echo "根 robots/sitemap 已更新（备份留在 $STUDIO）"
+else
+  echo "⚠ $STUDIO 不可写，根 robots/sitemap 未更新（poems 已发布）" >&2
+fi
+rm -rf /tmp/app.tgz /tmp/seo.tgz /tmp/seo-extract
+# 起来后自检（Java 直接服务该目录，无需 reload；根 robots/sitemap 归 nginx，走公网域名验）
 code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8888/app/index.html)
 poems=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8888/app/poems/)
-echo "published: index=$code poems=$poems -> $TARGET"
+rootsm=$(curl -s -o /dev/null -w '%{http_code}' https://studio.sspacee.com/sitemap.xml)
+echo "published: index=$code poems=$poems sitemap(公网)=$rootsm -> $TARGET"
 [[ "$code" == "200" && "$poems" == "200" ]] || { echo "自检不是 200，检查 student.app.root 与 jar" >&2; exit 1; }
 REMOTE
 log "完成。nginx 不用 reload：静态目录换名，Java 侧 StudentStaticResources 每次现读。"
