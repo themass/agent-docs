@@ -53,6 +53,15 @@ bash <repo>/deploy/ssl/certbot-game-sspacee.sh you@example.com
 
 成功后取消 `game-sspacee.conf` 里 `:443` 块的注释，再：
 
+> ⚠ **该机 nginx 没编 `ngx_http_v2_module`**（`nginx -V` 无 http_v2）。入库 conf 的 :443 块若写
+> `listen 443 ssl http2;`，取消注释后 `nginx -t` 直接 `[emerg] the "http2" parameter requires
+> ngx_http_v2_module` 失败（2026-12-02 线上实测踩过）。该机其余 vhost 全是 `listen 443 ssl;`。
+> 放 :443 前先把这一行去掉 http2：
+>
+> ```bash
+> sed -i 's/listen 443 ssl http2;/listen 443 ssl;/' conf/server/game-sspacee.conf
+> ```
+
 ```bash
 /root/local/nginx-1.24.0/sbin/nginx -t && /root/local/nginx-1.24.0/sbin/nginx -s reload
 curl -I https://game.sspacee.com/        # 200/301 即通
