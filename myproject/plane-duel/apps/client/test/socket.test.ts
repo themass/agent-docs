@@ -190,4 +190,23 @@ describe('Java v1 协议适配层', () => {
     expect(onExpired).not.toHaveBeenCalled()
     sock.close()
   })
+
+  it('信封带 serverNowMs → serverClock 校准；不带 → 不污染（perf spec §C）', async () => {
+    const { serverClock } = await import('@plane-duel/shared')
+    const skew = 5 * 60 * 1000 // 设备慢 5min
+    const sock = connectSocket({ url: 'ws://x', playerId: 'p1', nickname: () => 'nick' })
+    FakeWS.instances[0]!.open()
+    const now = Date.now()
+    // 三帧信封级 serverNowMs（服务器时间 = 本地 + skew；fake timers 冻结 Date.now，
+    // 偏移恒定）→ 中位应校出 skew。注意字段在信封层（GameEnvelopeCodec.encode），不在 data。
+    const ws0 = FakeWS.instances[0]!
+    for (let i = 0; i < 3; i++)
+      ws0.onmessage?.({ data: JSON.stringify({ v: 1, evt: 'phase.changed', seq: i, ref: null, serverNowMs: Date.now() + skew, data: { phase: 'playing' } }) })
+    expect(serverClock.offset()).toBeGreaterThanOrEqual(skew - 10)
+    expect(serverClock.offset()).toBeLessThanOrEqual(skew + 10)
+    // 旧 jar 帧不带该字段：offset 保持，now() 仍有限（Review Focus #1）
+    FakeWS.instances[0]!.emit('phase.changed', { phase: 'playing' })
+    expect(Number.isFinite(serverClock.now(now))).toBe(true)
+    sock.close()
+  })
 })

@@ -18,7 +18,7 @@
  */
 
 import { ref, type Ref } from 'vue'
-import {
+import { serverClock,
   sanitizeNickname,
   type ClientMessage,
   type ErrorCode,
@@ -291,6 +291,8 @@ export function connectSocket(opts: {
         console.warn('无法解析的服务端消息', ev.data)
         return
       }
+      // perf spec §C：信封级 serverNowMs（旧 jar 无此字段 → 不校准，offset 保持 0/旧值）
+      if (typeof m.serverNowMs === 'number') serverClock.observe(m.serverNowMs, Date.now())
       if (typeof m.evt !== 'string') return
       for (const out of fromEvt(m.evt, m.data ?? {}, auth)) for (const l of listeners) l(out)
       if (auth.authed) everAuthed = true
