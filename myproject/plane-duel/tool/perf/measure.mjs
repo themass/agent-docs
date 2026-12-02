@@ -19,7 +19,11 @@
 
 const base = process.env.PD_BASE;
 const token = process.env.PD_TOKEN;
-const httpBase = process.env.PD_HTTP ?? (base ? base.replace(/^ws/, 'http') : null);
+// HTTP 腿只用 origin：PD_BASE 是 wss://host/vvv/api/game/ws，直接 replace 会把路径尾带进基址，
+// 拼上 /api/... 后落在 WS 的 ^~ 块里 404。线上唯一公开路由是 /vvv/api/game/v1/**（见 nginx game-sspacee.conf）。
+// 注意 new URL('wss://…').origin 保留 wss: 方案（浏览器/Node 同），fetch 只认 http/https——必须换掉。
+const httpBase = process.env.PD_HTTP ?? (base ? new URL(base).origin.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:') : null);
+const API = '/vvv/api/game/v1';
 const fires = Number(process.env.PD_FIRES ?? 10);
 
 function die(stage, why) {
@@ -118,7 +122,7 @@ async function main() {
   // ---- HTTP 腿：只量 TTFB，login 不算 ----
   const ttfb = {};
   if (httpBase) {
-    for (const path of ['/api/game/v1/profile', '/api/game/v1/coins/ledger']) {
+    for (const path of [`${API}/profile`, `${API}/coins/ledger`]) {
       const h0 = t0();
       try {
         const r = await fetch(`${httpBase}${path}`, { headers: { 'Vpn-Token': token } });

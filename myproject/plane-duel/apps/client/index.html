@@ -5,8 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>飞机对决</title>
     <!-- §6.2 字族：Rajdhani 显示字（标题/数字/倒计时）+ Figtree 正文。
-         2026-12-02 perf：字体改 @fontsource 自托管（main.ts import），渲染阻塞的
-         外部字体样式表已拆——国内首屏会被它吊死（perf spec §A）。 -->
+         2026-12-02 perf：字体改自托管 woff2（styles.css @font-face），渲染阻塞的
+         外部字体样式表已拆——国内首屏会被它吊死（perf spec §A）。
+         preload 只放最常用两个面（spec §A）：base 是 './'，字体要等 CSS 解析才发现，太晚。 -->
+    <link rel="preload" href="/fonts/rajdhani-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/figtree-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <div id="app"></div>

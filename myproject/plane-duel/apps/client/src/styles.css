@@ -6,6 +6,53 @@
  * 旧变量名保留为兼容别名（渐进替换视图用），取值一律向新色板收敛。
  */
 
+/* ---- perf spec §A：自托管字体（latin 子集入库 public/fonts/，OFL 见该目录 *OFL.txt）。
+   替换 @fontsource 的 import：同一批 woff2，路径可控，才能加 preload 和回退度量。
+   size-adjust/ascent/descent 全部来自 fontTools 实测（不是拍脑袋）：
+   Rajdhani x-height 0.51、Avenir Next Condensed 0.523 → 97.5%；
+   ascent/descent 一律照 Rajdhani 自身（0.93/-0.346）、Figtree（0.95/-0.25），行盒不跳（CLS）。 ---- */
+@font-face {
+  font-family: 'Rajdhani';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/rajdhani-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Rajdhani';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/rajdhani-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Rajdhani-fallback';
+  /* Chrome 对 macOS .ttc 系统字要 PostScript 名才认（浏览器实测：只写族名 → face 解析失败，
+     数字宽 115px=系统默认；加上 PostScript 名后 100px，与 Rajdhani 的 97px 差 <1%）。 */
+  src: local('Avenir Next Condensed'), local('AvenirNextCondensed-Regular'),
+       local('DIN Condensed'), local('DINCondensed-Bold');
+  size-adjust: 97.5%;
+  ascent-override: 93%;
+  descent-override: 34.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/figtree-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/figtree-latin-600-normal.woff2') format('woff2');
+}
+/* Figtree 不设校准回退：实测 x-height 与系统栈只差 2–3%，为一个 face 押不确定的 local() 名不值得；
+   显示字 Rajdhani 是 condensed（差 15%+），才需要校准 face。 */
+
 :root {
   /* ---- §6.1 色彩（权威值，逐字） ---- */
   --pd-bg: #0a0f1e;          /* bg/body 页面底（近黑靛蓝） */
@@ -67,7 +114,7 @@
   --radius: var(--pd-radius-card);
 
   /* ---- §6.2 字（Rajdhani 显示 + Figtree 正文，数字 tabular） ---- */
-  --font-display: 'Rajdhani', 'Avenir Next Condensed', 'DIN Condensed', 'PingFang SC',
+  --font-display: 'Rajdhani', 'Rajdhani-fallback', 'Avenir Next Condensed', 'DIN Condensed', 'PingFang SC',
     'Hiragino Sans GB', system-ui, sans-serif;
   --font-body: 'Figtree', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
 

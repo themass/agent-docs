@@ -6,7 +6,7 @@
  */
 import { computed, ref } from 'vue'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
-import { PRESETS, PRESET_LABELS, TICKETS, type Capacity, type PresetId, type TicketId } from '@plane-duel/shared'
+import { PRESETS, PRESET_LABELS, TICKETS, serverClock, type Capacity, type PresetId, type TicketId } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
 import { botFillText, roomListRows } from '../../lobby-model'
 import { practiceRequest, ruleSummary } from '../../rule-editor-model'
@@ -34,11 +34,11 @@ const canAfford = (id: TicketId) => s.coins >= TICKETS[id].fee
 /** 只认本专区的队列：在别的专区排队时，这里显示未排队 */
 const myQueue = computed(() => (s.queue && s.queue.capacity === capacity.value ? s.queue : null))
 
-// 倒计时要自己走表：服务端只给 botFillAt 时刻
-const now = ref(Date.now())
+// 倒计时要自己走表：服务端只给 botFillAt 时刻（服务器绝对 ms → 必须经 serverClock，perf spec §C）
+const now = ref(serverClock.now(Date.now()))
 let clock: ReturnType<typeof setInterval> | undefined
 onShow(() => {
-  clock = setInterval(() => (now.value = Date.now()), 1000)
+  clock = setInterval(() => (now.value = serverClock.now(Date.now())), 1000)
   socket.send({ type: 'roomListSubscribe', capacity: capacity.value })
 })
 onHide(() => {

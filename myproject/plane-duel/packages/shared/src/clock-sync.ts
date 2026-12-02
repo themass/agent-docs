@@ -22,7 +22,9 @@ export class ClockSync {
     if (n === 0) return 0
     const sorted = [...this.samples].sort((a, b) => a - b)
     const mid = n >> 1
-    return n % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+    const lo = sorted[n % 2 === 1 ? mid : mid - 1]!
+    const hi = sorted[mid]!
+    return n % 2 === 1 ? lo : (lo + hi) / 2
   }
 
   /** 把本地时刻换算成服务器时刻。 */
