@@ -6,7 +6,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { onUnload } from '@dcloudio/uni-app'
-import type { Cell } from '@plane-duel/shared'
+import { serverClock, type Cell } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
 import { buildBoardCells } from '../../board-model'
 import { togglePlane } from '../../place-model'
@@ -73,7 +73,7 @@ watch(
   () => game.value?.deadlineAt,
   () => {
     if (clock !== undefined) clearInterval(clock)
-    const tick = () => (remain.value = Math.max(0, Math.ceil(((game.value?.deadlineAt ?? 0) - Date.now()) / 1000)))
+    const tick = () => (remain.value = Math.max(0, Math.ceil(((game.value?.deadlineAt ?? 0) - serverClock.now(Date.now())) / 1000)))
     tick()
     clock = setInterval(tick, 1000)
   },

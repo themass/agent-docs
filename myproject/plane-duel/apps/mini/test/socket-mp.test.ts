@@ -43,6 +43,10 @@ class FakeUni implements UniLike {
   fireEvt(i: number, evt: string, data: unknown): void {
     this.tasks[i].msg?.({ data: JSON.stringify({ v: 1, evt, seq: 0, ref: 0, data }) })
   }
+  /** 任意信封（含信封级 serverNowMs 等扩展字段） */
+  fireEnvelope(i: number, frame: Record<string, unknown>): void {
+    this.tasks[i].msg?.({ data: JSON.stringify(frame) })
+  }
   fireClose(i = this.tasks.length - 1): void {
     this.tasks[i].closeEv?.()
   }
@@ -141,5 +145,23 @@ describe('shouldStopReconnectAsExpired', () => {
   it('从未认证成功且触顶才放弃', () => {
     expect(shouldStopReconnectAsExpired(false, 2)).toBe(false)
     expect(shouldStopReconnectAsExpired(false, 3)).toBe(true)
+  })
+})
+
+describe('信封 serverNowMs 校准（perf spec §C）', () => {
+  it('带字段的帧喂 serverClock；旧 jar 帧不污染', async () => {
+    const { serverClock } = await import('@plane-duel/shared')
+    const skew = 5 * 60 * 1000
+    const u = new FakeUni()
+    const h = connectMpSocket({ url: 'wss://h/ws', token: 'tk', uniImpl: u })
+    u.fireOpen()
+    for (let i = 0; i < 3; i++)
+      u.fireEnvelope(0, { v: 1, evt: 'phase.changed', seq: i, ref: null, serverNowMs: Date.now() + skew, data: { phase: 'playing' } })
+    const off = serverClock.offset()
+    expect(off).toBeGreaterThanOrEqual(skew - 10)
+    expect(off).toBeLessThanOrEqual(skew + 10)
+    u.fireEvt(0, 'phase.changed', { phase: 'playing' }) // 旧 jar 无字段
+    expect(Number.isFinite(serverClock.now(Date.now()))).toBe(true)
+    h.close()
   })
 })

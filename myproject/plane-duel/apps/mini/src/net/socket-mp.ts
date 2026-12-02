@@ -12,6 +12,7 @@
 
 import { ref, type Ref } from 'vue'
 import {
+  serverClock,
   type ClientMessage,
   type ErrorCode,
   type ServerMessage,
@@ -261,6 +262,8 @@ export function connectMpSocket(
         console.warn('无法解析的服务端消息', e.data)
         return
       }
+      // perf spec §C：信封级 serverNowMs（旧 jar 无此字段 → 不校准）
+      if (typeof m.serverNowMs === 'number') serverClock.observe(m.serverNowMs, Date.now())
       if (typeof m.evt !== 'string') return
       for (const l of rawListeners) l(m.evt, m.data ?? {}) // 广告等原始事件先广播
       for (const out of fromEvt(m.evt, m.data ?? {}, auth)) for (const l of listeners) l(out)
