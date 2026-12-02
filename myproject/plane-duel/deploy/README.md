@@ -4,21 +4,25 @@
 - `deploy-plane-h5.sh`：H5 前端发布脚本（服务器执行副本 `/root/work/deploy-plane-h5.sh`，改完 scp 覆盖）。
 - 本文件：三端开工（2026-12-01）后的运维增量提醒。后端 jar（testserverV/vvv-link）部署在 testserverV 仓库自有流程，不在本目录。
 
-## 1. 后端重发时：systemd vvv-link 收编提醒
+## 1. 后端重发：mboot 是线上唯一启动方式（2026-12-02 实况校正）
 
-后端在服务器是 nohup/手工起的话，重发机/重启后进程不会自己回来。建议收进
-systemd unit（`vvv-link.service`）：
+jar（vvv-link :8888）在应用机由 **web 用户的 `/home/web/bin/mboot`** 拉起，
+**不是手工换 jar、也没有 systemd unit**（此前"收编 systemd"的建议作废——脚本自带
+停旧→拉起→探活，无 systemd 重复拉起风险）：
 
-```ini
-[Service]
-WorkingDirectory=/root/work/testserverV
-ExecStart=/usr/bin/java -jar target/vvv-link.jar --spring.profiles.active=prod
-Restart=always
+```
+mboot = pgrep 停旧 → cd /home/web/webroot/testserverV && git pull --ff-only
+      → mvn -q -DskipTests clean package
+      → setsid nohup java -Dspring.profiles.active=prod \
+            -Dsecrets.file=/home/web/webroot/testserverV/secrets.properties \
+            -jar vvv-link/target/vvv-link-1.0.0-SNAPSHOT.jar
+      → 探活 http://127.0.0.1:8888/api/poetry/v1/coverage（200/401 即起，约 2 分钟）
 ```
 
-重发流程固定为：git pull → `mvn -q package` → `systemctl restart vvv-link`。
-提醒：**prod 库先确认 V003 迁移已执行**（金币/广告 challenge 相关表列），
-再上新 jar——新代码读不到旧库缺的列会整模块起不来。
+重发流程固定为：本机 push `testjava_springboot` → 应用机 `su - web -c mboot` →
+`curl -s http://127.0.0.1:8888/api/game/v1/health`（errno 0）。
+提醒：**prod 库先确认迁移已执行**（V003 金币/广告；运营层 V004/V005 见
+launch-runbook-2026-12-02.md §5），再上新 jar——新代码读不到旧库缺的表列会整模块起不来。
 
 ## 2. `game.ad.*` 新配置（bootstrap.yml，2026-12-01）
 
