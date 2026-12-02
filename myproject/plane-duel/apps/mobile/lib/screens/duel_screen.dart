@@ -189,8 +189,9 @@ class _DuelScreenState extends State<DuelScreen> with TickerProviderStateMixin {
           Row(
             children: [
               Expanded(
+                // 对决页英雄动作 = 开炮（金色）
                 child: FilledButton(
-                  style: pdPrimaryButton(),
+                  style: pdMainButton(),
                   onPressed: _selected == null ? null : () => _fire(_selected!),
                   child: const Text('开炮'),
                 ),

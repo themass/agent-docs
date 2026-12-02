@@ -74,8 +74,9 @@ class _PlaceScreenState extends State<PlaceScreen> {
               OutlinedButton(style: pdGhostButton(), onPressed: _reroll, child: const Text('换一种摆法')),
               const SizedBox(width: pdSpace3),
               Expanded(
+                // 摆放页英雄动作 = 就绪（金色），换摆法降为次级
                 child: FilledButton(
-                  style: pdPrimaryButton(),
+                  style: pdMainButton(),
                   onPressed: () => app.send({
                     'type': 'placePlane',
                     'planes': [for (final c in _draft ?? const <Cell>[]) {'row': c.row, 'col': c.col}],

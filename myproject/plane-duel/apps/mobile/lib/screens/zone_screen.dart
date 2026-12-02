@@ -53,8 +53,9 @@ class _ZoneScreenState extends State<ZoneScreen> {
         const SizedBox(height: pdSpace2),
         Text('缺的座位由电脑补上，随时可退出。', style: pdCaption),
         const SizedBox(height: pdSpace4),
+        // 专区唯一英雄动作 = 开始匹配（人机/好友房降为次级）
         FilledButton(
-          style: pdPrimaryButton(),
+          style: pdMainButton(),
           onPressed: () => app.send({'type': 'queueJoin', 'capacity': capacity, 'preset': preset}),
           child: const Text('开始匹配'),
         ),
@@ -114,7 +115,7 @@ class _ZoneScreenState extends State<ZoneScreen> {
             Text('缺的座位可由电脑补上：再来一局试试人机练习。', style: pdCaption),
             const SizedBox(height: pdSpace4),
             FilledButton(
-              style: pdPrimaryButton(),
+              style: pdMainButton(),
               onPressed: () => app.send({'type': 'queueJoin', 'capacity': 3, 'preset': preset}),
               child: const Text('再试一次'),
             ),
