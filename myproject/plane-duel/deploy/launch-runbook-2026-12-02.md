@@ -106,6 +106,11 @@ certbot renew --dry-run                  # 续期回归
 
 ## 2. V003 迁移（上新 jar 之前；库在第三台 mysql.sspacee.com:6666）
 
+**✅ 2026-12-02 已执行完毕**：V003/V004/V005 全部跑过，`game_schema_version` 现为
+1,2,3,4,5；种子行数实测 36/4/20；`game_match.ticket_fee/ticket_reward` 快照列已加；
+审计 integrity 无输出。⚠ 迁移脚本**没有 USE 语句**，mysql 必须带 `-D vpn`
+（当日第一遍就是 "No database selected" 挂的）。V003 当时漏记版本号，已补跑登记。
+
 迁移纪律（testserverV `docs/game/migration.md`）：逐条、禁 `--force`、只碰 `game_*`。
 在有库访问权限的机器上（照旧例，应用机或网关皆可）：
 
@@ -122,11 +127,14 @@ mysql -N -B -e "SHOW TABLES FROM vpn LIKE 'game_wechat_bind'"   # 应有 1 行
 mysql --default-character-set=utf8mb4 -N -B < vvv-game/src/main/resources/db/game/audit_integrity_checks.sql | awk -F'\t' '$2!=0'   # 应无输出
 ```
 
-> **当前运行中的 jar 版本未核实是否已含 2026-12-01 的微信登录/广告 challenge 代码**
-> （路由存在性从外部不可分辨：不存在的路由也回 errno 10000）。要用 wxlogin / 两段式广告，
-> 就要 V003 之后重发 jar（§5）。只用账号登录 + 现有对局，现在这套就够。
+> **✅ 2026-12-02 已核实**：mboot 重发两次后，运行中的 jar 已含 12-01 微信登录/广告
+> challenge 与 12-02 运营层代码（冒烟：checkin/venues/闯关 WS 全通）。
 
 ## 3. H5 发布（应用机）
+
+**✅ 2026-12-02 已发布**：`deploy-plane-h5.sh` 在应用机跑通（site=d56c7fd8），外部
+200；bundle 带 `Cache-Control: public, max-age=31536000, immutable` + gzip；线上
+bundle 内含闯关/严格解锁/打卡代码。下面流程留作换机/重发参考。
 
 `deploy-plane-h5.sh`（agent-docs `myproject/plane-duel/deploy/`，服务器副本
 `/root/work/deploy-plane-h5.sh`）发布目标 `DST=/home/web/webroot/plane-duel/`，
@@ -163,6 +171,9 @@ curl -s -H 'Accept-Encoding: gzip' -I "https://game.sspacee.com/assets/$ASSET" \
 
 ## 4. WS 验证（本机）
 
+**✅ 2026-12-02 已验证**：登录后握手 101；`campaign.state` → 20 关目录；
+`campaign.start` → table.state（practice 桌 waiting→in_game）；无 token 被后端拒。
+
 ```bash
 wscat -c "wss://game.sspacee.com/vvv/api/game/ws"
 ```
@@ -171,6 +182,10 @@ wscat -c "wss://game.sspacee.com/vvv/api/game/ws"
 里 WS 的 `Upgrade/Connection` 头没生效。
 
 ## 5. 后端重发 = mboot（要用 12-01 新代码时；V003 已先行）
+
+**✅ 2026-12-02 已执行**：迁移→mboot ×2 走通（jar 148 MB，coverage 探活 200），
+`game.admin.token` 已生成进 secrets（不落仓），admin 面实测：economy 200、
+错 token `NOT_AUTHED`、venue 表 36 行。流程留作换机重建参考。
 
 运营层（12-02）合并后重发后端：**线上唯一启动方式是 mboot，绝不手工换 jar**。V004（venue/preset/checkin/审计 + game_match 费用快照列）与
 V005（闯关目录/进度）没有自动迁移器，**先手工迁移、后 mboot**（新代码读不到表会整族
