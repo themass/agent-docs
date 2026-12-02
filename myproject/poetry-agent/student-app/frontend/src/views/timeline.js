@@ -31,7 +31,9 @@ export async function timeline(app) {
   const firstLesson = items.find(i => i.entityType === 'WORK' && lessons.has(i.id));
   const state = { center: firstLesson?.startYear ?? 750, level: firstLesson ? 3 : 1, selected: null };
 
-  root.append(el('p', { class: 'coverage', text: data.coverageNotice }));
+  // 服务端这句提到「目录查询」——目录页真在 #/catalog，句子必须连过去，不能是空头支票。
+  root.append(el('p', { class: 'coverage' }, data.coverageNotice, ' ',
+    el('a', { href: '#/catalog', text: '打开目录' })));
   const summary = el('div', { class: 'summary card', 'aria-live': 'polite' });
   root.append(summary);
 

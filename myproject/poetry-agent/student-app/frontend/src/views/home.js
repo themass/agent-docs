@@ -28,7 +28,8 @@ export async function home(app) {
     other ? el('a', { class: 'door', href: `#/lesson/${other.w.workId}/${other.p.lastStep}` },
       el('strong', { text: `接着《${other.w.title}》` }), el('span', { text: `上次在“${S.steps[other.p.lastStep]}”` })) : null,
     el('a', { class: 'door', href: '#/timeline' }, el('strong', { text: '找一首诗' }), el('span', { text: '沿着年代，找到那首诗' })),
-    el('a', { class: 'door', href: '#/timeline/overview' }, el('strong', { text: '看看全貌' }), el('span', { text: '朝代、诗人、主题，连成一条河' }))));
+    el('a', { class: 'door', href: '#/timeline/overview' }, el('strong', { text: '看看全貌' }), el('span', { text: '朝代、诗人、主题，连成一条河' })),
+    el('a', { class: 'door', href: '#/catalog' }, el('strong', { text: '读目录' }), el('span', { text: '已发布的诗都在这里，包括系年不详的' }))));
   return root;
 }
 

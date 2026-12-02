@@ -14,6 +14,7 @@ import { S } from './strings.js';
 import { home } from './views/home.js';
 import { timeline } from './views/timeline.js';
 import { overview } from './views/overview.js';
+import { catalog } from './views/catalog.js';
 import { poem } from './views/poem.js';
 import { lesson } from './views/lesson.js';
 import { parent } from './views/parent.js';
@@ -45,6 +46,7 @@ const routes = [
   { pattern: '/', view: home },
   { pattern: '/timeline', view: timeline },
   { pattern: '/timeline/overview', view: overview },
+  { pattern: '/catalog', view: catalog },
   { pattern: '/poem/:workId', view: poem },
   { pattern: '/lesson/:workId/:step', view: lesson },
   { pattern: '/lesson/:workId', view: lesson },
