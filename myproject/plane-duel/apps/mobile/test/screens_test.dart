@@ -45,12 +45,15 @@ void main() {
       home: Scaffold(body: LobbyScreen(app: app, onZone: (_) {})),
     ));
     await tester.pump();
-    expect(find.text('开始对决 · 标准'), findsOneWidget);
+    // 英雄按钮：主句「开始对决」+ 副句带上次档位
+    expect(find.text('开始对决'), findsOneWidget);
+    expect(find.text('当前战区 · 标准'), findsOneWidget);
     expect(find.text('120'), findsOneWidget);
     expect(find.text('海鸥'), findsWidgets);
     // 好友房区在折叠线下：ListView 懒构建，滚到可见再断言
     await tester.dragUntilVisible(find.text('好友房'), find.byType(ListView), const Offset(0, -120));
     expect(find.text('好友房'), findsOneWidget);
+    await tester.dragUntilVisible(find.text('加入好友房'), find.byType(ListView), const Offset(0, -120));
     expect(find.text('加入好友房'), findsOneWidget);
   });
 

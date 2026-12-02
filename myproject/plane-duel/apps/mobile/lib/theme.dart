@@ -6,22 +6,30 @@ library;
 import 'package:flutter/material.dart';
 
 // ---- 色彩（§6.1）----
-const Color pdBgBody = Color(0xFF0A0F1E); // 页面底（近黑靛蓝）
-const Color pdBgCard = Color(0xFF141B2E); // 卡片/面板
-const Color pdBgRaised = Color(0xFF1C2740); // 抬起层/悬停
-const Color pdInk = Color(0xFFF4F7FB); // 主文本（非纯白，减眩光）
-const Color pdInkSoft = Color(0xFF8FA3BF); // 次级文本（蓝灰）
-const Color pdAccent = Color(0xFF22D3EE); // 主行动/选中/焦点（电光青）
-const Color pdOnAccent = Color(0xFF06222B); // 主按钮上的文字
-const Color pdHit = Color(0xFF51DFF8); // 命中（亮青）
-const Color pdKill = Color(0xFFFF705D); // 击沉/危险（珊瑚）
-const Color pdMiss = Color(0xFF3B4A63); // 未中（冷灰蓝点）
-const Color pdWarn = Color(0xFFFFCE2F); // 倒计时告急
-const Color pdOk = Color(0xFF5ED29C); // 成功/在线
-const Color pdSeaTop = Color(0xFF101828); // 棋盘海面渐变顶
-const Color pdSeaBottom = Color(0xFF0C1320); // 棋盘海面渐变底
-const Color pdGridLine = Color(0x0FFFFFFF); // rgba(255,255,255,.06) 网格线
-const Color pdStroke = Color(0x14FFFFFF); // 1px 内描边 rgba(255,255,255,.08)
+const Color pdBgBody = Color(0xFFF0F7FA);
+const Color pdBgCard = Color(0xFFFFFFFF);
+const Color pdBgRaised = Color(0xFFDDECF2);
+const Color pdInk = Color(0xFF193B50);
+const Color pdInkSoft = Color(0xFF526E7D);
+const Color pdAccent = Color(0xFF126A9A);
+const Color pdOnAccent = Color(0xFFFFFFFF);
+const Color pdHit = Color(0xFF087D9F);
+const Color pdKill = Color(0xFFB83F32);
+const Color pdMiss = Color(0xFF587A89);
+const Color pdWarn = Color(0xFF976000);
+const Color pdOk = Color(0xFF217B55);
+
+// ---- 行动层级（休闲对战游戏的通用做法：暖色只给"这一步就做"）----
+// 大厅/结算只有一个金 CTA；蓝色 pdAccent 退到结构与信息位，绿色 = 次要确认。
+const Color pdAction = Color(0xFFF5A623); // 主行动底（暖金）
+const Color pdActionDeep = Color(0xFFB87700); // 主行动描边（立体感）
+const Color pdOnAction = Color(0xFF3A2A00); // 主行动文字（深棕 7.1:1）
+const Color pdGold = Color(0xFFFFC63B); // 星星 / 奖励高光
+const Color pdGoldInk = Color(0xFF6E4E00); // 金底上的次级文字（4.7:1）
+const Color pdSeaTop = Color(0xFFD8EFF6);
+const Color pdSeaBottom = Color(0xFFC1E4EE);
+const Color pdGridLine = Color(0x553F829D);
+const Color pdStroke = Color(0xFFCADDE5);
 
 // ---- 间距阶（§6.3）：4 的倍数全端统一 ----
 const double pdSpace1 = 4;
@@ -57,12 +65,24 @@ BoxDecoration pdCard({Color fill = pdBgCard}) => BoxDecoration(
       borderRadius: BorderRadius.circular(pdRadiusCard),
       border: Border.all(color: pdStroke),
       boxShadow: const [
-        BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2)),
-        BoxShadow(color: Color(0x26000000), blurRadius: 24, offset: Offset(0, 8)),
+        BoxShadow(color: Color(0x120F536D), blurRadius: 12, offset: Offset(0, 4)),
       ],
     );
 
-/// 主按钮：按压缩放 0.97（Material InkWell 自带）+ accent 底。
+/// 英雄按钮（全屏唯一的"开始 / 再来一局"）：暖金底 + 2px 深金描边 + 投影。
+/// 一个页面最多一个，其他按钮一律不许抢这个配色。
+ButtonStyle pdMainButton() => ButtonStyle(
+      backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? pdBgRaised : pdAction),
+      foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? pdInkSoft : pdOnAction),
+      side: WidgetStateProperty.resolveWith((s) => BorderSide(color: s.contains(WidgetState.disabled) ? pdStroke : pdActionDeep, width: 2)),
+      elevation: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? 0 : 5),
+      shadowColor: WidgetStateProperty.all(const Color(0x40B87700)),
+      textStyle: WidgetStateProperty.all(const TextStyle(fontSize: pdTitleSize, fontWeight: FontWeight.w800, height: 1.2)),
+      padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: pdSpace6, vertical: pdSpace4)),
+      shape: WidgetStateProperty.all(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+    );
+
+/// 次级按钮（确认弹层、加入好友房等）：accent 底，尺寸低于英雄按钮一档。
 ButtonStyle pdPrimaryButton() => ButtonStyle(
       backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? pdBgRaised : pdAccent),
       foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled) ? pdInkSoft : pdOnAccent),
@@ -80,11 +100,11 @@ ButtonStyle pdGhostButton() => ButtonStyle(
       shape: WidgetStateProperty.all(RoundedRectangleBorder(borderRadius: BorderRadius.circular(pdRadiusButton))),
     );
 
-/// MaterialApp 主题：Material3 dark + planeduel 色板。
+/// MaterialApp 主题：Material3 light + planeduel 色板。
 ThemeData pdTheme() => ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: const ColorScheme.dark(
+      brightness: Brightness.light,
+      colorScheme: const ColorScheme.light(
         surface: pdBgBody,
         surfaceContainerLow: pdBgCard,
         surfaceContainer: pdBgRaised,

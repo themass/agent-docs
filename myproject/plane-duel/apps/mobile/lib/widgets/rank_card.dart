@@ -31,7 +31,7 @@ class RankCard extends StatelessWidget {
                 const SizedBox(width: pdSpace3),
                 // 星数用实心/空心双编码，不靠颜色承载信息
                 for (var i = 0; i < (tierLabel(tier).isEmpty ? 0 : _starSlot(tier)); i++)
-                  Icon(i < stars ? Icons.star : Icons.star_border, size: 16, color: i < stars ? pdWarn : pdInkSoft),
+                  Icon(i < stars ? Icons.star : Icons.star_border, size: 16, color: i < stars ? pdGold : pdInkSoft),
               ],
             ),
             if (lossStreak > 0) ...[

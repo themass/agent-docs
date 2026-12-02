@@ -106,10 +106,16 @@ class _LobbyScreenState extends State<LobbyScreen> {
     return ListView(
       padding: const EdgeInsets.all(pdSpace4),
       children: [
-        if (_checkin != null) ...[
-          _checkinBar(_checkin!),
-          const SizedBox(height: pdSpace3),
-        ],
+        Row(
+          children: [
+            const Icon(Icons.flight_rounded, color: pdAccent, size: 28),
+            const SizedBox(width: pdSpace2),
+            Text('飞行指挥部', style: pdTitle.copyWith(fontWeight: FontWeight.w800)),
+            const Spacer(),
+            Text('准备起飞', style: pdCaption),
+          ],
+        ),
+        const SizedBox(height: pdSpace3),
         Row(
           children: [
             Expanded(
@@ -136,16 +142,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
           ],
         ),
         const SizedBox(height: pdSpace6),
-        FilledButton(
-          style: pdPrimaryButton().copyWith(
-            padding: WidgetStateProperty.all(const EdgeInsets.symmetric(horizontal: pdSpace6, vertical: pdSpace4)),
-            textStyle: WidgetStateProperty.all(const TextStyle(fontSize: pdTitleSize, fontWeight: FontWeight.w700)),
-          ),
-          onPressed: () => widget.onZone(_lastPreset),
-          child: Text('开始对决 · ${presetLabels[_lastPreset]}'),
-        ),
+        _heroCta(),
+        if (_checkin != null) ...[
+          const SizedBox(height: pdSpace3),
+          _checkinBar(_checkin!),
+        ],
         const SizedBox(height: pdSpace6),
-        Text('专区', style: pdTitle),
+        Text('选择战场', style: pdTitle),
         const SizedBox(height: pdSpace3),
         GridView.count(
           crossAxisCount: 2,
@@ -211,6 +214,19 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 
+  /// 英雄按钮：全屏唯一金 CTA，带副标题（上次档位），一拇指可达。
+  Widget _heroCta() => FilledButton(
+        style: pdMainButton(),
+        onPressed: () => widget.onZone(_lastPreset),
+        child: Column(
+          children: [
+            const Text('开始对决'),
+            Text('当前战区 · ${presetLabels[_lastPreset]}',
+                style: pdCaption.copyWith(color: pdGoldInk, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+
   /// 打卡条（ops §5.1）：扁卡片，可点时 accent 描边（文案 = shared checkinBarText 口径）
   Widget _checkinBar(CheckinView v) => InkWell(
         borderRadius: BorderRadius.circular(pdRadiusButton),
@@ -232,24 +248,72 @@ class _LobbyScreenState extends State<LobbyScreen> {
         ),
       );
 
-  Widget _zoneCard(String presetId) => InkWell(
-        borderRadius: BorderRadius.circular(pdRadiusCard),
-        onTap: () {
-          setState(() => _lastPreset = presetId);
-          widget.onZone(presetId);
-        },
-        child: Container(
-          padding: const EdgeInsets.all(pdSpace4),
-          decoration: pdCard(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(presetLabels[presetId]!, style: pdTitle.copyWith(color: pdAccent)),
-              Text('${presets[presetId]!.boardSize}×${presets[presetId]!.boardSize} · ${presets[presetId]!.planeCount} 机 · ${presets[presetId]!.turnSeconds}s',
-                  style: pdCaption),
-            ],
-          ),
+  /// 战场卡：左上角微型棋盘预览（画布上放 N 架机）——先看图再读参数。
+  Widget _zoneCard(String presetId) {
+    final r = presets[presetId]!;
+    return InkWell(
+      borderRadius: BorderRadius.circular(pdRadiusCard),
+      onTap: () {
+        setState(() => _lastPreset = presetId);
+        widget.onZone(presetId);
+      },
+      child: Container(
+        padding: const EdgeInsets.all(pdSpace3),
+        decoration: pdCard(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                SizedBox(width: 34, height: 34, child: CustomPaint(painter: _ZonePreviewPainter(size: r.boardSize, planes: r.planeCount))),
+                const SizedBox(width: pdSpace2),
+                Expanded(child: Text(presetLabels[presetId]!, style: pdTitle.copyWith(color: pdAccent))),
+              ],
+            ),
+            Text('${r.boardSize}×${r.boardSize} · ${r.planeCount} 机 · ${r.turnSeconds}s', style: pdCaption),
+          ],
         ),
-      );
+      ),
+    );
+  }
+}
+
+/// 微型棋盘：格线 +  planeCount 架机位标记（纯装饰，信息在文字里）。
+class _ZonePreviewPainter extends CustomPainter {
+  const _ZonePreviewPainter({required this.size, required this.planes});
+  final int size;
+  final int planes;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final cell = s.width / size;
+    final frame = Paint()
+      ..color = pdGridLine
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & s, const Radius.circular(6)), frame);
+    final grid = Paint()
+      ..color = pdGridLine
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.6;
+    for (var i = 1; i < size; i++) {
+      canvas.drawLine(Offset(i * cell, 0), Offset(i * cell, s.height), grid);
+      canvas.drawLine(Offset(0, i * cell), Offset(s.width, i * cell), grid);
+    }
+    final mark = Paint()..color = pdAccent;
+    final spots = [(1, 1), (3, 2), (2, 4), (4, 1), (1, 3), (4, 4)];
+    for (var i = 0; i < planes && i < spots.length; i++) {
+      final (cx, cy) = spots[i];
+      if (cx >= size || cy >= size) continue;
+      final c = Offset((cx + 0.5) * cell, (cy + 0.5) * cell);
+      canvas.drawCircle(c, cell * 0.34, mark);
+      canvas.drawLine(c - Offset(cell * 0.34, 0), c + Offset(cell * 0.34, 0), Paint()
+        ..color = pdOnAccent
+        ..strokeWidth = 1);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ZonePreviewPainter old) => old.size != size || old.planes != planes;
 }

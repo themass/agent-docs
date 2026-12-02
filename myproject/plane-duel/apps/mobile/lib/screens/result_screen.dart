@@ -104,24 +104,22 @@ class ResultScreen extends StatelessWidget {
           ),
         ],
         const SizedBox(height: pdSpace6),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton(
-                style: pdPrimaryButton(),
-                onPressed: () {
-                  app.send({'type': 'queueJoin', 'capacity': 3, 'preset': 'standard'});
-                },
-                child: const Text('再来一局'),
-              ),
-            ),
-            const SizedBox(width: pdSpace3),
-            OutlinedButton(
-              style: pdGhostButton(),
-              onPressed: () => _leaveToLobby(context),
-              child: const Text('返回大厅'),
-            ),
-          ],
+        // 结算页唯一英雄按钮 = 再来一局（金）；返回大厅退到幽灵位
+        FilledButton(
+          style: pdMainButton(),
+          onPressed: () {
+            app.send({'type': 'queueJoin', 'capacity': 3, 'preset': 'standard'});
+          },
+          child: const Text('再来一局'),
+        ),
+        const SizedBox(height: pdSpace3),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            style: pdGhostButton(),
+            onPressed: () => _leaveToLobby(context),
+            child: const Text('返回大厅'),
+          ),
         ),
       ],
     );

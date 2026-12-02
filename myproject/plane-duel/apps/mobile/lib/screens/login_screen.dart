@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../net/auth.dart';
 import '../theme.dart';
-import '../widgets/scramble_title.dart';
+import '../widgets/flight_illustration.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.app, this.expired = false});
@@ -98,10 +98,10 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: ScrambleTitle(text: '飞机对决'),
-                  ),
+                  const FlightIllustration(),
+                  const SizedBox(height: pdSpace2),
+                  Text('飞机对决', textAlign: TextAlign.center, style: pdDisplay.copyWith(letterSpacing: 3)),
+                  const Text('布阵 · 探索 · 击落', textAlign: TextAlign.center, style: pdCaption),
                   const SizedBox(height: pdSpace6),
                   Container(
                     padding: const EdgeInsets.all(pdSpace4),
@@ -143,7 +143,7 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: pdSpace3),
           _field(_pwd, '密码', secret: true, onSubmit: _doLogin),
           const SizedBox(height: pdSpace4),
-          FilledButton(onPressed: _busy ? null : _doLogin, style: pdPrimaryButton(), child: Text(_busy ? '登录中…' : '登录')),
+          FilledButton(onPressed: _busy ? null : _doLogin, style: pdMainButton(), child: Text(_busy ? '登录中…' : '登录')),
           const SizedBox(height: pdSpace3),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

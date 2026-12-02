@@ -89,7 +89,6 @@ class PlaneDuelFlow {
 class _RootState extends State<_Root> {
   AppState get _app => widget.app;
   bool _booted = false;
-  bool _hasToken = false;
 
   @override
   void initState() {
@@ -99,7 +98,6 @@ class _RootState extends State<_Root> {
       if (!mounted) return;
       setState(() {
         _booted = true;
-        _hasToken = hasToken;
       });
       if (hasToken) _app.connectAfterLogin();
     });
@@ -115,7 +113,7 @@ class _RootState extends State<_Root> {
   Widget build(BuildContext context) {
     if (!_booted) return const Scaffold(body: Center(child: CircularProgressIndicator(color: pdAccent)));
 
-    if (!_hasToken || (_app.expired && _app.store.state.table == null)) {
+    if (_app.auth.token.isEmpty || (_app.expired && _app.store.state.table == null)) {
       return LoginScreen(app: _app, expired: _app.expired);
     }
 
@@ -241,7 +239,7 @@ class _MoreScreen extends StatelessWidget {
           ),
           const SizedBox(height: pdSpace6),
           Text('飞机对决 v1.0.0', style: pdCaption),
-          Text('午夜电竞 · 冷色深海 + 电光青', style: pdCaption),
+          Text('摆好阵型，准备起飞', style: pdCaption),
         ],
       );
 }
