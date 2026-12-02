@@ -313,4 +313,25 @@ void main() {
     expect(s.state.game!.phase, 'finished');
     expect(s.state.game!.deadlineAt, null);
   });
+
+  test('campaignState 缓存进度快照（ops plan Task 12）', () {
+    final s = GameStore();
+    expect(s.state.campaign, null);
+    s.apply({
+      'type': 'campaignState',
+      'levels': [
+        {'seq': 1, 'won': true, 'bestMoves': 9},
+        {'seq': 2, 'won': false, 'bestMoves': null},
+      ],
+      'next': 3,
+    });
+    expect(s.state.campaign!.next, 3);
+    expect(s.state.campaign!.levels.length, 2);
+    expect(s.state.campaign!.levels.first.seq, 1);
+    expect(s.state.campaign!.levels.first.won, true);
+    // 与 client/mini store 逐字一致：闯关快照随牌桌复位清空（闯关页每次打开重发 campaign.state）
+    s.apply({'type': 'tableState', 'table': tableJson()});
+    s.resetToLobby();
+    expect(s.state.campaign, null);
+  });
 }

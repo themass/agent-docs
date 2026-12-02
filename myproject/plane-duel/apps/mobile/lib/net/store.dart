@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import '../rules/campaign.dart';
 import '../rules/types.dart';
 
 class SeatView {
@@ -220,6 +221,8 @@ class GameState {
   int coins = 0;
   CoinLedger? coinLedger;
   ({int delta, String reason})? coinFlash;
+  /// 闯关进度缓存（campaign.state）；null = 尚未收到（旧 jar 永远 null）
+  CampaignSnapshot? campaign;
 
   void reset() {
     playerId = null;
@@ -239,6 +242,7 @@ class GameState {
     coins = 0;
     coinLedger = null;
     coinFlash = null;
+    campaign = null; // 闯关页每次打开重发 campaign.state，缓存不跨牌桌存活
   }
 }
 
@@ -479,6 +483,19 @@ class GameStore extends ChangeNotifier {
         return;
       case 'error':
         state.error = _errorTextFor(m['code'] as String);
+        return;
+      case 'campaignState':
+        state.campaign = (
+          next: m['next'] as int,
+          levels: [
+            for (final e in (m['levels'] as List).cast<Map<String, dynamic>>())
+              (
+                seq: e['seq'] as int,
+                won: e['won'] as bool,
+                bestMoves: (e['bestMoves'] as num?)?.toInt(),
+              ),
+          ],
+        );
         return;
     }
   }

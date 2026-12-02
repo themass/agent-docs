@@ -5,15 +5,30 @@ library;
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../net/api.dart';
+import '../rules/campaign.dart';
 import '../rules/ruleset.dart';
 import '../theme.dart';
 import '../widgets/coin_bar.dart';
 import '../widgets/rank_card.dart';
 
 class LobbyScreen extends StatefulWidget {
-  const LobbyScreen({super.key, required this.app, required this.onZone});
+  const LobbyScreen({
+    super.key,
+    required this.app,
+    required this.onZone,
+    this.onCampaign = _noCampaign,
+    this.loadCheckin,
+  });
   final AppState app;
   final void Function(String preset) onZone;
+  /// 闯关卡点击（main 里 push CampaignScreen）
+  final void Function() onCampaign;
+
+  /// 打卡状态注入点（测试离线驱动）；null 用真实 GET /coins/checkin，失败整条隐藏。
+  final Future<CheckinView> Function()? loadCheckin;
+
+  static void _noCampaign() {}
 
   @override
   State<LobbyScreen> createState() => _LobbyScreenState();
@@ -25,10 +40,38 @@ class _LobbyScreenState extends State<LobbyScreen> {
   String _joinCode = '';
   String _nickDraft = '';
 
+  /// 打卡条（ops §5.1）：拉不到（旧 jar/离线）保持 null → 整条不渲染
+  CheckinView? _checkin;
+  bool _checkingIn = false;
+
   @override
   void initState() {
     super.initState();
     _nickDraft = widget.app.store.state.nickname;
+    final load = widget.loadCheckin ??
+        () => widget.app.auth.token.isEmpty
+            ? Future.error(Exception('no token'))
+            : fetchCheckin(widget.app.auth.token);
+    load().then(
+      (v) {
+        if (mounted) setState(() => _checkin = v);
+      },
+      onError: (_) {},
+    );
+  }
+
+  void _doCheckin() {
+    final v = _checkin;
+    if (_checkingIn || v == null || !v.canCheckin) return;
+    _checkingIn = true;
+    postCheckin(widget.app.auth.token).then(
+      (r) {
+        if (!mounted) return;
+        widget.app.store.state.coins = r.balance;
+        setState(() => _checkin = CheckinView(streak: r.streak, canCheckin: false, nextReward: r.nextReward));
+      },
+      onError: (_) {}, // 服务端幂等，再点一次安全
+    ).whenComplete(() => _checkingIn = false);
   }
 
   void _showRename() {
@@ -63,6 +106,10 @@ class _LobbyScreenState extends State<LobbyScreen> {
     return ListView(
       padding: const EdgeInsets.all(pdSpace4),
       children: [
+        if (_checkin != null) ...[
+          _checkinBar(_checkin!),
+          const SizedBox(height: pdSpace3),
+        ],
         Row(
           children: [
             Expanded(
@@ -112,6 +159,30 @@ class _LobbyScreenState extends State<LobbyScreen> {
           ],
         ),
         const SizedBox(height: pdSpace6),
+        // 闯关卡（ops §5.5）：入口与专区并列，打电脑一关一关解锁
+        InkWell(
+          borderRadius: BorderRadius.circular(pdRadiusCard),
+          onTap: widget.onCampaign,
+          child: Container(
+            padding: const EdgeInsets.all(pdSpace4),
+            decoration: pdCard(),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('闯关', style: pdTitle.copyWith(color: pdAccent)),
+                      Text('打电脑 · 一关一关解锁', style: pdCaption),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: pdInkSoft),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: pdSpace6),
         Text('好友房', style: pdTitle),
         const SizedBox(height: pdSpace2),
         Text('6 位房号 · 和朋友开黑', style: pdCaption),
@@ -139,6 +210,27 @@ class _LobbyScreenState extends State<LobbyScreen> {
       ],
     );
   }
+
+  /// 打卡条（ops §5.1）：扁卡片，可点时 accent 描边（文案 = shared checkinBarText 口径）
+  Widget _checkinBar(CheckinView v) => InkWell(
+        borderRadius: BorderRadius.circular(pdRadiusButton),
+        onTap: v.canCheckin ? _doCheckin : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: pdSpace4, vertical: pdSpace3),
+          decoration: BoxDecoration(
+            color: pdBgCard,
+            borderRadius: BorderRadius.circular(pdRadiusButton),
+            border: Border.all(color: v.canCheckin ? pdAccent : pdStroke),
+          ),
+          child: Row(
+            children: [
+              Icon(v.canCheckin ? Icons.check_circle_outline : Icons.check_circle, color: v.canCheckin ? pdAccent : pdInkSoft, size: 20),
+              const SizedBox(width: pdSpace2),
+              Expanded(child: Text(checkinBarText(v), style: pdBody)),
+            ],
+          ),
+        ),
+      );
 
   Widget _zoneCard(String presetId) => InkWell(
         borderRadius: BorderRadius.circular(pdRadiusCard),

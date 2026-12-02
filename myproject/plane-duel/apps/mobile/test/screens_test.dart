@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plane_duel/app_state.dart';
 import 'package:plane_duel/main.dart';
 import 'package:plane_duel/net/auth.dart';
+import 'package:plane_duel/rules/campaign.dart';
 import 'package:plane_duel/screens/lobby_screen.dart';
 
 /// 离线 AuthClient：不触网、不碰 secure storage。
@@ -51,6 +52,41 @@ void main() {
     await tester.dragUntilVisible(find.text('好友房'), find.byType(ListView), const Offset(0, -120));
     expect(find.text('好友房'), findsOneWidget);
     expect(find.text('加入好友房'), findsOneWidget);
+  });
+
+  testWidgets('大厅：打卡条（注入态）+ 闯关入口', (tester) async {
+    final app = AppState(auth: FakeAuth());
+    app.store.apply({'type': 'ready', 'playerId': 'me', 'token': '', 'nickname': '海鸥'});
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: LobbyScreen(
+          app: app,
+          onZone: (_) {},
+          onCampaign: () {},
+          loadCheckin: () async => CheckinView(streak: 2, canCheckin: true, nextReward: 40),
+        ),
+      ),
+    ));
+    await tester.pump(); // checkin future
+    expect(find.text('连击 2 天 · 打卡 +40'), findsOneWidget);
+    // 闯关卡在折叠线下：懒构建，滚到可见再断言
+    await tester.dragUntilVisible(find.text('闯关'), find.byType(ListView), const Offset(0, -120));
+    expect(find.text('闯关'), findsOneWidget);
+  });
+
+  testWidgets('大厅：离线取不到打卡 → 打卡条隐藏（闯关入口仍在）', (tester) async {
+    final app = AppState(auth: FakeAuth());
+    app.store.apply({'type': 'ready', 'playerId': 'me', 'token': '', 'nickname': '海鸥'});
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: LobbyScreen(app: app, onZone: (_) {}, onCampaign: () {}, loadCheckin: () async => throw Exception('404')),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('打卡'), findsNothing);
+    await tester.dragUntilVisible(find.text('闯关'), find.byType(ListView), const Offset(0, -120));
+    expect(find.text('闯关'), findsOneWidget);
   });
 
   test('对局流分段：waiting/place/duel/result/closed', () {

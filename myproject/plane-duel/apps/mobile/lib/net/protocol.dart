@@ -137,6 +137,11 @@ List<Map<String, dynamic>> fromEvt(String evt, Map<String, dynamic> d, AuthFlag 
       return [
         {'type': 'coins', 'balance': d['balance'], 'ledger': ledger, 'daily': null}
       ];
+    case 'campaign.state':
+      // {levels:[{seq,won,bestMoves}],next}（GameHub.campaignStateNode）；整包透传
+      return [
+        {'type': 'campaignState', 'levels': d['levels'] ?? <Object>[], 'next': d['next'] ?? 0}
+      ];
     case 'ad.challenge':
       // App 广告腿第①段（Task 29）：一次性 challenge 交给 ads/AdService；
       // store 不消费（apply 里未知 type 忽略）

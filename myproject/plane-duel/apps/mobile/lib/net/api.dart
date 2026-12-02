@@ -8,8 +8,66 @@ library;
 
 import 'package:dio/dio.dart';
 
+import '../rules/campaign.dart';
+
 /// 线上 API 基址（nginx /vvv 前缀，域名 game.sspacee.com）。
 const String defaultApiBase = 'https://game.sspacee.com/vvv/api/game/v1';
+
+// ---------------------------------------------------------------- 打卡（ops spec §5.1）
+
+/// GET /coins/checkin → {streak,canCheckin,nextReward}（服务端权威）。
+/// 失败抛错由大厅静默处理（整条打卡条隐藏，与 H5/小程序同语义）。
+Future<CheckinView> fetchCheckin(String token, {Dio? dio}) async {
+  final body = await _get('/coins/checkin', token, dio);
+  final d = (body['data'] as Map).cast<String, dynamic>();
+  return CheckinView(
+    streak: (d['streak'] as num).toInt(),
+    canCheckin: d['canCheckin'] as bool,
+    nextReward: (d['nextReward'] as num).toInt(),
+  );
+}
+
+class CheckinResult {
+  const CheckinResult({required this.granted, required this.balance, required this.streak, required this.nextReward});
+  final int granted;
+  final int balance;
+  final int streak;
+  final int nextReward;
+}
+
+/// POST /coins/checkin → {granted,balance,streak,nextReward}。
+/// granted=0 是幂等重放不是错误（服务端按 day_key 去重）。
+Future<CheckinResult> postCheckin(String token, {Dio? dio}) async {
+  final res = await (dio ?? Dio()).post<Map<String, dynamic>>(
+    '$defaultApiBase/coins/checkin',
+    options: Options(headers: {'Vpn-Token': token}, responseType: ResponseType.json),
+  );
+  if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+  final body = res.data ?? const <String, dynamic>{};
+  final errno = body['errno'];
+  final data = body['data'];
+  if (errno != 0 || data == null) throw Exception((body['error'] as String?) ?? 'errno $errno');
+  final d = (data as Map).cast<String, dynamic>();
+  return CheckinResult(
+    granted: (d['granted'] as num).toInt(),
+    balance: (d['balance'] as num).toInt(),
+    streak: (d['streak'] as num).toInt(),
+    nextReward: (d['nextReward'] as num).toInt(),
+  );
+}
+
+Future<Map<String, dynamic>> _get(String path, String token, Dio? dio) async {
+  final res = await (dio ?? Dio()).get<Map<String, dynamic>>(
+    '$defaultApiBase$path',
+    options: Options(headers: {'Vpn-Token': token}, responseType: ResponseType.json),
+  );
+  if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+  final body = res.data ?? const <String, dynamic>{};
+  final errno = body['errno'];
+  final data = body['data'];
+  if (errno != 0 || data == null) throw Exception((body['error'] as String?) ?? 'errno $errno');
+  return body;
+}
 
 class MatchBrief {
   const MatchBrief({

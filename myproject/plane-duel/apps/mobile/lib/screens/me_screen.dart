@@ -133,7 +133,7 @@ class _MeScreenState extends State<MeScreen> {
                     const SizedBox(width: pdSpace3),
                     Expanded(
                       child: Text(
-                        '${presetLabels[m.preset] ?? m.preset} · ${m.mode == 'melee' ? '混战' : '决斗'}${m.withBots ? ' · 电脑' : ''}',
+                        '${presetLabels[m.preset] ?? m.preset} · ${switch (m.mode) { 'melee' => '混战', 'campaign' => '闯关', _ => '决斗' }}${m.withBots ? ' · 电脑' : ''}',
                         style: pdCaption,
                       ),
                     ),

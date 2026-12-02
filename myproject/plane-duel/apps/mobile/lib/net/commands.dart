@@ -55,5 +55,9 @@ void send(GameSocket ws, Map<String, dynamic> msg) {
       ws.sendCmd('coins.ledger', {});
     case 'adRewardRequest':
       ws.sendCmd('coin.adReward', {'adRef': msg['slot']});
+    case 'campaignStart':
+      ws.sendCmd('campaign.start', {'seq': msg['seq']});
+    case 'campaignStateRequest':
+      ws.sendCmd('campaign.state', {});
   }
 }

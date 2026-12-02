@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'app_state.dart';
 import 'net/store.dart';
+import 'screens/campaign_screen.dart';
 import 'screens/coins_screen.dart';
 import 'screens/duel_screen.dart';
 import 'screens/lobby_screen.dart';
@@ -189,6 +190,7 @@ class _ShellState extends State<_Shell> {
       LobbyScreen(
         app: widget.app,
         onZone: (preset) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ZoneScreen(app: widget.app, preset: preset))),
+        onCampaign: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CampaignScreen(app: widget.app))),
       ),
       MeScreen(
         app: widget.app,
