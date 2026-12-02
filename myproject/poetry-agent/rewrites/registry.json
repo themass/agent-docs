@@ -1,0 +1,957 @@
+# 背景正文改写的基线登记：每行 = 库中该行正文在导出时刻（2026-12-02）的哈希。
+# apply-background-bodies.sh 落库前比对它——库里正文若已被别人改过，该行拒写。
+# 生成自只读导出（scripts/review/background-jargon.sh 同口径的 JSON 版）。
+[
+ {
+  "id": "bg-010-city",
+  "work": "work-t300-010",
+  "layer": "CITY",
+  "sha256": "0e35f5f09bd92581",
+  "chars": 678
+ },
+ {
+  "id": "bg-010-person",
+  "work": "work-t300-010",
+  "layer": "PERSON",
+  "sha256": "ec5db5c675b70624",
+  "chars": 484
+ },
+ {
+  "id": "bg-010-scene",
+  "work": "work-t300-010",
+  "layer": "SCENE",
+  "sha256": "5a846f7ede39b72f",
+  "chars": 687
+ },
+ {
+  "id": "bg-010-world",
+  "work": "work-t300-010",
+  "layer": "WORLD",
+  "sha256": "9837645a372845ba",
+  "chars": 710
+ },
+ {
+  "id": "bg-011-city",
+  "work": "work-t300-011",
+  "layer": "CITY",
+  "sha256": "fc2ed25e02786c98",
+  "chars": 608
+ },
+ {
+  "id": "bg-011-person",
+  "work": "work-t300-011",
+  "layer": "PERSON",
+  "sha256": "f8f9ff7bc5249491",
+  "chars": 528
+ },
+ {
+  "id": "bg-011-scene",
+  "work": "work-t300-011",
+  "layer": "SCENE",
+  "sha256": "797ddb1db12e7d09",
+  "chars": 742
+ },
+ {
+  "id": "bg-011-world",
+  "work": "work-t300-011",
+  "layer": "WORLD",
+  "sha256": "66940b23452ca4be",
+  "chars": 656
+ },
+ {
+  "id": "bg-013-city",
+  "work": "work-t300-013",
+  "layer": "CITY",
+  "sha256": "cd2c35ffaaa43ec5",
+  "chars": 794
+ },
+ {
+  "id": "bg-013-person",
+  "work": "work-t300-013",
+  "layer": "PERSON",
+  "sha256": "e5b783f04636131b",
+  "chars": 502
+ },
+ {
+  "id": "bg-013-scene",
+  "work": "work-t300-013",
+  "layer": "SCENE",
+  "sha256": "f0f61e68e40b802e",
+  "chars": 623
+ },
+ {
+  "id": "bg-013-world",
+  "work": "work-t300-013",
+  "layer": "WORLD",
+  "sha256": "390e4a45101b1f65",
+  "chars": 736
+ },
+ {
+  "id": "bg-015-city",
+  "work": "work-t300-015",
+  "layer": "CITY",
+  "sha256": "2abb5f3204627b71",
+  "chars": 698
+ },
+ {
+  "id": "bg-015-person",
+  "work": "work-t300-015",
+  "layer": "PERSON",
+  "sha256": "a39db6d89cdf0a91",
+  "chars": 455
+ },
+ {
+  "id": "bg-015-scene",
+  "work": "work-t300-015",
+  "layer": "SCENE",
+  "sha256": "270054d148706060",
+  "chars": 508
+ },
+ {
+  "id": "bg-015-world",
+  "work": "work-t300-015",
+  "layer": "WORLD",
+  "sha256": "faa8f93fd3b15c72",
+  "chars": 584
+ },
+ {
+  "id": "bg-016-city",
+  "work": "work-t300-016",
+  "layer": "CITY",
+  "sha256": "831770af33af29af",
+  "chars": 576
+ },
+ {
+  "id": "bg-016-person",
+  "work": "work-t300-016",
+  "layer": "PERSON",
+  "sha256": "d49993c7d9347bf9",
+  "chars": 540
+ },
+ {
+  "id": "bg-016-scene",
+  "work": "work-t300-016",
+  "layer": "SCENE",
+  "sha256": "3789c4fca66edb0e",
+  "chars": 672
+ },
+ {
+  "id": "bg-016-world",
+  "work": "work-t300-016",
+  "layer": "WORLD",
+  "sha256": "c1499be3f47fbbd6",
+  "chars": 877
+ },
+ {
+  "id": "bg-022-city",
+  "work": "work-t300-022",
+  "layer": "CITY",
+  "sha256": "c7375289c1e1a115",
+  "chars": 668
+ },
+ {
+  "id": "bg-022-person",
+  "work": "work-t300-022",
+  "layer": "PERSON",
+  "sha256": "005304a8a185ae27",
+  "chars": 461
+ },
+ {
+  "id": "bg-022-scene",
+  "work": "work-t300-022",
+  "layer": "SCENE",
+  "sha256": "cc98e3cff021dd80",
+  "chars": 427
+ },
+ {
+  "id": "bg-022-world",
+  "work": "work-t300-022",
+  "layer": "WORLD",
+  "sha256": "06236660490a21c6",
+  "chars": 614
+ },
+ {
+  "id": "bg-026-city",
+  "work": "work-t300-026",
+  "layer": "CITY",
+  "sha256": "06d4d61781285269",
+  "chars": 476
+ },
+ {
+  "id": "bg-026-person",
+  "work": "work-t300-026",
+  "layer": "PERSON",
+  "sha256": "67f065cd3de524e3",
+  "chars": 529
+ },
+ {
+  "id": "bg-026-scene",
+  "work": "work-t300-026",
+  "layer": "SCENE",
+  "sha256": "348dfe79f2af4727",
+  "chars": 552
+ },
+ {
+  "id": "bg-026-world",
+  "work": "work-t300-026",
+  "layer": "WORLD",
+  "sha256": "e5bb6130af2b0ed8",
+  "chars": 752
+ },
+ {
+  "id": "bg-031-city",
+  "work": "work-t300-031",
+  "layer": "CITY",
+  "sha256": "ba1416432d1efa20",
+  "chars": 551
+ },
+ {
+  "id": "bg-031-person",
+  "work": "work-t300-031",
+  "layer": "PERSON",
+  "sha256": "56cec22093e90287",
+  "chars": 488
+ },
+ {
+  "id": "bg-031-scene",
+  "work": "work-t300-031",
+  "layer": "SCENE",
+  "sha256": "d272f7cbcfde5b23",
+  "chars": 374
+ },
+ {
+  "id": "bg-031-world",
+  "work": "work-t300-031",
+  "layer": "WORLD",
+  "sha256": "a2efe4fde2df354f",
+  "chars": 546
+ },
+ {
+  "id": "bg-032-city",
+  "work": "work-t300-032",
+  "layer": "CITY",
+  "sha256": "c8e424fe42095a47",
+  "chars": 634
+ },
+ {
+  "id": "bg-032-person",
+  "work": "work-t300-032",
+  "layer": "PERSON",
+  "sha256": "9c1a9e2d5a856a22",
+  "chars": 489
+ },
+ {
+  "id": "bg-032-scene",
+  "work": "work-t300-032",
+  "layer": "SCENE",
+  "sha256": "ec6a53a75856d8de",
+  "chars": 494
+ },
+ {
+  "id": "bg-032-world",
+  "work": "work-t300-032",
+  "layer": "WORLD",
+  "sha256": "a570c651b242980e",
+  "chars": 514
+ },
+ {
+  "id": "bg-sb-city",
+  "work": "work-t300-054",
+  "layer": "CITY",
+  "sha256": "4f48767265f4ee8e",
+  "chars": 233
+ },
+ {
+  "id": "bg-sb-person",
+  "work": "work-t300-054",
+  "layer": "PERSON",
+  "sha256": "4f0a6f6120e9b611",
+  "chars": 312
+ },
+ {
+  "id": "bg-056-city",
+  "work": "work-t300-056",
+  "layer": "CITY",
+  "sha256": "545aaa14308860f8",
+  "chars": 407
+ },
+ {
+  "id": "bg-056-person",
+  "work": "work-t300-056",
+  "layer": "PERSON",
+  "sha256": "e4e9a4c40de314ff",
+  "chars": 377
+ },
+ {
+  "id": "bg-056-scene",
+  "work": "work-t300-056",
+  "layer": "SCENE",
+  "sha256": "b832884b90c1534d",
+  "chars": 299
+ },
+ {
+  "id": "bg-056-world",
+  "work": "work-t300-056",
+  "layer": "WORLD",
+  "sha256": "418e3a1d0551c34c",
+  "chars": 425
+ },
+ {
+  "id": "bg-057-city",
+  "work": "work-t300-057",
+  "layer": "CITY",
+  "sha256": "d056c72fe0604ec3",
+  "chars": 494
+ },
+ {
+  "id": "bg-057-person",
+  "work": "work-t300-057",
+  "layer": "PERSON",
+  "sha256": "eaeaf5c05293dde3",
+  "chars": 314
+ },
+ {
+  "id": "bg-057-scene",
+  "work": "work-t300-057",
+  "layer": "SCENE",
+  "sha256": "ea29f03668dbc2aa",
+  "chars": 305
+ },
+ {
+  "id": "bg-057-world",
+  "work": "work-t300-057",
+  "layer": "WORLD",
+  "sha256": "d7b568961462db44",
+  "chars": 429
+ },
+ {
+  "id": "bg-060-city",
+  "work": "work-t300-060",
+  "layer": "CITY",
+  "sha256": "3e7c81ff52ced6e6",
+  "chars": 600
+ },
+ {
+  "id": "bg-060-person",
+  "work": "work-t300-060",
+  "layer": "PERSON",
+  "sha256": "a26ce4bc013f4d00",
+  "chars": 495
+ },
+ {
+  "id": "bg-060-scene",
+  "work": "work-t300-060",
+  "layer": "SCENE",
+  "sha256": "bce02427252a8d18",
+  "chars": 409
+ },
+ {
+  "id": "bg-060-world",
+  "work": "work-t300-060",
+  "layer": "WORLD",
+  "sha256": "29e8197aa631cca1",
+  "chars": 640
+ },
+ {
+  "id": "bg-061-city",
+  "work": "work-t300-061",
+  "layer": "CITY",
+  "sha256": "9d33104c13622f5f",
+  "chars": 498
+ },
+ {
+  "id": "bg-061-person",
+  "work": "work-t300-061",
+  "layer": "PERSON",
+  "sha256": "0fbb24306dd4ebd2",
+  "chars": 507
+ },
+ {
+  "id": "bg-061-scene",
+  "work": "work-t300-061",
+  "layer": "SCENE",
+  "sha256": "4dbac5cb018e2b85",
+  "chars": 437
+ },
+ {
+  "id": "bg-061-world",
+  "work": "work-t300-061",
+  "layer": "WORLD",
+  "sha256": "bfa8eea1dcdf46a0",
+  "chars": 793
+ },
+ {
+  "id": "bg-063-city",
+  "work": "work-t300-063",
+  "layer": "CITY",
+  "sha256": "2153dd4451c94e5e",
+  "chars": 437
+ },
+ {
+  "id": "bg-063-person",
+  "work": "work-t300-063",
+  "layer": "PERSON",
+  "sha256": "fad7e2c3efa8ef6f",
+  "chars": 419
+ },
+ {
+  "id": "bg-063-scene",
+  "work": "work-t300-063",
+  "layer": "SCENE",
+  "sha256": "8cbed6633e6f0aca",
+  "chars": 404
+ },
+ {
+  "id": "bg-063-world",
+  "work": "work-t300-063",
+  "layer": "WORLD",
+  "sha256": "67be60730e4dc6d5",
+  "chars": 622
+ },
+ {
+  "id": "bg-064-city",
+  "work": "work-t300-064",
+  "layer": "CITY",
+  "sha256": "7323910f59ff79fb",
+  "chars": 497
+ },
+ {
+  "id": "bg-064-person",
+  "work": "work-t300-064",
+  "layer": "PERSON",
+  "sha256": "62f65b9d05fc8479",
+  "chars": 332
+ },
+ {
+  "id": "bg-064-scene",
+  "work": "work-t300-064",
+  "layer": "SCENE",
+  "sha256": "719a808585747597",
+  "chars": 408
+ },
+ {
+  "id": "bg-064-world",
+  "work": "work-t300-064",
+  "layer": "WORLD",
+  "sha256": "530fee195eb3865f",
+  "chars": 738
+ },
+ {
+  "id": "bg-xy-person",
+  "work": "work-t300-087",
+  "layer": "PERSON",
+  "sha256": "f6b4495f373edc13",
+  "chars": 527
+ },
+ {
+  "id": "bg-108-city",
+  "work": "work-t300-108",
+  "layer": "CITY",
+  "sha256": "aadd526892967c38",
+  "chars": 416
+ },
+ {
+  "id": "bg-108-person",
+  "work": "work-t300-108",
+  "layer": "PERSON",
+  "sha256": "fb75edfbfb7587aa",
+  "chars": 233
+ },
+ {
+  "id": "bg-108-world",
+  "work": "work-t300-108",
+  "layer": "WORLD",
+  "sha256": "7836e8ef4813ab87",
+  "chars": 478
+ },
+ {
+  "id": "bg-112-city",
+  "work": "work-t300-112",
+  "layer": "CITY",
+  "sha256": "2b42290be8ff417a",
+  "chars": 360
+ },
+ {
+  "id": "bg-112-world",
+  "work": "work-t300-112",
+  "layer": "WORLD",
+  "sha256": "9e54ebf1a666dd05",
+  "chars": 289
+ },
+ {
+  "id": "bg-117-city",
+  "work": "work-t300-117",
+  "layer": "CITY",
+  "sha256": "0041eba7122077ff",
+  "chars": 299
+ },
+ {
+  "id": "bg-117-person",
+  "work": "work-t300-117",
+  "layer": "PERSON",
+  "sha256": "1e3a429c677f4014",
+  "chars": 278
+ },
+ {
+  "id": "bg-117-world",
+  "work": "work-t300-117",
+  "layer": "WORLD",
+  "sha256": "67e283fc5816d756",
+  "chars": 275
+ },
+ {
+  "id": "bg-118-city",
+  "work": "work-t300-118",
+  "layer": "CITY",
+  "sha256": "69fe9532d98fa3b4",
+  "chars": 279
+ },
+ {
+  "id": "bg-118-world",
+  "work": "work-t300-118",
+  "layer": "WORLD",
+  "sha256": "bc0c8ebbfc467c32",
+  "chars": 333
+ },
+ {
+  "id": "bg-jd-person",
+  "work": "work-t300-122",
+  "layer": "PERSON",
+  "sha256": "a8c3886735bff9f2",
+  "chars": 375
+ },
+ {
+  "id": "bg-jd-scene",
+  "work": "work-t300-122",
+  "layer": "SCENE",
+  "sha256": "5d809fa521cdf307",
+  "chars": 223
+ },
+ {
+  "id": "bg-133-city",
+  "work": "work-t300-133",
+  "layer": "CITY",
+  "sha256": "7a782b9d5826bcd7",
+  "chars": 415
+ },
+ {
+  "id": "bg-133-person",
+  "work": "work-t300-133",
+  "layer": "PERSON",
+  "sha256": "8f34b822a431c3db",
+  "chars": 402
+ },
+ {
+  "id": "bg-133-world",
+  "work": "work-t300-133",
+  "layer": "WORLD",
+  "sha256": "031c17f66767fba1",
+  "chars": 350
+ },
+ {
+  "id": "bg-sq-city",
+  "work": "work-t300-134",
+  "layer": "CITY",
+  "sha256": "e4541aa4b5b3f9c4",
+  "chars": 255
+ },
+ {
+  "id": "bg-sq-person",
+  "work": "work-t300-134",
+  "layer": "PERSON",
+  "sha256": "6b37f27102a5e3ba",
+  "chars": 352
+ },
+ {
+  "id": "bg-sq-world",
+  "work": "work-t300-134",
+  "layer": "WORLD",
+  "sha256": "f04286d64097a9ab",
+  "chars": 356
+ },
+ {
+  "id": "bg-zn-person",
+  "work": "work-t300-135",
+  "layer": "PERSON",
+  "sha256": "16611d432faa81d0",
+  "chars": 332
+ },
+ {
+  "id": "bg-zn-scene",
+  "work": "work-t300-135",
+  "layer": "SCENE",
+  "sha256": "fd3711b130c3fbb2",
+  "chars": 290
+ },
+ {
+  "id": "bg-zn-world",
+  "work": "work-t300-135",
+  "layer": "WORLD",
+  "sha256": "1e44e5b290d122e3",
+  "chars": 276
+ },
+ {
+  "id": "bg-136-city",
+  "work": "work-t300-136",
+  "layer": "CITY",
+  "sha256": "7b1c926fb984e9c5",
+  "chars": 462
+ },
+ {
+  "id": "bg-136-person",
+  "work": "work-t300-136",
+  "layer": "PERSON",
+  "sha256": "bac3cbc4147239d1",
+  "chars": 437
+ },
+ {
+  "id": "bg-136-scene",
+  "work": "work-t300-136",
+  "layer": "SCENE",
+  "sha256": "a126f4dc033d32b1",
+  "chars": 381
+ },
+ {
+  "id": "bg-136-world",
+  "work": "work-t300-136",
+  "layer": "WORLD",
+  "sha256": "f5c66b36b0f99a93",
+  "chars": 554
+ },
+ {
+  "id": "bg-137-city",
+  "work": "work-t300-137",
+  "layer": "CITY",
+  "sha256": "54e7fee9f7d26fa5",
+  "chars": 439
+ },
+ {
+  "id": "bg-137-person",
+  "work": "work-t300-137",
+  "layer": "PERSON",
+  "sha256": "8e7c226609b74faf",
+  "chars": 276
+ },
+ {
+  "id": "bg-137-world",
+  "work": "work-t300-137",
+  "layer": "WORLD",
+  "sha256": "761264ae0a339fa1",
+  "chars": 506
+ },
+ {
+  "id": "bg-jy-city",
+  "work": "work-t300-142",
+  "layer": "CITY",
+  "sha256": "3e9eb54bdcb3de7c",
+  "chars": 290
+ },
+ {
+  "id": "bg-jy-person",
+  "work": "work-t300-142",
+  "layer": "PERSON",
+  "sha256": "04a0d76e624c6c59",
+  "chars": 313
+ },
+ {
+  "id": "bg-jy-world",
+  "work": "work-t300-142",
+  "layer": "WORLD",
+  "sha256": "5272e22397b16eda",
+  "chars": 373
+ },
+ {
+  "id": "bg-145-city",
+  "work": "work-t300-145",
+  "layer": "CITY",
+  "sha256": "8620e66c2e5c0053",
+  "chars": 577
+ },
+ {
+  "id": "bg-145-person",
+  "work": "work-t300-145",
+  "layer": "PERSON",
+  "sha256": "5494e0299f8a39dc",
+  "chars": 367
+ },
+ {
+  "id": "bg-145-scene",
+  "work": "work-t300-145",
+  "layer": "SCENE",
+  "sha256": "1ff729503a6075d1",
+  "chars": 242
+ },
+ {
+  "id": "bg-145-world",
+  "work": "work-t300-145",
+  "layer": "WORLD",
+  "sha256": "dfaaff2660ca9d12",
+  "chars": 515
+ },
+ {
+  "id": "bg-146-city",
+  "work": "work-t300-146",
+  "layer": "CITY",
+  "sha256": "05a6b7f1929fa881",
+  "chars": 476
+ },
+ {
+  "id": "bg-146-person",
+  "work": "work-t300-146",
+  "layer": "PERSON",
+  "sha256": "d5967d434598b8ce",
+  "chars": 361
+ },
+ {
+  "id": "bg-146-scene",
+  "work": "work-t300-146",
+  "layer": "SCENE",
+  "sha256": "b7e5fed6a125f055",
+  "chars": 187
+ },
+ {
+  "id": "bg-146-world",
+  "work": "work-t300-146",
+  "layer": "WORLD",
+  "sha256": "ac6d6a97ad62ba1b",
+  "chars": 466
+ },
+ {
+  "id": "bg-99-person",
+  "work": "work-t300-148",
+  "layer": "PERSON",
+  "sha256": "c74ce73381d4127c",
+  "chars": 322
+ },
+ {
+  "id": "bg-99-scene",
+  "work": "work-t300-148",
+  "layer": "SCENE",
+  "sha256": "6496a48c81ccd905",
+  "chars": 251
+ },
+ {
+  "id": "bg-99-world",
+  "work": "work-t300-148",
+  "layer": "WORLD",
+  "sha256": "2c849f215701f5e4",
+  "chars": 281
+ },
+ {
+  "id": "bg-dl-scene",
+  "work": "work-t300-220",
+  "layer": "SCENE",
+  "sha256": "27fc10e5a3bed1ae",
+  "chars": 141
+ },
+ {
+  "id": "bg-sufu-scene",
+  "work": "work-t300-221",
+  "layer": "SCENE",
+  "sha256": "fb1c70a471e780b2",
+  "chars": 143
+ },
+ {
+  "id": "bg-yy-city",
+  "work": "work-t300-231",
+  "layer": "CITY",
+  "sha256": "623ca5d5074792ff",
+  "chars": 202
+ },
+ {
+  "id": "bg-cs-city",
+  "work": "work-t300-312",
+  "layer": "CITY",
+  "sha256": "a327cdd595adf5b0",
+  "chars": 219
+ },
+ {
+  "id": "bg-cs-person",
+  "work": "work-t300-312",
+  "layer": "PERSON",
+  "sha256": "768d4e2c790efb70",
+  "chars": 314
+ },
+ {
+  "id": "bg-cs-world",
+  "work": "work-t300-312",
+  "layer": "WORLD",
+  "sha256": "24d21da0a5739c7a",
+  "chars": 260
+ },
+ {
+  "id": "bg-lb-city",
+  "work": "work-t300-320",
+  "layer": "CITY",
+  "sha256": "815a1c3f7952e999",
+  "chars": 254
+ },
+ {
+  "id": "bg-lb-person",
+  "work": "work-t300-320",
+  "layer": "PERSON",
+  "sha256": "cc4e2e23fc2b6b5d",
+  "chars": 307
+ },
+ {
+  "id": "bg-lb-world",
+  "work": "work-t300-320",
+  "layer": "WORLD",
+  "sha256": "d78f15b0e1891813",
+  "chars": 421
+ },
+ {
+  "id": "bg-fr-person",
+  "work": "work-t300-323",
+  "layer": "PERSON",
+  "sha256": "af451920b447bb9e",
+  "chars": 301
+ },
+ {
+  "id": "bg-fr-world",
+  "work": "work-t300-323",
+  "layer": "WORLD",
+  "sha256": "a9329ac824e4fed4",
+  "chars": 293
+ },
+ {
+  "id": "bg-325-city",
+  "work": "work-t300-325",
+  "layer": "CITY",
+  "sha256": "74f9346315390458",
+  "chars": 330
+ },
+ {
+  "id": "bg-nz-city",
+  "work": "work-t300-328",
+  "layer": "CITY",
+  "sha256": "886483366c7f635e",
+  "chars": 333
+ },
+ {
+  "id": "bg-nz-person",
+  "work": "work-t300-328",
+  "layer": "PERSON",
+  "sha256": "bff3a949cde7352c",
+  "chars": 263
+ },
+ {
+  "id": "bg-nz-world",
+  "work": "work-t300-328",
+  "layer": "WORLD",
+  "sha256": "bc68ab9156523f8a",
+  "chars": 305
+ },
+ {
+  "id": "bg-330-city",
+  "work": "work-t300-330",
+  "layer": "CITY",
+  "sha256": "e8134b9bad967baf",
+  "chars": 436
+ },
+ {
+  "id": "bg-330-person",
+  "work": "work-t300-330",
+  "layer": "PERSON",
+  "sha256": "d895aa308a6a0143",
+  "chars": 364
+ },
+ {
+  "id": "bg-330-scene",
+  "work": "work-t300-330",
+  "layer": "SCENE",
+  "sha256": "9b111b21f846109c",
+  "chars": 277
+ },
+ {
+  "id": "bg-330-world",
+  "work": "work-t300-330",
+  "layer": "WORLD",
+  "sha256": "cd24280c384269c3",
+  "chars": 479
+ },
+ {
+  "id": "bg-331-city",
+  "work": "work-t300-331",
+  "layer": "CITY",
+  "sha256": "67f29e17a22d806e",
+  "chars": 406
+ },
+ {
+  "id": "bg-331-person",
+  "work": "work-t300-331",
+  "layer": "PERSON",
+  "sha256": "3050cbda0bcc405c",
+  "chars": 368
+ },
+ {
+  "id": "bg-331-scene",
+  "work": "work-t300-331",
+  "layer": "SCENE",
+  "sha256": "ca7765b49cb25453",
+  "chars": 243
+ },
+ {
+  "id": "bg-331-world",
+  "work": "work-t300-331",
+  "layer": "WORLD",
+  "sha256": "4f60a4b51f03fe0b",
+  "chars": 312
+ },
+ {
+  "id": "bg-361-city",
+  "work": "work-t300-361",
+  "layer": "CITY",
+  "sha256": "0a688b287b979e75",
+  "chars": 568
+ },
+ {
+  "id": "bg-361-person",
+  "work": "work-t300-361",
+  "layer": "PERSON",
+  "sha256": "19e2e38fd0e88fd6",
+  "chars": 483
+ },
+ {
+  "id": "bg-361-scene",
+  "work": "work-t300-361",
+  "layer": "SCENE",
+  "sha256": "320fc7f1951195c9",
+  "chars": 438
+ },
+ {
+  "id": "bg-361-world",
+  "work": "work-t300-361",
+  "layer": "WORLD",
+  "sha256": "17649ed7a967d88c",
+  "chars": 342
+ },
+ {
+  "id": "bg-363-city",
+  "work": "work-t300-363",
+  "layer": "CITY",
+  "sha256": "425c95e46f7a2144",
+  "chars": 504
+ },
+ {
+  "id": "bg-363-person",
+  "work": "work-t300-363",
+  "layer": "PERSON",
+  "sha256": "76971860eb67fdc9",
+  "chars": 479
+ },
+ {
+  "id": "bg-363-scene",
+  "work": "work-t300-363",
+  "layer": "SCENE",
+  "sha256": "230875b68719d58d",
+  "chars": 474
+ },
+ {
+  "id": "bg-363-world",
+  "work": "work-t300-363",
+  "layer": "WORLD",
+  "sha256": "2b3fc8104af56002",
+  "chars": 459
+ }
+]
