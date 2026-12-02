@@ -121,15 +121,27 @@ fieldset { border: 1px solid var(--rule); border-radius: var(--r2); margin: var(
 
 /* lesson */
 .lesson-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.lesson-top strong { font: 600 1.3rem/1.3 var(--font-serif); letter-spacing: .03em; }
 .rail { display: inline-flex; gap: var(--s2); margin-left: auto; }
-.rail .step { min-width: 48px; min-height: 48px; border-radius: 50%; border: 1px solid var(--ink-faint); background: var(--paper-raised); font: 500 1.05rem var(--font-serif); cursor: pointer; }
+.rail .step { min-width: 48px; min-height: 48px; border-radius: 50%; border: 1px solid var(--ink-faint); background: var(--paper-raised); font: 500 1.05rem var(--font-serif); cursor: pointer; transition: background var(--t-fast) var(--ease-ink), border-color var(--t-fast) var(--ease-ink); }
+.rail .step:hover:not([aria-current="true"]) { border-color: var(--ink); }
+.rail .step:active { background: var(--rule); }
 .rail .step[aria-current="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .lesson-grid { display: grid; gap: var(--s4); margin-top: var(--s3); }
-@media (min-width: 760px) { .lesson-grid { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); } .poem-side { position: sticky; top: 5rem; align-self: start; } }
+@media (min-width: 760px) { .lesson-grid { grid-template-columns: minmax(0, 22rem) minmax(0, 1fr); } .poem-side { position: sticky; top: 5rem; align-self: start; background: var(--paper-raised); border: 1px solid var(--rule); border-radius: var(--r3); padding: var(--s3) var(--s2); } }
 .lesson-foot { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--rule); }
-.step-hint { color: var(--ink-soft); font-family: var(--font-sans); }
-.layer-card { margin: var(--s2) 0; border: 1px solid var(--rule); border-radius: var(--r2); background: var(--paper-raised); }
-.layer-card > summary { min-height: 48px; display: flex; align-items: center; padding: 0 var(--s3); font-weight: 600; cursor: pointer; }
+.step-hint { color: var(--ink-soft); font-family: var(--font-sans); margin-top: 0; }
+/* 切步：内容像墨落纸一样定住，不做弹跳；reduced-motion 下全局规则会关掉它。 */
+.step { animation: settle var(--t-med) var(--ease-ink); }
+@keyframes settle { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.layer-card { margin: var(--s2) 0; border: 1px solid var(--rule); border-radius: var(--r2); background: var(--paper-raised); transition: border-color var(--t-fast) var(--ease-ink); }
+.layer-card[open] { border-color: var(--ink-faint); }
+.layer-card > summary { min-height: 48px; display: flex; align-items: center; padding: 0 var(--s5) 0 var(--s3); font-weight: 600; cursor: pointer; position: relative; }
+/* 展开指示用边框画的箭头（无生成文字，读屏不念）；开合时转动一下，状态一眼可读。 */
+.layer-card > summary::after { content: ""; position: absolute; right: var(--s3); top: 50%; width: 9px; height: 9px;
+  border-right: 2px solid var(--ink-soft); border-bottom: 2px solid var(--ink-soft);
+  transform: translateY(-70%) rotate(45deg); transition: transform var(--t-fast) var(--ease-ink); }
+.layer-card[open] > summary::after { transform: translateY(-30%) rotate(225deg); }
 .layer-card[open] > summary { border-bottom: 1px solid var(--rule); } .layer-card > :not(summary) { margin-left: var(--s3); margin-right: var(--s3); }
 /* 处境句：一处"你在这里"，然后由学生选先看哪儿。比四张并列卡片先出现，但不挡住它们。 */
 .situation { margin-bottom: var(--s3); }
@@ -146,6 +158,17 @@ fieldset { border: 1px solid var(--rule); border-radius: var(--r2); margin: var(
 .bubble--poet { border-color: var(--drama); } .bubble .src-tag { margin-left: var(--s2); }
 .level-frame { margin: var(--s2) 0; border-radius: var(--r2); overflow: hidden; background: var(--paper-raised); }
 .level-frame img { display: block; max-width: 100%; height: auto; }
+/* 骨架：bundle/注册表在途时先占住图框与文字行，到位后填进去不跳动（CLS < 0.1）。 */
+.level-frame.skeleton { display: grid; place-items: center; min-height: 6rem; border: 1px solid var(--rule);
+  background: linear-gradient(100deg, var(--paper-raised) 40%, var(--paper) 50%, var(--paper-raised) 60%) 0 0 / 250% 100%;
+  animation: shimmer 1.4s linear infinite; }
+.level-frame.skeleton span { font: 400 var(--fs-sm) var(--font-sans); color: var(--ink-soft); }
+.skeleton-lines { display: grid; gap: var(--s2); }
+.skeleton-lines span { height: 1em; border-radius: var(--r1);
+  background: linear-gradient(100deg, var(--rule) 40%, var(--paper-raised) 50%, var(--rule) 60%) 0 0 / 250% 100%;
+  animation: shimmer 1.4s linear infinite; }
+.skeleton-lines span:nth-child(2) { width: 82%; } .skeleton-lines span:nth-child(3) { width: 64%; }
+@keyframes shimmer { to { background-position: -250% 0; } }
 .parallax { position: relative; overflow: hidden; width: 100%; } .parallax img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform var(--t-med) var(--ease-ink); }
 textarea { width: 100%; min-height: 6rem; padding: var(--s2); border: 1px solid var(--ink-faint); border-radius: var(--r2); background: #fff; font: inherit; }
 .eval .card { margin: var(--s2) 0; }

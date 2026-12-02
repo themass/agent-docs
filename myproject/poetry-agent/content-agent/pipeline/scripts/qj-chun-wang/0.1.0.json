@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "script_id": "qj-chun-wang",
+  "script_version": "0.1.0",
+  "work_id": "work-chun-wang",
+  "text_version_id": "text-chun-wang-draft",
+  "audiences": ["PRIMARY", "JUNIOR"],
+  "glossary_bindings": true,
+  "coverage_notice": "本轮时间轴只覆盖 755—763 年间与杜甫长安行迹相关的局部，未覆盖安史之乱全过程；时间轴上的空白只代表当前未收录，不代表历史上没有事件。首包为纯文字场景：插画、地图、角色动画与示范朗读尚未制作，未放入任何占位素材。",
+  "unknown_dates_notice": "《春望》系年通行取至德二载(757)春,依据是仇鳌注「陷贼营时所作」与《旧唐书·杜甫传》,本库按此条(标注为存疑);另有系于乾元元年(758)等说,本次核查未找到可逐字复核的原始出处,故未收录,只在此声明其存在。",
+  "annotation_ids": ["an-cw-guop", "an-cw-shanhe", "an-cw-huallei", "an-cw-fenghuo", "an-cw-jiashu"],
+  "cast": [{ "content_id": "person-du-fu" }],
+  "steps": [
+    { "step": "read", "skip_allowed": true, "back_allowed": true },
+    { "step": "arrive", "skip_allowed": true, "back_allowed": true,
+      "situation": {
+        "text": "那年春天，长安。设想你就在这里过这个春天：出不去，也等不到家里的信。",
+        "kind": "DRAMATIZATION",
+        "basis": null,
+        "badge": "演绎 · 不是史料",
+        "choices": [
+          { "layer": "SCENE", "label": "看看眼前" },
+          { "layer": "CITY", "label": "看看这座城" },
+          { "layer": "WORLD", "label": "看看外面" },
+          { "layer": "PERSON", "label": "看看他" } ] },
+      "layers": [
+      { "layer": "SCENE", "bg_id": "bg-chun-wang-scene", "line_seqs": [1, 2],
+        "lines": [{ "text": "山河还在，城里的草木却长得很深。", "kind": "INTERPRETATION",
+                    "basis": { "claim_id": "claim-bg-scene" } }] },
+      { "layer": "CITY", "bg_id": "bg-chun-wang-city", "line_seqs": [1, 2], "places": ["place-chang-an"],
+        "lines": [{ "text": "叛军攻下长安之后，杜甫被困在这座城里。", "kind": "FACT",
+                    "basis": { "claim_id": "claim-bg-city" } }] },
+      { "layer": "WORLD", "bg_id": "bg-chun-wang-world", "line_seqs": [5, 6],
+        "events": ["event-anshi-rebellion", "event-chang-an-capture"], "theme_id": "theme-anshi-rebellion",
+        "timeline_window": [755, 763],
+        "lines": [{ "text": "诗里说“烽火连三月，家书抵万金”：战火不停，一封家信比万金还难得。", "kind": "INTERPRETATION",
+                    "basis": { "claim_id": "claim-bg-world" } }] },
+      { "layer": "PERSON", "bg_id": "bg-chun-wang-person", "line_seqs": [7, 8],
+        "experience": ["exp-du-fu-chang-an-757"],
+        "lines": [{ "text": "他被困在长安，家人留在鄜州。", "kind": "FACT",
+                    "basis": { "claim_id": "claim-bg-person" } }] }
+    ] },
+    { "step": "meet", "skip_allowed": true, "back_allowed": true, "person_id": "person-du-fu",
+      "at": { "year_claims": ["claim-chun-wang-time-757"], "place_id": "place-chang-an" },
+      "roleplay": { "declared_as": "DRAMATIZATION", "layers": [
+        { "layer": "PERSON", "bg_id": "bg-chun-wang-person",
+          "lines": [{ "text": "城里的春天照常来了，我的白发却短得几乎插不住簪子。", "kind": "DRAMATIZATION",
+                      "basis": null, "badge": "演绎 · 不是史料" }] } ] } },
+    { "step": "return", "skip_allowed": true, "back_allowed": true, "layers": [
+      { "layer": "WORLD", "bg_id": "bg-chun-wang-world", "line_seqs": [1],
+        "lines": [{ "text": "“国破”是记事，不是写景：力量来自落差。", "kind": "INTERPRETATION",
+                    "basis": { "claim_id": "claim-bg-world" } }] },
+      { "layer": "PERSON", "bg_id": "bg-chun-wang-person", "line_seqs": [6],
+        "lines": [{ "text": "家书到不了，“抵万金”才有分量。", "kind": "INTERPRETATION",
+                    "basis": { "claim_id": "claim-bg-person" } }] }
+    ], "text_side": { "annotations": ["an-cw-shanhe", "an-cw-fenghuo"] } },
+    { "step": "recite", "skip_allowed": true, "back_allowed": true,
+      "learner_recording": { "policy": "local_only", "upload": false },
+      "agent_help": { "mode": "guided", "actions": ["rephrase", "hint", "ask_why"] },
+      "layers": [
+        { "layer": "SCENE", "bg_id": "bg-chun-wang-scene", "line_seqs": [1, 2] }
+      ] }
+  ],
+  "assets": {}
+}

@@ -34,6 +34,12 @@ const root = document.getElementById('app');
 const banners = document.getElementById('banners');
 
 const app = { platform, store, api, repo, tracker, agent, refresh: () => router.refresh(), afterConsent: () => tracker.flush() };
+// The server owns the asset base (CDN or dev static path). runtime-config.js normally already pins it, so boot
+// never waits for this; when that file leaves it empty (dev), openLesson awaits configReady briefly.
+app.configReady = repo.config().then(cfg => {
+  if (cfg?.assetBase != null && !platform.config.assetBase) platform.config.assetBase = cfg.assetBase;
+  return cfg || null;
+}).catch(() => null);
 
 const routes = [
   { pattern: '/', view: home },
@@ -87,10 +93,8 @@ store.subscribe(k => {
   }, 3000);
 });
 
-// The server owns the asset base (CDN or dev static path). Wait briefly for it so the first lesson already has it;
-// if it never arrives the app still starts and media simply degrades to text.
-const cfg = await Promise.race([repo.config().catch(() => null), new Promise(r => setTimeout(() => r(null), 1500))]);
-if (cfg?.assetBase != null && !platform.config.assetBase) platform.config.assetBase = cfg.assetBase;
+// Boot starts routing immediately: the first paint no longer sits behind a /config round-trip
+// (assetBase comes from runtime-config.js; configReady fills it only when that file is bare).
 if (store.get('consent') === 'yes') deviceReady();
 router.start();
 

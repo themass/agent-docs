@@ -1,0 +1,258 @@
+{
+  "schema_version": "1.0",
+  "script_id": "qj-jing-ye-si",
+  "script_version": "0.2.0",
+  "work_id": "work-t300-311",
+  "text_version_id": "text-work-t300-311-pyw",
+  "audiences": [
+    "PRIMARY",
+    "JUNIOR"
+  ],
+  "glossary_bindings": true,
+  "coverage_notice": "《静夜思》没有可系定的年份与地点，本轮时间轴不为它铸造任何事件或地点；课景只覆盖这首诗本身与它的版本流传。时间轴上的空白只代表当前未收录，不代表历史上没有事件。插画为本项目手绘示意图（自有素材，非史料图像），只帮助想象场景，不作为史料；示范朗读尚未制作。",
+  "unknown_dates_notice": "《静夜思》的写作年份与地点都没有定说：现存收录它的书没有一部记录过它写于何年何地，通行说法只笼统系于李白出蜀后客居外乡时期（开元、天宝年间），本库未铸造系年 claim，也不选定任何一说。",
+  "annotation_ids": [
+    "an-jys-pyw-shuang",
+    "an-jys-pyw-timing"
+  ],
+  "cast": [
+    {
+      "content_id": "person-tang-li-bai"
+    }
+  ],
+  "steps": [
+    {
+      "step": "read",
+      "skip_allowed": true,
+      "back_allowed": true
+    },
+    {
+      "step": "arrive",
+      "skip_allowed": true,
+      "back_allowed": true,
+      "situation": {
+        "text": "一个夜里，外乡的旅舍。设想你就是那个还没睡的人：光落在床前，你先晃了一下神。",
+        "kind": "DRAMATIZATION",
+        "basis": null,
+        "badge": "演绎 · 不是史料",
+        "choices": [
+          {
+            "layer": "SCENE",
+            "label": "看看眼前"
+          },
+          {
+            "layer": "CITY",
+            "label": "看看这座城"
+          },
+          {
+            "layer": "WORLD",
+            "label": "看看书里"
+          },
+          {
+            "layer": "PERSON",
+            "label": "看看他"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "layer": "SCENE",
+          "bg_id": "bg-jys-scene",
+          "line_seqs": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "lines": [
+            {
+              "text": "二十个字只有两个动作：抬头，低头。诗里没说想谁、想哪儿。",
+              "kind": "INTERPRETATION",
+              "basis": {
+                "claim_id": "claim-bg-jys-scene"
+              }
+            }
+          ],
+          "assets": [
+            "a-jys-moon"
+          ]
+        },
+        {
+          "layer": "CITY",
+          "bg_id": "bg-jys-city",
+          "line_seqs": [
+            4
+          ],
+          "lines": [
+            {
+              "text": "这首诗没有一座城：哪一年、哪座城，没有一部收录它的书做过记录。",
+              "kind": "INTERPRETATION",
+              "basis": {
+                "claim_id": "claim-bg-jys-city"
+              }
+            }
+          ]
+        },
+        {
+          "layer": "WORLD",
+          "bg_id": "bg-jys-world",
+          "line_seqs": [
+            2
+          ],
+          "lines": [
+            {
+              "text": "「疑是地上霜」站在前人的句子上：梁简文帝「夜月似秋霜」，李白注家直接标出这个本事。",
+              "kind": "FACT",
+              "basis": {
+                "claim_id": "claim-bg-jys-world"
+              }
+            }
+          ]
+        },
+        {
+          "layer": "PERSON",
+          "bg_id": "bg-jys-person",
+          "line_seqs": [
+            4
+          ],
+          "lines": [
+            {
+              "text": "李白有正史传，传里没有一个字提到《静夜思》；这首诗的档案在文集里。",
+              "kind": "FACT",
+              "basis": {
+                "claim_id": "claim-bg-jys-person"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "meet",
+      "skip_allowed": true,
+      "back_allowed": true,
+      "person_id": "person-tang-li-bai",
+      "roleplay": {
+        "declared_as": "DRAMATIZATION",
+        "layers": [
+          {
+            "layer": "PERSON",
+            "bg_id": "bg-jys-person",
+            "lines": [
+              {
+                "text": "我走过很多城，可这一夜我谁也没提，只把月光写了下来。",
+                "kind": "DRAMATIZATION",
+                "basis": null,
+                "badge": "演绎 · 不是史料"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "step": "return",
+      "skip_allowed": true,
+      "back_allowed": true,
+      "layers": [
+        {
+          "layer": "WORLD",
+          "bg_id": "bg-jys-world",
+          "line_seqs": [
+            1
+          ],
+          "lines": [
+            {
+              "text": "宋本作「床前看月光」，今天念的「明月光」是后来定型的那一支。",
+              "kind": "INTERPRETATION",
+              "basis": {
+                "claim_id": "claim-jys-song-bian"
+              }
+            }
+          ]
+        },
+        {
+          "layer": "PERSON",
+          "bg_id": "bg-jys-person",
+          "line_seqs": [
+            4
+          ],
+          "lines": [
+            {
+              "text": "旧注说这是「思归之辞」——题目本身已把主旨说尽。",
+              "kind": "INTERPRETATION",
+              "basis": {
+                "claim_id": "claim-jys-pyw-timing"
+              }
+            }
+          ]
+        }
+      ],
+      "text_side": {
+        "annotations": [
+          "an-jys-pyw-shuang",
+          "an-jys-pyw-timing"
+        ]
+      }
+    },
+    {
+      "step": "recite",
+      "skip_allowed": true,
+      "back_allowed": true,
+      "learner_recording": {
+        "policy": "local_only",
+        "upload": false
+      },
+      "agent_help": {
+        "mode": "guided",
+        "actions": [
+          "rephrase",
+          "hint",
+          "ask_why"
+        ]
+      },
+      "layers": [
+        {
+          "layer": "SCENE",
+          "bg_id": "bg-jys-scene",
+          "line_seqs": [
+            1,
+            2,
+            3,
+            4
+          ]
+        }
+      ]
+    }
+  ],
+  "assets": {
+    "a-jys-moon": {
+      "kind": "illustration",
+      "level": "L1",
+      "hash": "16dbb31c4db823456c44f4ce7ba5b8e1281deffcc0374da72fedda0c7286276f",
+      "bytes": 4637,
+      "fallback": [
+        "a-jys-moon-l0"
+      ],
+      "meaning": "帮助学生看清「床前明月光，疑是地上霜」：窗格把月光切在地上，白得像霜。",
+      "rights": {
+        "origin": "本项目手绘 SVG 示意图（2026-12-02）",
+        "license": "自有版权，本产品线可使用"
+      }
+    },
+    "a-jys-moon-l0": {
+      "kind": "illustration",
+      "level": "L0",
+      "hash": "eea3db8e31d824a42a3b6b655cba4d5d10a02fbe8225e14b2c6817d522024b6c",
+      "bytes": 151,
+      "fallback": [
+        "L0-text"
+      ],
+      "meaning": "插画关闭或加载失败时的文字底：一句话说明画面与它对应的诗句。",
+      "rights": {
+        "origin": "本项目手写说明文字",
+        "license": "自有版权，本产品线可使用"
+      }
+    }
+  }
+}

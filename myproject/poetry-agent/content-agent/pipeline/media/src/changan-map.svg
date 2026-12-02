@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 手绘示意图（自有素材）。只画方位与结构,不标坊数——坊数无本库可核查出处,故不assert。
+     方位依据:《旧唐书·地理志》京兆府条(长安、万年两县治在京师城内);朱雀大街、曲江为通名。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img"
+     aria-label="示意图：唐代长安城的宫城、皇城与外郭城方位，朱雀大街纵贯南北，曲江在东南角">
+  <defs>
+    <linearGradient id="p" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7f2e7"/><stop offset="1" stop-color="#eee6d6"/>
+    </linearGradient>
+    <filter id="i2" x="-6%" y="-6%" width="112%" height="112%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02 0.03" numOctaves="2" seed="8" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="5"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="675" fill="url(#p)"/>
+
+  <g font-family="'Songti SC','STSong','Noto Serif CJK SC',serif" fill="#22201c">
+    <text x="70" y="72" font-size="34">长安 · 示意图</text>
+    <text x="70" y="104" font-size="18" fill="#6a6255">只画方位与结构 · 坊数未标（本库无可核查出处） · 非考古实测</text>
+  </g>
+
+  <!-- 外郭城 -->
+  <g filter="url(#i2)">
+    <rect x="200" y="150" width="800" height="470" fill="none" stroke="#2c2a25" stroke-width="9"/>
+    <!-- 宫城 -->
+    <rect x="450" y="176" width="300" height="118" fill="#dcd2bd" stroke="#2c2a25" stroke-width="6"/>
+    <!-- 皇城 -->
+    <rect x="450" y="294" width="300" height="120" fill="#e6dcc7" stroke="#2c2a25" stroke-width="6"/>
+    <!-- 朱雀大街：朱雀门 → 明德门 -->
+    <line x1="600" y1="414" x2="600" y2="620" stroke="#8a3324" stroke-width="12"/>
+    <line x1="600" y1="176" x2="600" y2="294" stroke="#8a3324" stroke-width="6" stroke-dasharray="10 8"/>
+    <!-- 坊里示意格（东西两翼,只示意不定数） -->
+    <g stroke="#8d8677" stroke-width="2.5" fill="none">
+      <line x1="200" y1="446" x2="588" y2="446"/><line x1="200" y1="500" x2="588" y2="500"/><line x1="200" y1="556" x2="588" y2="556"/>
+      <line x1="612" y1="446" x2="1000" y2="446"/><line x1="612" y1="500" x2="1000" y2="500"/><line x1="612" y1="556" x2="1000" y2="556"/>
+      <line x1="300" y1="414" x2="300" y2="620"/><line x1="400" y1="414" x2="400" y2="620"/>
+      <line x1="800" y1="414" x2="800" y2="620"/><line x1="900" y1="414" x2="900" y2="620"/>
+    </g>
+    <!-- 曲江（东南角） -->
+    <path d="M832 522 C 872 500 930 512 954 548 C 976 582 942 612 896 606 C 848 600 812 566 832 522 Z"
+          fill="#cdd9d2" stroke="#5f7268" stroke-width="4"/>
+    <!-- 城门标记 -->
+    <g fill="#8a3324"><rect x="592" y="612" width="16" height="16"/><rect x="592" y="406" width="16" height="16"/></g>
+    <!-- 灞水在城东（示意） -->
+    <path d="M1080 150 C 1058 250 1104 360 1064 470 C 1034 552 1078 596 1056 620"
+          fill="none" stroke="#7d95a0" stroke-width="7"/>
+  </g>
+
+  <g font-family="'Songti SC','STSong','Noto Serif CJK SC',serif" fill="#22201c">
+    <text x="600" y="244" font-size="26" text-anchor="middle">宫城</text>
+    <text x="600" y="362" font-size="26" text-anchor="middle">皇城</text>
+    <text x="648" y="530" font-size="20" fill="#8a3324">朱雀大街</text>
+    <text x="893" y="572" font-size="20" fill="#4b5d54" text-anchor="middle">曲江</text>
+    <text x="1056" y="140" font-size="19" fill="#5d737d" text-anchor="middle">灞水</text>
+    <text x="242" y="644" font-size="19" fill="#6a6255">万年县所领（城之东）</text>
+    <text x="958" y="644" font-size="19" fill="#6a6255" text-anchor="end">长安县所领（城之西）</text>
+    <!-- 757 春：城在叛军手中 -->
+    <circle cx="600" cy="520" r="15" fill="none" stroke="#8a3324" stroke-width="5"/>
+    <text x="628" y="470" font-size="20" fill="#8a3324">天宝十五载（756）七月,叛军入长安</text>
+    <text x="628" y="496" font-size="20" fill="#8a3324">至德二载（757）九月收复 —— 杜甫在城中</text>
+  </g>
+</svg>

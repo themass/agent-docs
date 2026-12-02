@@ -195,8 +195,10 @@ const server = createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/student/')) return API_BASE ? proxy(req, res, API_BASE) : await api(req, res, url);
     if (url.pathname.startsWith('/agent/')) return proxy(req, res, AGENT_URL);
-    if (url.pathname.startsWith('/published/')) {
-      const rel = url.pathname.slice('/published/'.length);
+    // /assets/ mirrors production (Java serves the asset root at student.assetBase=/assets); here the asset
+    // root is production/published. runtime-config.js pins assetBase='/assets', so dev must answer it too.
+    if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/published/')) {
+      const rel = url.pathname.slice((url.pathname.startsWith('/assets/') ? '/assets/' : '/published/').length);
       let decoded = null;
       try { decoded = decodeURIComponent(rel); } catch { /* handled by safeJoin below */ }
       if (decoded && blockedPublished.has(decoded)) { res.writeHead(404, { ...HEADERS, 'content-type': 'text/plain; charset=utf-8' }); return res.end('404'); }

@@ -1,0 +1,250 @@
+{
+  "schema_version": "1.0",
+  "script_id": "qj-chun-xiao",
+  "script_version": "0.2.0",
+  "work_id": "work-t300-121",
+  "text_version_id": "text-work-t300-121-ws",
+  "audiences": [
+    "PRIMARY",
+    "JUNIOR"
+  ],
+  "glossary_bindings": true,
+  "coverage_notice": "《春晓》没有可系定的年份与地点，本轮时间轴不为它铸造任何事件或地点；课景只覆盖这首诗本身与它的版本流传。时间轴上的空白只代表当前未收录，不代表历史上没有事件。插画为本项目手绘示意图（自有素材，非史料图像），只帮助想象场景，不作为史料；示范朗读尚未制作。",
+  "unknown_dates_notice": "《春晓》的写作年份没有定说：题有节候而无年份，本库未铸造系年 claim；孟浩然长期隐居襄阳鹿门山只是生平通说，不据此为这首诗定年。",
+  "annotation_ids": [
+    "an-cx-liuyun"
+  ],
+  "cast": [
+    {
+      "content_id": "person-tang-meng-haoran"
+    }
+  ],
+  "steps": [
+    {
+      "step": "read",
+      "skip_allowed": true,
+      "back_allowed": true
+    },
+    {
+      "step": "arrive",
+      "skip_allowed": true,
+      "back_allowed": true,
+      "situation": {
+        "text": "一个春天的早晨。设想你睡过了头：先听见声音，才想起夜里的雨。",
+        "kind": "DRAMATIZATION",
+        "basis": null,
+        "badge": "演绎 · 不是史料",
+        "choices": [
+          {
+            "layer": "SCENE",
+            "label": "看看眼前"
+          },
+          {
+            "layer": "CITY",
+            "label": "看看书里"
+          },
+          {
+            "layer": "WORLD",
+            "label": "看看史书"
+          },
+          {
+            "layer": "PERSON",
+            "label": "看看他"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "layer": "SCENE",
+          "bg_id": "bg-121-scene",
+          "line_seqs": [
+            1
+          ],
+          "lines": [
+            {
+              "text": "醒来先听见的是鸟，从四面来；想起夜里的风雨；落在看不见的落花上。",
+              "kind": "FACT",
+              "basis": {
+                "claim_id": "claim-bg-121-scene"
+              }
+            }
+          ],
+          "assets": [
+            "a-cx-dawn"
+          ]
+        },
+        {
+          "layer": "CITY",
+          "bg_id": "bg-121-city",
+          "line_seqs": [
+            2
+          ],
+          "lines": [
+            {
+              "text": "这首诗的「城」是一座书架：《文苑英華》《唐音》《孟浩然集》，还有一条「又見」注。",
+              "kind": "FACT",
+              "basis": {
+                "claim_id": "claim-bg-121-city"
+              }
+            }
+          ]
+        },
+        {
+          "layer": "WORLD",
+          "bg_id": "bg-121-world",
+          "line_seqs": [
+            3
+          ],
+          "lines": [
+            {
+              "text": "在《资治通鑑》安史之乱全程的卷次里，「春曉」「啼鳥」一次都没有命中。",
+              "kind": "FACT",
+              "basis": {
+                "claim_id": "claim-bg-121-world"
+              }
+            }
+          ]
+        },
+        {
+          "layer": "PERSON",
+          "bg_id": "bg-121-person",
+          "line_seqs": [
+            4
+          ],
+          "lines": [
+            {
+              "text": "孟浩然有正史传，传里没有一个字提到《春晓》；这首诗的档案在诗集里。",
+              "kind": "FACT",
+              "basis": {
+                "claim_id": "claim-bg-121-person"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "step": "meet",
+      "skip_allowed": true,
+      "back_allowed": true,
+      "person_id": "person-tang-meng-haoran",
+      "roleplay": {
+        "declared_as": "DRAMATIZATION",
+        "layers": [
+          {
+            "layer": "PERSON",
+            "bg_id": "bg-121-person",
+            "lines": [
+              {
+                "text": "我哪儿也没去，就把睡醒的这一早晨写了下来。",
+                "kind": "DRAMATIZATION",
+                "basis": null,
+                "badge": "演绎 · 不是史料"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "step": "return",
+      "skip_allowed": true,
+      "back_allowed": true,
+      "layers": [
+        {
+          "layer": "WORLD",
+          "bg_id": "bg-121-world",
+          "line_seqs": [
+            3
+          ],
+          "lines": [
+            {
+              "text": "「春晓」是季节感，不是年份：每个春天都这样醒一次，所以它系不了年。",
+              "kind": "FACT",
+              "basis": {
+                "claim_id": "claim-bg-121-world"
+              }
+            }
+          ]
+        },
+        {
+          "layer": "SCENE",
+          "bg_id": "bg-121-scene",
+          "line_seqs": [
+            1
+          ],
+          "lines": [
+            {
+              "text": "第三句《文苑英華》作「欲知昨夜風」——异文有可核查的出处，本包照登不裁决。",
+              "kind": "FACT",
+              "basis": {
+                "claim_id": "claim-bg-121-scene"
+              }
+            }
+          ]
+        }
+      ],
+      "text_side": {
+        "annotations": [
+          "an-cx-liuyun"
+        ]
+      }
+    },
+    {
+      "step": "recite",
+      "skip_allowed": true,
+      "back_allowed": true,
+      "learner_recording": {
+        "policy": "local_only",
+        "upload": false
+      },
+      "agent_help": {
+        "mode": "guided",
+        "actions": [
+          "rephrase",
+          "hint",
+          "ask_why"
+        ]
+      },
+      "layers": [
+        {
+          "layer": "SCENE",
+          "bg_id": "bg-121-scene",
+          "line_seqs": [
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "assets": {
+    "a-cx-dawn": {
+      "kind": "illustration",
+      "level": "L1",
+      "hash": "025dc944468dc087f0a9a8c7c2467990c2b2fd82e6bff605575ea3c3ee8a6f0f",
+      "bytes": 5867,
+      "fallback": [
+        "a-cx-dawn-l0"
+      ],
+      "meaning": "帮助学生看清「处处闻啼鸟」与「花落知多少」：鸟在枝头，落花散在雨后的湿石阶上。",
+      "rights": {
+        "origin": "本项目手绘 SVG 示意图（2026-12-02）",
+        "license": "自有版权，本产品线可使用"
+      }
+    },
+    "a-cx-dawn-l0": {
+      "kind": "illustration",
+      "level": "L0",
+      "hash": "111517b481fed27ce24695995789ede891c392b244d82b9b988993a8c8f0c8b0",
+      "bytes": 157,
+      "fallback": [
+        "L0-text"
+      ],
+      "meaning": "插画关闭或加载失败时的文字底：一句话说明画面与它对应的诗句。",
+      "rights": {
+        "origin": "本项目手写说明文字",
+        "license": "自有版权，本产品线可使用"
+      }
+    }
+  }
+}

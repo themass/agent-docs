@@ -7,23 +7,37 @@
  */
 import { STEPS } from '../core/vocab.js';
 import { indexBundle } from '../data/facts.js';
-import { loadNarration } from '../data/narration.js';
+import { loadUsage, mapNarration } from '../data/narration.js';
 import { budgetFrom, createAssets } from '../data/assets.js';
 import { createSession } from '../lesson/session.js';
 
-/** 打开一节可渲染的课。返回 { ok: true, ctx } 或 { ok: false, reason: 'not-ready' | 'failed', retry }。 */
-export async function openLesson(app, workId, step) {
+/**
+ * 打开一节可渲染的课。返回 { ok: true, ctx } 或 { ok: false, reason: 'not-ready' | 'failed', retry }。
+ * `hooks.onPack(pack)` fires the moment the poem pack lands, so the view can paint the text before the
+ * bundle/registry hops finish. A throwing hook never takes the lesson down.
+ */
+export async function openLesson(app, workId, step, hooks = {}) {
   const { repo, store, tracker, platform } = app;
-  let entry, pack, bundle;
+  // 首屏关键路径只有一次远端往返(pack ~2s)。注册表、朗读 sidecar 都不依赖 lesson entry,
+  // 与 entry/pack 同时发出;bundle 只等 entry.bundleHash,一跳。以前它们串在 pack 之后,白加两个往返。
+  const baseF = assetBaseOf(app);
+  const registryF = repo.assets().catch(() => new Map());
+  const usageF = baseF.then(assetBase => loadUsage({ assetBase, workId }));
+  let pack, entry;
   try {
-    [entry, pack] = await Promise.all([repo.lesson(workId), repo.pack(workId)]);
+    pack = await repo.pack(workId);
+    try { hooks.onPack?.(pack); } catch { /* painting the text early must never break the lesson */ }
+    entry = await repo.lesson(workId);
     if (!entry) return { ok: false, reason: 'not-ready' };
-    bundle = await repo.bundle(entry.bundleHash);
   } catch {
     return { ok: false, reason: 'failed', retry: true };
   }
+  let bundle;
+  try { bundle = await repo.bundle(entry.bundleHash); }
+  catch { return { ok: false, reason: 'failed', retry: true }; }
 
-  const registry = await repo.assets().catch(() => new Map());
+  const registry = await registryF;
+  const assetBase = await baseF;
   const index = indexBundle(bundle);
   const budget = () => budgetFrom({
     mediaOff: store.get('mediaOff'),
@@ -31,11 +45,10 @@ export async function openLesson(app, workId, step) {
     lowMemory: platform.env.lowMemory(),
     reducedMotion: platform.env.reducedMotion(),
   });
-  const assets = createAssets({ assets: bundle.assets, registry, budget, assetBase: platform.config.assetBase });
+  const assets = createAssets({ assets: bundle.assets, registry, budget, assetBase });
   // line -> narration asset. Optional: without it every line is simply text (which is also the caption).
-  const narration = await loadNarration({
-    assetBase: platform.config.assetBase, workId, index, bundleAssets: bundle.assets,
-  });
+  const narration = mapNarration(await usageF, index, bundle.assets);
+  warmSceneImages(assets);
 
   let session;
   try {
@@ -73,4 +86,27 @@ export function createDegradeReporter({ app, workId, session }) {
 
 function baseContext(fields) {
   return fields;
+}
+
+/**
+ * assetBase is pinned in runtime-config.js on the deployed build, so this resolves immediately.
+ * When that file leaves it bare (dev), main.js's config fetch fills it; wait briefly, then serve
+ * without it — media just degrades to text, which is the designed behaviour.
+ */
+async function assetBaseOf(app) {
+  const cfg = app.platform.config;
+  if (cfg.assetBase) return cfg.assetBase;
+  await Promise.race([app.configReady, new Promise(r => setTimeout(r, null))]).catch(() => {});
+  return cfg.assetBase || '';
+}
+
+/**
+ * The scene picture is the thing a learner notices arriving; fetch it now instead of letting a lazy
+ * <img> start it after the step renders. The response lands in the HTTP cache that the <img> then reads.
+ */
+function warmSceneImages(assets) {
+  for (const id of assets.ids()) {
+    const r = assets.resolve(id);
+    if (r.url && r.mode === 'image') fetch(r.url, { credentials: 'omit' }).catch(() => {});
+  }
 }

@@ -23,6 +23,8 @@ export function createAssets({ assets, registry, budget, assetBase = '' }) {
   const urlOf = row => `${assetBase.replace(/\/$/, '')}/${String(row.uri).replace(/^\//, '')}`;
   return {
     ceiling: () => ceiling(budget()),
+    /** Asset ids the bundle itself declares — used to warm what the lesson is about to show. */
+    ids: () => Object.keys(assets || {}),
     /**
      * `override` narrows the budget for this one call, e.g. {forceLevel: 'L1'} to ask "what is the still-picture
      * version of this asset" after the animated one failed to load.

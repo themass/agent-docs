@@ -7,6 +7,7 @@ import { el, activatable } from '../core/dom.js';
 export function renderLines({ lines, annotations = [], pinyin = false, onTap, showNotes = false }) {
   const hot = new Set();
   let selected = null;
+  let tap = onTap || (() => {});
   const root = el('ol', { class: 'poem', 'aria-label': '诗文' });
   const items = new Map();
   const visibleNotes = seq => annotations.filter(a => a.lineSeq === seq);
@@ -24,7 +25,7 @@ export function renderLines({ lines, annotations = [], pinyin = false, onTap, sh
         noteBox.replaceChildren(...(notes.length ? notes.map(n => el('p', { class: 'note', text: n.text })) : [el('p', { class: 'note soft', text: '这一句的字词说明还在整理。' })]));
         noteBox.hidden = false;
       }
-      onTap?.(line.seq);
+      tap(line.seq);
     });
     root.append(li);
     items.set(line.seq, li);
@@ -38,6 +39,8 @@ export function renderLines({ lines, annotations = [], pinyin = false, onTap, sh
   }
   return {
     el: root,
+    /** Late-bind the tap handler: the poem can be painted before the lesson session exists. */
+    setTap(fn) { tap = fn || (() => {}); },
     /** Highlight lines a piece of background points at. Shape (rule + indent), not just colour. */
     setHot(seqs, { scroll = false } = {}) {
       hot.clear(); (seqs || []).forEach(s => hot.add(Number(s))); refresh();

@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 手绘水墨示意图（自有素材，非史料图像）。
+     《春望》SCENE 层：城还在,草木深到没过墙根。视角在城内:城墙在远,里坊屋顶在中,野草在前。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img"
+     aria-label="水墨画：暮色中的长安——城墙横在远处,墙内里坊的屋顶塌了几处,野草长得比人高">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.12" y2="1">
+      <stop offset="0" stop-color="#4e5761"/>
+      <stop offset="0.5" stop-color="#7e817d"/>
+      <stop offset="0.8" stop-color="#ad9d87"/>
+      <stop offset="1" stop-color="#c69f70"/>
+    </linearGradient>
+    <linearGradient id="earth" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7f7c70"/><stop offset="1" stop-color="#494740"/>
+    </linearGradient>
+    <linearGradient id="wallface" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b4841"/><stop offset="1" stop-color="#33312b"/>
+    </linearGradient>
+    <filter id="ink" x="-8%" y="-8%" width="116%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.018 0.028" numOctaves="3" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="12" xChannelSelector="R" yChannelSelector="G"/>
+      <feGaussianBlur stdDeviation="0.5"/>
+    </filter>
+    <filter id="wash" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="4" seed="3" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="30" xChannelSelector="R" yChannelSelector="G"/>
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <filter id="paper"><feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="2" seed="5" result="g"/>
+      <feColorMatrix in="g" type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.10"/></feComponentTransfer></filter>
+  </defs>
+
+  <rect width="1200" height="675" fill="url(#sky)"/>
+  <!-- 远山与低云 -->
+  <path d="M0 286 C 140 264 220 288 320 270 C 430 250 500 276 600 266 C 720 254 830 280 950 268 C 1060 258 1140 276 1200 270 L1200 322 L0 322 Z"
+        fill="#6b727a" opacity="0.42" filter="url(#wash)"/>
+  <path d="M40 158 C 230 134 420 168 620 146 C 800 128 980 160 1170 144"
+        fill="none" stroke="#949a9e" stroke-width="24" opacity="0.28" filter="url(#wash)"/>
+  <!-- 地平线上的余烬 -->
+  <ellipse cx="880" cy="342" rx="230" ry="44" fill="#d0a473" opacity="0.40" filter="url(#wash)"/>
+
+  <!-- ===== 城墙：横贯远处,收分的坡身 + 女墙 + 两处塌口 ===== -->
+  <g filter="url(#ink)">
+    <path d="M0 336 L250 336 L262 320 L286 336 L470 336 L470 352 L700 352 L700 336
+             L900 336 L922 314 L944 336 L1200 336 L1200 452 L0 452 Z" fill="url(#wallface)"/>
+    <!-- 收分的墙身:下面比上面宽,读得出是夯土坡墙而不是桥 -->
+    <path d="M0 396 C 200 392 400 400 600 394 C 800 388 1000 398 1200 392" fill="none" stroke="#2a2823" stroke-width="4" opacity="0.75"/>
+    <path d="M0 452 L1200 452 L1200 470 L0 470 Z" fill="#2c2a25"/>
+    <!-- 女墙齿口 -->
+    <g fill="#2b2924">
+      <rect x="30" y="324" width="15" height="12"/><rect x="66" y="324" width="15" height="12"/>
+      <rect x="102" y="324" width="15" height="12"/><rect x="138" y="324" width="15" height="12"/>
+      <rect x="174" y="324" width="15" height="12"/><rect x="210" y="324" width="15" height="12"/>
+      <rect x="500" y="340" width="15" height="12"/><rect x="536" y="340" width="15" height="12"/>
+      <rect x="572" y="340" width="15" height="12"/><rect x="608" y="340" width="15" height="12"/>
+      <rect x="644" y="340" width="15" height="12"/>
+      <rect x="972" y="324" width="15" height="12"/><rect x="1008" y="324" width="15" height="12"/>
+      <rect x="1044" y="324" width="15" height="12"/><rect x="1080" y="324" width="15" height="12"/>
+      <rect x="1116" y="324" width="15" height="12"/><rect x="1152" y="324" width="15" height="12"/>
+    </g>
+    <!-- 一座角楼/敌楼,顶上塌了 -->
+    <path d="M470 300 L560 300 L560 352 L470 352 Z" fill="#3a382f"/>
+    <path d="M462 300 L515 276 L568 300 Z" fill="#2b2924"/>
+    <path d="M515 276 L548 300" stroke="#5c5951" stroke-width="5"/>
+    <path d="M470 300 L500 288" stroke="#5c5951" stroke-width="4" fill="none"/>
+  </g>
+
+  <!-- ===== 墙内的里坊屋顶：庑殿/悬山的曲面顶,塌了几处 ===== -->
+  <g filter="url(#ink)">
+    <!-- 屋群一（左） -->
+    <path d="M120 470 L120 556 L300 556 L300 470 Z" fill="#3a372f"/>
+    <path d="M96 470 C 150 448 270 448 324 470 L300 484 L120 484 Z" fill="#25241f"/>
+    <path d="M96 470 C 150 448 270 448 324 470" fill="none" stroke="#4f4c43" stroke-width="4"/>
+    <path d="M160 556 L160 500 L214 500 L214 556 Z" fill="#1f1e1a"/>
+    <!-- 屋群二（塌顶:瓦滑落,露出椽子） -->
+    <path d="M360 476 L360 566 L540 566 L540 476 Z" fill="#3a372f"/>
+    <path d="M336 476 C 380 458 430 470 462 452 C 500 468 540 462 564 476 L540 490 L360 490 Z" fill="#25241f"/>
+    <path d="M430 462 L452 490 M446 456 L470 490 M462 454 L486 490" stroke="#171613" stroke-width="4"/>
+    <path d="M396 566 L396 512 L452 512 L452 566 Z" fill="#1f1e1a"/>
+    <!-- 屋群三（歪斜的一间） -->
+    <path d="M840 468 L840 560 L1010 560 L1010 468 Z" fill="#3a372f"/>
+    <path d="M816 468 C 872 446 984 446 1034 468 L1010 482 L840 482 Z" fill="#25241f"/>
+    <path d="M1010 468 L1046 500" stroke="#25241f" stroke-width="9" stroke-linecap="round"/>
+    <path d="M892 560 L892 506 L944 506 L944 560 Z" fill="#1f1e1a"/>
+  </g>
+  <!-- 一段断墙在屋前 -->
+  <path d="M590 540 L590 500 L700 496 L700 540 Z" fill="#44413a" filter="url(#ink)"/>
+  <path d="M700 540 L700 512 L760 506" fill="none" stroke="#44413a" stroke-width="9" filter="url(#ink)"/>
+
+  <!-- ===== 前景野草：比人高,一片竖笔 ===== -->
+  <g stroke="#2c3128" stroke-linecap="round" fill="none" filter="url(#ink)" opacity="0.94">
+    <path d="M18 668 C 24 610 12 580 26 542" stroke-width="5"/>
+    <path d="M52 672 C 60 612 48 572 64 528" stroke-width="6"/>
+    <path d="M84 664 C 86 614 100 586 92 548" stroke-width="4"/>
+    <path d="M120 676 C 128 610 114 566 132 520" stroke-width="6"/>
+    <path d="M154 666 C 156 616 170 590 162 552" stroke-width="4"/>
+    <path d="M192 678 C 200 612 186 566 206 518" stroke-width="7"/>
+    <path d="M226 668 C 228 616 242 590 234 552" stroke-width="4"/>
+    <path d="M264 676 C 272 608 256 562 276 512" stroke-width="6"/>
+    <path d="M298 666 C 300 614 314 588 306 550" stroke-width="4"/>
+    <path d="M338 678 C 346 610 330 564 350 514" stroke-width="7"/>
+    <path d="M372 668 C 374 616 388 590 380 552" stroke-width="4"/>
+    <path d="M412 676 C 420 606 404 560 424 508" stroke-width="6"/>
+    <path d="M446 666 C 448 614 462 588 454 550" stroke-width="4"/>
+    <path d="M486 678 C 494 610 478 564 498 512" stroke-width="7"/>
+    <path d="M520 668 C 522 616 536 590 528 552" stroke-width="4"/>
+    <path d="M560 676 C 568 606 552 558 572 506" stroke-width="6"/>
+    <path d="M594 666 C 596 614 610 588 602 550" stroke-width="4"/>
+    <path d="M634 678 C 642 610 626 564 646 512" stroke-width="7"/>
+    <path d="M668 668 C 670 616 684 590 676 552" stroke-width="4"/>
+    <path d="M708 676 C 716 606 700 558 720 506" stroke-width="6"/>
+    <path d="M742 666 C 744 614 758 588 750 550" stroke-width="4"/>
+    <path d="M782 678 C 790 610 774 562 794 510" stroke-width="7"/>
+    <path d="M816 668 C 818 616 832 590 824 552" stroke-width="4"/>
+    <path d="M856 676 C 864 606 848 558 868 506" stroke-width="6"/>
+    <path d="M890 666 C 892 614 906 588 898 550" stroke-width="4"/>
+    <path d="M930 678 C 938 610 922 564 942 512" stroke-width="7"/>
+    <path d="M964 668 C 966 616 980 590 972 552" stroke-width="4"/>
+    <path d="M1004 676 C 1012 606 996 558 1016 506" stroke-width="6"/>
+    <path d="M1038 666 C 1040 614 1054 588 1046 550" stroke-width="4"/>
+    <path d="M1078 678 C 1086 610 1070 564 1090 512" stroke-width="7"/>
+    <path d="M1112 668 C 1114 616 1128 590 1120 552" stroke-width="4"/>
+    <path d="M1152 676 C 1160 606 1144 560 1164 508" stroke-width="6"/>
+    <path d="M1186 666 C 1188 614 1198 590 1192 552" stroke-width="4"/>
+  </g>
+  <!-- 草叶上的卷头 -->
+  <g stroke="#39402f" stroke-width="4" fill="none" opacity="0.8" filter="url(#ink)">
+    <path d="M128 520 C 138 506 152 508 158 518"/><path d="M346 514 C 356 500 370 502 376 512"/>
+    <path d="M494 512 C 504 498 518 500 524 510"/><path d="M714 506 C 724 492 738 494 744 504"/>
+    <path d="M938 512 C 948 498 962 500 968 510"/><path d="M1012 506 C 1022 492 1036 494 1042 504"/>
+  </g>
+
+  <!-- 乌鸦 -->
+  <g fill="none" stroke="#26251f" stroke-width="3.4" stroke-linecap="round" filter="url(#ink)">
+    <path d="M392 196 C 404 184 414 186 424 196 C 434 186 444 184 456 196"/>
+    <path d="M486 158 C 496 148 504 150 512 158 C 520 150 528 148 538 158" stroke-width="3"/>
+    <path d="M584 220 C 592 211 599 213 606 220 C 613 213 620 211 628 220" stroke-width="2.6"/>
+  </g>
+
+  <rect width="1200" height="675" filter="url(#paper)" opacity="0.5"/>
+</svg>

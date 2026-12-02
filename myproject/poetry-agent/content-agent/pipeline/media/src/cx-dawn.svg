@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 手绘水墨示意图（自有素材，非史料图像）。
+     《春晓》SCENE 层：夜雨之后的春晨——醒在鸟声里,落花落在湿阶上。 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img"
+     aria-label="水墨画：山间书斋的春雨清晨,花鸟枝头,花瓣散在湿石阶上,檐角还在滴水">
+  <defs>
+    <linearGradient id="dawn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9efe9"/>
+      <stop offset="0.5" stop-color="#dfe6dd"/>
+      <stop offset="1" stop-color="#cfd7cc"/>
+    </linearGradient>
+    <linearGradient id="wet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c3c8bd"/><stop offset="1" stop-color="#9aa096"/>
+    </linearGradient>
+    <filter id="mist" x="-12%" y="-12%" width="124%" height="124%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="4" seed="4" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="26"/>
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <filter id="ink4" x="-8%" y="-8%" width="116%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02 0.03" numOctaves="2" seed="6" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="7"/>
+    </filter>
+    <filter id="grain4"><feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="2" seed="1" result="g"/>
+      <feColorMatrix in="g" type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.09"/></feComponentTransfer></filter>
+  </defs>
+
+  <rect width="1200" height="675" fill="url(#dawn)"/>
+
+  <!-- 远山含雨 -->
+  <path d="M0 250 C 160 206 260 244 380 218 C 520 188 620 232 760 210 C 900 190 1030 230 1200 212 L1200 300 L0 300 Z"
+        fill="#9aa79b" opacity="0.42" filter="url(#mist)"/>
+  <path d="M0 320 C 180 288 320 318 470 296 C 640 272 800 310 980 292 C 1090 282 1160 300 1200 296 L1200 360 L0 360 Z"
+        fill="#8b9a8d" opacity="0.34" filter="url(#mist)"/>
+  <!-- 晨雾 -->
+  <path d="M40 380 C 260 356 520 388 760 366 C 960 350 1100 378 1200 366" fill="none"
+        stroke="#eef2ee" stroke-width="34" opacity="0.72" filter="url(#mist)"/>
+
+  <!-- 地面（湿） -->
+  <rect y="470" width="1200" height="205" fill="url(#wet)" opacity="0.85"/>
+
+  <!-- 书斋一角:檐、柱、窗 -->
+  <g filter="url(#ink4)">
+    <path d="M620 250 L1180 250 L1140 300 L660 300 Z" fill="#4a463c"/>
+    <path d="M620 250 C 600 244 592 258 604 272 L660 300 Z" fill="#3d3931"/>
+    <rect x="700" y="300" width="20" height="200" fill="#3d3931"/>
+    <rect x="1080" y="300" width="20" height="200" fill="#3d3931"/>
+    <rect x="760" y="330" width="240" height="150" fill="#d9d6c8" stroke="#3d3931" stroke-width="7"/>
+    <g stroke="#3d3931" stroke-width="5"><line x1="840" y1="330" x2="840" y2="480"/><line x1="920" y1="330" x2="920" y2="480"/>
+      <line x1="760" y1="405" x2="1000" y2="405"/></g>
+    <!-- 石阶 -->
+    <g fill="#8f968b" stroke="#6f766c" stroke-width="3">
+      <rect x="640" y="500" width="520" height="30"/><rect x="620" y="532" width="560" height="32"/>
+      <rect x="600" y="566" width="600" height="34"/>
+    </g>
+  </g>
+  <!-- 檐角滴水 -->
+  <g fill="#aebbb0" opacity="0.85">
+    <ellipse cx="612" cy="292" rx="4" ry="7"/><ellipse cx="614" cy="352" rx="3.4" ry="6"/>
+    <ellipse cx="610" cy="418" rx="3" ry="5.4"/>
+  </g>
+
+  <!-- 花枝与鸟 -->
+  <g filter="url(#ink4)">
+    <path d="M120 640 C 180 540 200 460 300 400 C 380 352 470 330 560 326" fill="none" stroke="#4a4a3e" stroke-width="9" stroke-linecap="round"/>
+    <path d="M240 452 C 300 420 330 386 348 344" fill="none" stroke="#4a4a3e" stroke-width="6" stroke-linecap="round"/>
+    <path d="M360 372 C 420 350 460 320 480 288" fill="none" stroke="#4a4a3e" stroke-width="5" stroke-linecap="round"/>
+    <!-- 花:浅粉与白 -->
+    <g fill="#e8c6c6" stroke="#c99a9a" stroke-width="1.6">
+      <circle cx="352" cy="336" r="15"/><circle cx="382" cy="316" r="12"/><circle cx="318" cy="366" r="11"/>
+      <circle cx="420" cy="342" r="13"/><circle cx="458" cy="308" r="15"/><circle cx="492" cy="282" r="11"/>
+      <circle cx="524" cy="322" r="12"/><circle cx="286" cy="404" r="10"/><circle cx="258" cy="436" r="9"/>
+    </g>
+    <g fill="#f2eaea" opacity="0.85">
+      <circle cx="344" cy="328" r="6"/><circle cx="450" cy="300" r="6"/><circle cx="516" cy="316" r="5"/>
+    </g>
+    <!-- 两只小鸟 -->
+    <g fill="#2f3129">
+      <path d="M400 296 C 412 284 432 286 438 300 C 442 312 434 322 420 322 C 406 322 396 310 400 296 Z"/>
+      <path d="M438 300 L452 296 L440 306 Z"/>
+      <path d="M300 388 C 310 378 326 380 331 391 C 335 401 328 409 317 409 C 305 409 296 399 300 388 Z"/>
+      <path d="M331 391 L343 388 L333 396 Z"/>
+    </g>
+  </g>
+
+  <!-- 落花散在湿阶与地上 -->
+  <g fill="#e2bcbc" opacity="0.9">
+    <ellipse cx="660" cy="496" rx="9" ry="5"/><ellipse cx="712" cy="528" rx="8" ry="4.6"/>
+    <ellipse cx="780" cy="494" rx="7" ry="4"/><ellipse cx="846" cy="562" rx="9" ry="5"/>
+    <ellipse cx="900" cy="528" rx="7" ry="4"/><ellipse cx="964" cy="596" rx="8.4" ry="4.6"/>
+    <ellipse cx="1040" cy="560" rx="7" ry="4"/><ellipse cx="700" cy="606" rx="9" ry="5"/>
+    <ellipse cx="620" cy="636" rx="8" ry="4.4"/><ellipse cx="540" cy="612" rx="7" ry="4"/>
+    <ellipse cx="440" cy="650" rx="9" ry="5"/><ellipse cx="330" cy="626" rx="7.6" ry="4.2"/>
+    <ellipse cx="200" cy="656" rx="8" ry="4.4"/><ellipse cx="120" cy="620" rx="7" ry="4"/>
+    <ellipse cx="1120" cy="628" rx="8" ry="4.4"/><ellipse cx="1010" cy="490" rx="6.6" ry="3.8"/>
+  </g>
+  <!-- 水洼反光 -->
+  <g fill="#dfe7df" opacity="0.5">
+    <ellipse cx="500" cy="640" rx="90" ry="12"/><ellipse cx="880" cy="640" rx="70" ry="10"/>
+  </g>
+
+  <rect width="1200" height="675" filter="url(#grain4)" opacity="0.5"/>
+</svg>
