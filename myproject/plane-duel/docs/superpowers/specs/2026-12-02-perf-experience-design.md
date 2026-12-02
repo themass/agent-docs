@@ -65,3 +65,15 @@ woff2 具体子集生成命令（fonttools/pyftsubset 或 Google 抓取）；rAF
 - 注入时钟偏移的单测通过；真机对局倒计时与服务器回合时限一致（±1s）。
 - /health TTFB 复测：直连与网关差 <100ms。
 - perf/measure.mjs 在现网跑通，产出首包/首帧/每发 RTT 表归档 docs/。
+
+## 6. 实现注记（2026-12-02，实施时定夺）
+
+- **字体走 @fontsource 自托管**（`@fontsource/rajdhani` + `@fontsource/figtree`，vite 打包），
+  不用 §4 提的 pyftsubset 手工子集：可复现构建、零外部命令，体积差异对本项目可忽略
+  （只 import 在用的 400/600/700 三档，500 未引用不装）。
+- **Countdown 保持 250ms interval**，不切 rAF：读秒粒度 1s，250ms 足够跟手且小程序端
+  无 rAF 对等物，三端口径统一优先。
+- **serverNowMs 走信封级字段**（GameEnvelopeCodec.encode 6 参重载），不在每个 evt data 里
+  复制；旧 jar → 客户端无字段 → offset=0，行为与改动前逐位一致（两端均有回归测试钉住）。
+- **measure.mjs 干跑基线**（坏 token）：`FAIL ws-handshake: handshake error`（拦截器在
+  Upgrade 前 403），退出码 1、无 token 回显——真实测量待用户带账号跑，README 留基线表占位。
