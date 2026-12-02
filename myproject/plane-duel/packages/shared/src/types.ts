@@ -23,7 +23,7 @@ export type ItemId = 'scan' | 'doubleShot' | 'radar' | 'shield' | 'relocate'
 /** @deprecated P0 */
 export type Phase = 'waiting' | 'placing' | 'playing' | 'finished' | 'paused'
 
-export type Mode = 'duel' | 'melee'
+export type Mode = 'duel' | 'melee' | 'campaign'
 export type TablePhase = 'waiting' | 'inGame'
 export type GamePhase = 'placing' | 'playing' | 'paused' | 'finished'
 

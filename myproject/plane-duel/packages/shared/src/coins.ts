@@ -38,6 +38,8 @@ export type CoinReason =
   | 'ticket-refund' // 成局前退款（不受净增上限）
   | 'ad' // 激励广告（P4 mock）
   | 'season-grant' // 赛季段位奖励
+  | 'checkin' // 每日打卡（ops spec §5.1；入净增封顶）
+  | 'campaign' // 闯关奖励（ops spec §5.5；每关只付一次，豁免净增封顶）
 
 export type CoinEntry = { id: string; at: number; delta: number; reason: CoinReason; ref?: string }
 
@@ -69,7 +71,7 @@ export const COIN = {
 } as const
 
 /** 不受净增上限约束的 reason：退款是还回自己的钱；赛季发币 4 周一次，不是可刷产出 */
-const NET_EXEMPT: ReadonlySet<CoinReason> = new Set(['ticket-refund', 'season-grant'])
+const NET_EXEMPT: ReadonlySet<CoinReason> = new Set(['ticket-refund', 'season-grant', 'campaign'])
 
 // ---------------------------------------------------------------- 纯函数
 
@@ -174,4 +176,6 @@ export const COIN_REASON_LABELS: Readonly<Record<CoinReason, string>> = {
   'ticket-refund': '门票退款',
   ad: '广告奖励',
   'season-grant': '赛季奖励',
+  checkin: '每日打卡',
+  campaign: '闯关奖励',
 }

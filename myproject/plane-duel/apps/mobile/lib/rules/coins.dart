@@ -79,8 +79,13 @@ const int coinAdGrant = 30;
 const int coinAdDailyMax = 5;
 const int coinLedgerMax = 100; // 明细保留条数；更早的折进 balance
 
-/// 不受净增上限约束的 reason：退款是还回自己的钱；赛季发币 4 周一次，不是可刷产出
-const Set<String> _netExempt = {'ticket-refund', 'season-grant'};
+/// 不受净增上限约束的 reason：退款是还回自己的钱；赛季发币 4 周一次，不是可刷产出；
+/// 闯关奖励每关只付一次（campaign:{uid}:{seq}），与 season-grant 同理（ops spec §5.5）
+const Set<String> _netExempt = {'ticket-refund', 'season-grant', 'campaign'};
+
+/// 打卡奖励表（ops spec §5.1）：第 7 天封顶，之后回 day1（服务端按 streak 取模）。
+/// 打卡入净增封顶（与 game 同类，不进 _netExempt）。
+const List<int> checkinRewards = [20, 30, 40, 50, 60, 80, 120];
 
 // ---------------------------------------------------------------- 纯函数
 
@@ -101,7 +106,7 @@ DailyState rollDaily(DailyState daily, DateTime now) => daily.day == dayKey(now)
 
 class CoinOp {
   const CoinOp({required this.reason, required this.id, required this.at, required this.delta});
-  final String reason; // 'login'|'game'|'ticket-fee'|'ticket-win'|'ticket-refund'|'ad'|'season-grant'
+  final String reason; // 'login'|'game'|'ticket-fee'|'ticket-win'|'ticket-refund'|'ad'|'season-grant'|'checkin'|'campaign'
   final String id; // 幂等键：reason:ref；同 id 重复调用是 no-op
   final DateTime at;
   final int delta; // 期望变动：收入正、支出负

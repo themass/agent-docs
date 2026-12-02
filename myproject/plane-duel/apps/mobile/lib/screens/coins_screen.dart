@@ -63,6 +63,8 @@ class _CoinsScreenState extends State<CoinsScreen> {
         'ticket-win' => '门票局胜利',
         'ad-reward' => '广告奖励',
         'season-grant' => '赛季发放',
+        'checkin' => '每日打卡',
+        'campaign' => '闯关奖励',
         _ => reason,
       };
 

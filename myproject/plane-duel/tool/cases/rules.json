@@ -759,6 +759,66 @@
       }
     },
     {
+      "id": "coin-checkin-counts-to-net",
+      "fn": "applyCoin",
+      "input": {
+        "coins": {
+          "balance": 100,
+          "ledger": []
+        },
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 0,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 490
+        },
+        "op": {
+          "reason": "checkin",
+          "id": "checkin:7:2026-12-1",
+          "at": 1796090400000,
+          "delta": 40
+        }
+      },
+      "expect": {
+        "balance": 110,
+        "applied": 10,
+        "capped": true,
+        "netGain": 500
+      }
+    },
+    {
+      "id": "coin-campaign-exempt",
+      "fn": "applyCoin",
+      "input": {
+        "coins": {
+          "balance": 100,
+          "ledger": []
+        },
+        "daily": {
+          "day": "2026-12-1",
+          "loginDone": false,
+          "gameGrants": 0,
+          "ticketPlays": 0,
+          "adGrants": 0,
+          "netGain": 500
+        },
+        "op": {
+          "reason": "campaign",
+          "id": "campaign:7:1",
+          "at": 1796090400000,
+          "delta": 30
+        }
+      },
+      "expect": {
+        "balance": 130,
+        "applied": 30,
+        "capped": false,
+        "netGain": 500
+      }
+    },
+    {
       "id": "nick-trim-ctrl",
       "fn": "sanitize",
       "input": {

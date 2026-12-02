@@ -161,6 +161,15 @@ add('coin-cross-day-roll', 'applyCoin', { coins: coins(100), daily: daily('2026-
   const r = applyCoin(i.coins, i.daily, i.op)
   return { balance: r.coins.balance, applied: r.applied, capped: r.capped, netGain: r.daily.netGain }
 }, { balance: 105, applied: 5, capped: false, netGain: 5 })
+// 运营层新 reason（ops spec §5.1/§5.5）：打卡入净增封顶，闯关豁免
+add('coin-checkin-counts-to-net', 'applyCoin', { coins: coins(100), daily: daily('2026-12-1', { netGain: 490 }), op: { reason: 'checkin', id: 'checkin:7:2026-12-1', at: Date.parse('2026-12-01T10:00:00'), delta: 40 } }, (i) => {
+  const r = applyCoin(i.coins, i.daily, i.op)
+  return { balance: r.coins.balance, applied: r.applied, capped: r.capped, netGain: r.daily.netGain }
+}, { balance: 110, applied: 10, capped: true, netGain: 500 })
+add('coin-campaign-exempt', 'applyCoin', { coins: coins(100), daily: daily('2026-12-1', { netGain: 500 }), op: { reason: 'campaign', id: 'campaign:7:1', at: Date.parse('2026-12-01T10:00:00'), delta: 30 } }, (i) => {
+  const r = applyCoin(i.coins, i.daily, i.op)
+  return { balance: r.coins.balance, applied: r.applied, capped: r.capped, netGain: r.daily.netGain }
+}, { balance: 130, applied: 30, capped: false, netGain: 500 })
 
 // ---------------------------------------------------------- sanitize / nickAllowed
 add('nick-trim-ctrl', 'sanitize', { value: '  小\u0007明  ', fallback: '玩家' }, (i) => sanitizeNickname(i.value, i.fallback), '小明')
