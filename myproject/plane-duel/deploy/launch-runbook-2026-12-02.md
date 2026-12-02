@@ -127,11 +127,41 @@ wscat -c "wss://game.sspacee.com/vvv/api/game/ws"
 
 ## 5. jar 重发（要用 12-01 新代码时；V003 已先行）
 
+运营层（12-02）合并后重发 jar：V004（venue/preset/checkin/审计 + game_match 费用快照列）与
+V005（闯关目录/进度）没有自动迁移器，**先手工迁移、后换 jar**（新 jar 读不到表会整族
+UNSUPPORTED，见 protocol.md）。纪律同 §2（`docs/game/migration.md`：逐条、禁 `--force`、只碰 `game_*`；
+迁移脚本的种子 INSERT 不是 INSERT IGNORE —— 先看版本号，别重放）。
+
 ```bash
+# 1) 版本号闸门（同 §2）
+mysql -N -B -e "SELECT version_no FROM vpn.game_schema_version ORDER BY version_no"
+# 只到 3 → 依次执行（在有库访问权限的机器上，应用机或网关皆可）：
+mysql --default-character-set=utf8mb4 < vvv-game/src/main/resources/db/game/V004__operations.sql
+mysql --default-character-set=utf8mb4 < vvv-game/src/main/resources/db/game/V005__campaign.sql
+
+# 2) 校验（种子=现常量，行数定死）
+mysql -N -B -e "SELECT COUNT(*) FROM vpn.game_venue; SELECT COUNT(*) FROM vpn.game_rule_preset; SELECT COUNT(*) FROM vpn.game_campaign_level;"
+# 期望：36 / 4 / 20
+
+# 3) 换 jar
 cd /root/work/testserverV && git pull --ff-only
 mvn -q -DskipTests package
 # 现进程怎么起就怎么换；建议收编 systemd（模板见 myproject/plane-duel/deploy/README.md §1）
 ```
+
+**admin 面（§5.3）需要配置一行**：应用机 `secrets.properties` 加
+
+```
+game.admin.token=<新生成的随机 token，不落任何文档/仓库>
+```
+
+- 没这行 = 整个 `/api/game/v1/admin/**` 一律 `ADMIN_DISABLED`（未配置即关闭，安全默认）；
+  热读不重启（`AdminTokenSource` 每请求现读）。
+- 生成建议：`openssl rand -hex 32`，只写进 secrets 文件。
+- 调用手册：`myproject/plane-duel/docs/ops/admin-api.md`（curl 示例、审计查询）。
+
+V004/V005 先上、jar 后上也安全：老 jar 不认这些表（play 代码路径不查它们），
+只是运营层没开；反之新 jar 缺表才报错——所以顺序必须是 迁移 → jar。
 
 ## 6. 小程序（本机 + 微信后台）
 
