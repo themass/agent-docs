@@ -4,13 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>飞机对决</title>
-    <!-- §6.2 字族：Rajdhani 显示字（标题/数字/倒计时）+ Figtree 正文；preconnect 提速 -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Figtree:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <!-- §6.2 字族：Rajdhani 显示字（标题/数字/倒计时）+ Figtree 正文。
+         2026-12-02 perf：字体改 @fontsource 自托管（main.ts import），渲染阻塞的
+         外部字体样式表已拆——国内首屏会被它吊死（perf spec §A）。 -->
   </head>
   <body>
     <div id="app"></div>
