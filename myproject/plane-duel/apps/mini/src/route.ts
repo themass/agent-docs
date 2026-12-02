@@ -5,7 +5,7 @@
 import type { Capacity } from '@plane-duel/shared'
 import type { GameState } from './net/store'
 
-export type View = 'lobby' | 'zone' | 'waiting' | 'result' | 'place' | 'play'
+export type View = 'lobby' | 'zone' | 'waiting' | 'result' | 'place' | 'play' | 'campaign'
 
 type RouteState = Pick<GameState, 'table' | 'game' | 'playerId' | 'resultDismissed' | 'kicked'>
 
@@ -16,10 +16,17 @@ export function resultVisible(s: RouteState): boolean {
   return t.lastResult.ranking.some((r) => r.playerId === s.playerId)
 }
 
-export function routeView(s: RouteState, zone: Capacity | null): View {
+/**
+ * overlay 只在"无桌且不在专区"时生效（H5 大厅入口）；小程序走 navigateTo，
+ * 守卫调用一律不传 overlay（闯关页用 useAwayGuard）。进桌后桌流程永远优先。
+ */
+export function routeView(s: RouteState, zone: Capacity | null, overlay: 'none' | 'campaign' = 'none'): View {
   const t = s.table
   // 被踢后 store 已复位（table=null），这里显式锁定：绝不回牌桌
-  if (s.kicked || t === null) return zone === null ? 'lobby' : 'zone'
+  if (s.kicked || t === null) {
+    if (zone === null && overlay === 'campaign') return 'campaign'
+    return zone === null ? 'lobby' : 'zone'
+  }
   if (t.phase === 'waiting') return resultVisible(s) ? 'result' : 'waiting'
   if (s.game === null) return 'waiting'
   return s.game.phase === 'placing' ? 'place' : 'play'
@@ -38,4 +45,7 @@ export const ROUTES: Record<View, string> = {
   result: '/pages/result/result',
   place: '/pages/place/place',
   play: '/pages/duel/duel',
+  // 闯关是 navigateTo 出来的工具页（同 me/coins）：守卫不主动跳它，只有 campaign
+  // 页自己跳进来；ROUTES 收录它只为 Record 穷尽（awayGuard 不会 redirectTo 到这里）。
+  campaign: '/pages/campaign/campaign',
 }

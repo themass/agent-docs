@@ -6,8 +6,10 @@
  */
 import { computed, ref } from 'vue'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
-import { PRESETS, PRESET_LABELS, TICKETS, serverClock, type Capacity, type PresetId, type TicketId } from '@plane-duel/shared'
+import { PRESETS, PRESET_LABELS, serverClock, venueFee, type Capacity, type PresetId, type TicketId, type VenueView } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
+import { fetchVenues } from '../../net/api-mp'
+import { getVpnToken } from '../../net/socket-mp'
 import { botFillText, roomListRows } from '../../lobby-model'
 import { practiceRequest, ruleSummary } from '../../rule-editor-model'
 import { useRouteGuard } from '../../use-route-guard'
@@ -28,8 +30,23 @@ const TICKET_IDS = ['free', 'standard', 'advanced'] as const
 const TICKET_LABELS: Record<TicketId, string> = { free: '免费场', standard: '标准场', advanced: '高级场' }
 const capacityText = computed(() => (capacity.value === 2 ? '2 人对决' : `${capacity.value} 人混战`))
 
+// 门票价目表数据驱动（ops spec §5.2）：GET /venues 成功则按行取值，
+// 失败/旧 jar 保持 null → venueFee 回退常量（渲染与旧版逐字一致）。
+const venues = ref<readonly VenueView[] | null>(null)
+fetchVenues(getVpnToken())
+  .then((v) => {
+    venues.value = v
+    // 当前档被运营停用（行消失）：落回免费场，避免按钮点了没反应
+    if (ticket.value !== 'free' && venueFee(v, capacity.value, ticket.value) === null) ticket.value = 'free'
+  })
+  .catch(() => null)
+
 const ticket = ref<TicketId>('free')
-const canAfford = (id: TicketId) => s.coins >= TICKETS[id].fee
+const priceOf = (id: TicketId) => venueFee(venues.value, capacity.value, id)
+const canAfford = (id: TicketId) => {
+  const p = priceOf(id)
+  return p !== null && s.coins >= p.fee
+}
 
 /** 只认本专区的队列：在别的专区排队时，这里显示未排队 */
 const myQueue = computed(() => (s.queue && s.queue.capacity === capacity.value ? s.queue : null))
@@ -121,8 +138,8 @@ function goBack() {
         @tap="pickTicket(id)"
       >
         <text class="ticket-name">{{ TICKET_LABELS[id] }}</text>
-        <text class="ticket-price" :class="{ free: id === 'free' }">{{ id === 'free' ? '0' : `${TICKETS[id].fee} 币` }}</text>
-        <text v-if="id !== 'free'" class="ticket-sub muted">胜者 +{{ TICKETS[id].reward }}</text>
+        <text class="ticket-price" :class="{ free: id === 'free' }">{{ id === 'free' ? '0' : `${priceOf(id)?.fee ?? 0} 币` }}</text>
+        <text v-if="id !== 'free'" class="ticket-sub muted">胜者 +{{ priceOf(id)?.reward ?? 0 }}</text>
         <text v-else class="ticket-sub muted">随时可退</text>
       </view>
     </view>

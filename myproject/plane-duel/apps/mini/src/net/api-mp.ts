@@ -15,7 +15,7 @@
  * 与 testserverV WxMiniClientMock 对齐；线上后端不开 mock。
  */
 
-import type { Capacity, GameSummary, Mode, PresetId } from '@plane-duel/shared'
+import type { Capacity, CheckinView, GameSummary, Mode, PresetId, VenueView } from '@plane-duel/shared'
 import { API_BASE, VPN_TOKEN_KEY } from '../config'
 import { setItem } from './storage-mp'
 
@@ -87,6 +87,32 @@ export async function login(name: string, pwd: string, u: UniLike = uni): Promis
 export async function wxbind(token: string, code: string, u: UniLike = uni): Promise<void> {
   const body = await post(u, '/wxbind', { code }, token)
   if (body.errno !== 0) throw new Error(body.error ?? '绑定失败')
+}
+
+/** GET（带 Vpn-Token）；与 post 对称，运营层三个只读/写接口共用。 */
+function get(u: UniLike, path: string, token: string): Promise<JsonResult<unknown>> {
+  return request(u, { url: `${API_BASE}/api/game/v1${path}`, header: { 'Vpn-Token': token } })
+}
+
+// ---------------------------------------------------------------- 运营层（ops plan Task 11）
+
+/** GET /coins/checkin：打卡态；失败抛错（大厅打卡条拿不到就整条不渲染）。 */
+export async function fetchCheckin(token: string, u: UniLike = uni): Promise<CheckinView> {
+  return check<CheckinView>(await get(u, '/coins/checkin', token), '打卡状态拉取失败')
+}
+
+/** POST /coins/checkin：打卡；granted=0 是今日已打的幂等回包。 */
+export async function postCheckin(
+  token: string,
+  u: UniLike = uni,
+): Promise<{ granted: number; balance: number; streak: number; nextReward: number }> {
+  const body = await post(u, '/coins/checkin', {}, token)
+  return check<{ granted: number; balance: number; streak: number; nextReward: number }>(body, '打卡失败')
+}
+
+/** GET /venues：场地行（运营价）；旧 jar/未装配抛错 → 调用方回退打包常量。 */
+export async function fetchVenues(token: string, u: UniLike = uni): Promise<VenueView[]> {
+  return check<VenueView[]>(await get(u, '/venues', token), '场地目录拉取失败')
 }
 
 type MatchBrief = {

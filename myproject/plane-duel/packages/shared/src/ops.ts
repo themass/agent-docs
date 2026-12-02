@@ -5,6 +5,7 @@
  * （GameCampaignService.unlocked），本文件的 campaignGroups 只做同一口径的展示
  * 重算（严格顺序解锁：highestWon+1 可打），保证三端地图渲染逐位一致。
  */
+import { TICKETS, type TicketId } from './coins'
 
 // ---------------------------------------------------------------- 场地（§5.2）
 
@@ -65,6 +66,24 @@ export type CampaignGroup = { chapter: number; items: CampaignItem[] }
 
 /** store/AppShell 层的闯关缓存（campaign.state evt data 原样） */
 export type CampaignSnapshot = { levels: CampaignStateView[]; next: number }
+
+// ---------------------------------------------------------------- 门票显示模型（Task 10/11 共用）
+
+export type TicketPrice = { fee: number; reward: number }
+
+/**
+ * Zone 门票三档的取价：venues=null（旧 jar / 拉取失败）逐值回退 TICKETS 打包常量，
+ * 渲染与改动前一致；venues 已载入但 (capacity,ticket) 无启用行 = 运营停用 → null（禁用）。
+ */
+export function venueFee(
+  venues: readonly VenueView[] | null,
+  capacity: number,
+  ticket: TicketId,
+): TicketPrice | null {
+  if (venues === null) return { fee: TICKETS[ticket].fee, reward: TICKETS[ticket].reward }
+  const row = venues.find((v) => v.capacity === capacity && v.ticket === ticket)
+  return row ? { fee: row.fee, reward: row.reward } : null
+}
 
 /**
  * 关卡地图分组：章按关卡列表的首现顺序成组；三态判定与服务端严格解锁同口径——

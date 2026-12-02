@@ -9,6 +9,7 @@
 import { reactive } from 'vue'
 import type {
   Capacity,
+  CampaignSnapshot,
   CoinEntry,
   CoinReason,
   DailyState,
@@ -52,6 +53,9 @@ export type GameState = {
   coinLedger: { balance: number; entries: CoinEntry[]; daily: DailyState; at: number } | null
   /** 结算页金币提示（完成局 +5 / 门票 +80 等）；新一局清除 */
   coinFlash: { delta: number; reason: CoinReason } | null
+  // ---------- 运营层（ops spec §5.5） ----------
+  /** 闯关进度缓存（campaign.state）；null = 尚未收到（旧 jar 永远 null，入口隐藏） */
+  campaign: CampaignSnapshot | null
 }
 
 const initial = (): GameState => ({
@@ -72,6 +76,7 @@ const initial = (): GameState => ({
   coins: 0,
   coinLedger: null,
   coinFlash: null,
+  campaign: null,
 })
 
 const ERROR_TEXT: Record<string, string> = {
@@ -301,6 +306,9 @@ export function createGameStore() {
         return
       case 'error':
         state.error = errorText(m.code)
+        return
+      case 'campaignState':
+        state.campaign = { levels: m.levels, next: m.next }
         return
     }
   }

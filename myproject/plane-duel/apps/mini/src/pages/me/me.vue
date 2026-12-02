@@ -48,7 +48,7 @@ onShow(() => {
   if (tab.value === 'rank' && stale.value) refreshRank()
 })
 
-const MODE_TEXT = { duel: '对决', melee: '混战' } as const
+const MODE_TEXT = { duel: '对决', melee: '混战', campaign: '闯关' } as const
 const PRESET_TEXT: Record<string, string> = { beginner: '入门', standard: '标准', advanced: '进阶', expert: '高手' }
 
 function timeText(at: number): string {

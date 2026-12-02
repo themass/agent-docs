@@ -3,7 +3,8 @@
  * wxbind 带 Vpn-Token 头、errno!==0 抛中文文案。
  */
 import { describe, it, expect, beforeEach } from 'vitest'
-import { wxLogin, login, wxbind, fetchRecent, type UniLike } from '../src/net/api-mp'
+import { wxLogin, login, wxbind, fetchRecent, fetchCheckin, postCheckin, fetchVenues, type UniLike } from '../src/net/api-mp'
+import { venueFee } from '@plane-duel/shared'
 
 type Captured = { url: string; method?: string; header?: Record<string, string>; data?: string }
 
@@ -88,5 +89,47 @@ describe('fetchRecent', () => {
     const list = await fetchRecent('tk', 10, u)
     expect(list[0]).toEqual({ id: 't1:g1', at: 100, mode: 'duel', preset: 'standard', capacity: 2, rank: 1, withBots: false, win: true, hits: 6, delta: 1 })
     expect(list[1].withBots).toBe(true) // scoring=0 ⇔ 有电脑参与
+  })
+})
+
+describe('运营层接口（ops plan Task 11）', () => {
+  it('fetchCheckin：GET /coins/checkin 带 Vpn-Token，返回 CheckinView', async () => {
+    const u = new FakeReq((c) => {
+      expect(c.url).toBe('https://api.sspacee.com/vvv/api/game/v1/coins/checkin')
+      expect(c.method).toBeUndefined()
+      expect(c.header?.['Vpn-Token']).toBe('tk')
+      return { errno: 0, data: { streak: 2, canCheckin: true, nextReward: 40 }, error: null }
+    })
+    expect(await fetchCheckin('tk', u)).toEqual({ streak: 2, canCheckin: true, nextReward: 40 })
+  })
+
+  it('postCheckin：POST 同 url，返回 {granted,balance,streak,nextReward}', async () => {
+    const u = new FakeReq((c) => {
+      expect(c.method).toBe('POST')
+      expect(c.url).toBe('https://api.sspacee.com/vvv/api/game/v1/coins/checkin')
+      expect(c.header?.['Vpn-Token']).toBe('tk')
+      return { errno: 0, data: { granted: 40, balance: 320, streak: 3, nextReward: 50 }, error: null }
+    })
+    expect(await postCheckin('tk', u)).toEqual({ granted: 40, balance: 320, streak: 3, nextReward: 50 })
+  })
+
+  it('fetchVenues：GET /venues 返回行；errno!==0（UNSUPPORTED）抛错 → 调用方回退常量', async () => {
+    const row = { capacity: 2, preset: 'standard', ticket: 'standard', label: '标准', fee: 55, reward: 90 }
+    const ok = new FakeReq(() => ({ errno: 0, data: [row], error: null }))
+    expect(await fetchVenues('tk', ok)).toEqual([row])
+    const off = new FakeReq(() => ({ errno: 40300, data: null, error: '运营目录未装配' }))
+    await expect(fetchVenues('tk', off)).rejects.toThrow('运营目录未装配')
+  })
+})
+
+describe('venueFee 回退（与 H5 同一 shared 实现）', () => {
+  const rows = [
+    { capacity: 2, preset: 'standard', ticket: 'standard', label: '标准', fee: 55, reward: 90 },
+    { capacity: 2, preset: 'expert', ticket: 'advanced', label: '高级', fee: 110, reward: 170 },
+  ]
+  it('venues=null 回退 TICKETS；有行用行值；无行（停用）null', () => {
+    expect(venueFee(null, 2, 'standard')).toEqual({ fee: 50, reward: 80 })
+    expect(venueFee(rows, 2, 'standard')).toEqual({ fee: 55, reward: 90 })
+    expect(venueFee(rows, 2, 'free')).toBeNull()
   })
 })

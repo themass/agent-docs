@@ -4,10 +4,12 @@
  * 与 H5 Lobby 同语义；上次选择持久化在 uni storage（换设备回 2 人）。
  * 金币明细 / 个人战绩 / 段位榜入口跳 Task 21 的页面。
  */
-import { computed, ref } from 'vue'
-import { TIERS, sanitizeNickname, starCap } from '@plane-duel/shared'
+import { computed, onMounted, ref } from 'vue'
+import { checkinBarText, TIERS, sanitizeNickname, starCap, type CheckinView } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
+import { fetchCheckin, postCheckin } from '../../net/api-mp'
 import { getItem, setItem } from '../../net/storage-mp'
+import { VPN_TOKEN_KEY } from '../../config'
 import { useRouteGuard } from '../../use-route-guard'
 
 const { store, socket } = ensureSession()
@@ -77,6 +79,31 @@ const starList = computed(() => {
   const cap = starCap(s.profile.rank.tier)
   return Array.from({ length: cap }, (_, i) => i + 1 <= s.profile!.rank.stars)
 })
+
+// 打卡条（ops spec §5.1）：与 H5 Lobby 同语义——拉不到整条不渲染，点击即打卡
+const checkin = ref<CheckinView | null>(null)
+const checkingIn = ref(false)
+onMounted(() => {
+  fetchCheckin(getItem(VPN_TOKEN_KEY))
+    .then((v) => (checkin.value = v))
+    .catch(() => (checkin.value = null))
+})
+async function doCheckin() {
+  if (checkingIn.value || checkin.value === null || !checkin.value.canCheckin) return
+  checkingIn.value = true
+  try {
+    const r = await postCheckin(getItem(VPN_TOKEN_KEY))
+    s.coins = r.balance
+    checkin.value = { streak: r.streak, canCheckin: false, nextReward: r.nextReward }
+  } catch {
+    // 服务端幂等，再点一次安全
+  } finally {
+    checkingIn.value = false
+  }
+}
+function openCampaign() {
+  uni.navigateTo({ url: '/pages/campaign/campaign' })
+}
 </script>
 
 <template>
@@ -96,6 +123,17 @@ const starList = computed(() => {
         <text class="num">{{ s.coins }}</text>
         <text class="go">›</text>
       </view>
+    </view>
+
+    <!-- 打卡条（ops §5.1）：topbar 与段位卡之间；服务端态拿不到就不渲染 -->
+    <view
+      v-if="checkin !== null"
+      class="checkin-bar"
+      :class="{ done: !checkin.canCheckin }"
+      @tap="doCheckin"
+    >
+      <text class="ck-mark">{{ checkin.canCheckin ? '📅' : '✅' }}</text>
+      <text class="ck-text">{{ checkinBarText(checkin) }}</text>
     </view>
 
     <view v-if="s.profile" class="rank-card">
@@ -125,6 +163,12 @@ const starList = computed(() => {
         <text class="zone-title">好友房</text>
         <text class="zone-sub muted">6 位房号 · 和朋友开黑</text>
         <text class="zone-go">{{ roomOpen ? '⌄' : '›' }}</text>
+      </view>
+      <!-- 闯关入口（ops §5.5） -->
+      <view class="zone-card" @tap="openCampaign">
+        <text class="zone-title">闯关</text>
+        <text class="zone-sub muted">打电脑 · 一关一关解锁</text>
+        <text class="zone-go">›</text>
       </view>
     </view>
 
@@ -182,6 +226,26 @@ const starList = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 .go {
+  color: $pd-ink-soft;
+}
+/* 打卡条（ops §5.1）：扁卡片，可点时 accent 描边 */
+.checkin-bar {
+  display: flex;
+  align-items: center;
+  gap: $pd-space-2;
+  padding: $pd-space-2 $pd-space-4;
+  border-radius: $pd-radius-button;
+  border: 1px solid $pd-accent;
+  background: $pd-bg-card;
+}
+.checkin-bar.done {
+  border-color: $pd-grid-line;
+}
+.ck-text {
+  font-size: 26rpx;
+  color: $pd-ink;
+}
+.checkin-bar.done .ck-text {
   color: $pd-ink-soft;
 }
 .rank-card {

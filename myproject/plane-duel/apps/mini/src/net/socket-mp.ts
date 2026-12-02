@@ -191,6 +191,8 @@ export function fromEvt(evt: string, d: AnyJson, auth: { authed: boolean }): Ser
       const ledger = (d.ledger ?? []).map((e: AnyJson) => ({ id: e.entryKey, at: e.atMs, delta: e.delta, reason: e.reason }))
       return [{ type: 'coins', balance: d.balance, ledger, daily: null } as unknown as ServerMessage]
     }
+    case 'campaign.state':
+      return [{ type: 'campaignState', levels: d.levels ?? [], next: d.next ?? 0 }]
     case 'error':
       return [{ type: 'error', code: mapErrorCode(d.code, d.message ?? ''), message: d.message }]
     default:
