@@ -68,9 +68,12 @@ woff2 具体子集生成命令（fonttools/pyftsubset 或 Google 抓取）；rAF
 
 ## 6. 实现注记（2026-12-02，实施时定夺）
 
-- **字体走 @fontsource 自托管**（`@fontsource/rajdhani` + `@fontsource/figtree`，vite 打包），
-  不用 §4 提的 pyftsubset 手工子集：可复现构建、零外部命令，体积差异对本项目可忽略
-  （只 import 在用的 400/600/700 三档，500 未引用不装）。
+- **字体自托管走「woff2 入库 + 手写 @font-face」**（终审修正）：初版用 @fontsource import，
+  但它给不了 §4 要求的两样——preload（npm 路径在 CSS 解析后才发现字体）和 size-adjust 回退
+  度量。现 latin 子集 4 个 woff2（含 OFL）入库 apps/client/public/fonts/，@font-face 在
+  styles.css，度量全部 fontTools 实测（Rajdhani x-height .51 vs Avenir Next Condensed .523
+  → size-adjust 97.5%；回退 face 要 PostScript 名 Chrome 才解析——浏览器实测族名会落到系统字）。
+  仍不用 pyftsubset：@fontsource 的 latin 子集就是现成裁剪。
 - **Countdown 保持 250ms interval**，不切 rAF：读秒粒度 1s，250ms 足够跟手且小程序端
   无 rAF 对等物，三端口径统一优先。
 - **serverNowMs 走信封级字段**（GameEnvelopeCodec.encode 6 参重载），不在每个 evt data 里
