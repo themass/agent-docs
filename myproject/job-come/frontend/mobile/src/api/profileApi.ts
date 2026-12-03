@@ -78,25 +78,6 @@ export function updateProfilePayload(
   });
 }
 
-/**
- * Save the contact block and summary. The server takes the whole payload and checks
- * expected_version, so the untouched sections are sent back as they came and a stale write
- * is refused (409) instead of overwriting a newer copy from another device.
- */
-export function updateProfileContact(
-  profileId: string,
-  profile: Profile,
-  contact: { name: string; email: string; phone: string; location: string },
-  summary: string,
-): Promise<Profile> {
-  const payload: ProfilePayload = {
-    ...profile.payload,
-    contact: { ...profile.payload.contact, ...contact },
-    summary: summary.trim() || null,
-  };
-  return updateProfilePayload(profileId, payload, profile.version);
-}
-
 export function activateProfile(id: string): Promise<Profile> {
   return apiRequest<Profile>(`/profiles/${encodeURIComponent(id)}/activate`, { method: 'POST' });
 }

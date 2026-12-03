@@ -1,109 +1,209 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { getProfile, updateProfileContact, type Profile } from '../../api/profileApi';
+import { Alert, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { usePreventRemove, Stack, router, useLocalSearchParams } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import { Button, Dialog, Portal, Text as PaperText } from 'react-native-paper';
+import { ApiError } from '../../api/client';
+import { getProfile, updateProfilePayload, type Profile } from '../../api/profileApi';
+import {
+  acknowledgeSave, cleanProfileDraft, createProfileDraft, draftIsDirty, newEntityId,
+  receiveProfile, samePayload, type ProfileDraft,
+} from '../../profile/profileDraft';
+import {
+  ContactFields, EducationEditor, ExperienceEditor, ProjectEditor, SkillEditor, SummaryField,
+} from '../../components/ProfileEditorSections';
 import { useAuth } from '../../auth/AuthProvider';
 import { theme } from '../../theme';
 
+/**
+ * Full-payload profile editor. The previous version only touched name/email/phone/location/
+ * summary, which is why the user saw "修改档案怎么内容是空的" — everything a resume is made of
+ * (experiences, projects, education, skills) was unreachable on the phone. The server takes the
+ * whole payload back with `expected_version`, so untouched sections travel through `draft.payload`
+ * untouched, and a stale write is refused (409 version_conflict) instead of overwriting a newer
+ * copy from another device.
+ */
 export default function ResumeEditRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { activeProfileId } = useAuth();
   const profileId = id ?? activeProfileId ?? '';
 
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [draft, setDraft] = useState<ProfileDraft | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', email: '', phone: '', location: '', summary: '' });
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [conflictProfile, setConflictProfile] = useState<Profile | null>(null);
+
+  const dirty = draft ? draftIsDirty(draft) : false;
 
   const load = useCallback(async () => {
     if (!profileId) return;
     try {
       const detail = await getProfile(profileId);
-      // Every state change lands after an await: an effect that sets state synchronously
-      // cascades renders, and this rule is what keeps the first frame from flashing.
       setLoadError(null);
-      setProfile(detail);
-      setForm({
-        name: detail.payload.contact.name ?? '', email: detail.payload.contact.email ?? '',
-        phone: detail.payload.contact.phone ?? '', location: detail.payload.contact.location ?? '',
-        summary: detail.payload.summary ?? '',
-      });
+      setDraft((current) => current ? receiveProfile(current, detail) : createProfileDraft(detail));
     } catch (cause) { setLoadError(cause instanceof Error ? cause.message : '暂时无法读取档案。'); }
     finally { setLoading(false); }
   }, [profileId]);
 
-  // Deferred to a timer, not called inline: the rule this repo already uses for fetch-on-mount
-  // screens. An inline call has the effect set state before React has painted the first frame.
   useEffect(() => {
     const timer = setTimeout(() => { void load(); }, 0);
     return () => clearTimeout(timer);
   }, [load]);
 
-  const dirty = profile ? (
-    form.name !== (profile.payload.contact.name ?? '') || form.email !== (profile.payload.contact.email ?? '')
-    || form.phone !== (profile.payload.contact.phone ?? '') || form.location !== (profile.payload.contact.location ?? '')
-    || form.summary !== (profile.payload.summary ?? '')
-  ) : false;
+  const patchPayload = useCallback((fn: (payload: NonNullable<ProfileDraft>['payload']) => NonNullable<ProfileDraft>['payload']) => {
+    setDraft((current) => current ? { ...current, payload: fn(current.payload) } : current);
+    setSaveError(null);
+  }, []);
 
-  async function save() {
-    if (!profile || !dirty) return;
-    setSaveError(null); setBusy(true);
+  async function save(withVersion: number) {
+    if (!draft || !dirty) return;
+    setSaveError(null);
+    setBusy(true);
+    const submitted = cleanProfileDraft(draft.payload);
     try {
-      await updateProfileContact(profileId, profile, { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), location: form.location.trim() }, form.summary);
+      const saved = await updateProfilePayload(draft.base.id, submitted, withVersion);
+      const next = acknowledgeSave(draft, submitted, saved);
+      setDraft(next);
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.back();
-    } catch (cause) { setSaveError(cause instanceof Error ? cause.message : '保存失败，请重试。'); }
-    finally { setBusy(false); }
+    } catch (cause) {
+      if (cause instanceof ApiError && (cause.status === 409 || cause.code === 'version_conflict')) {
+        // The profile moved while we were typing (another device, the web app, or the agent).
+        // A read may also re-sign the photo URL — that is not a real edit, so adopt it and
+        // retry once instead of frightening the user over a changed link.
+        const latest = await getProfile(profileId).catch(() => null);
+        if (latest && !samePayload(latest.payload, cleanProfileDraft(draft.payload))) {
+          const adopted = receiveProfile(draft, latest);
+          if (!adopted.conflict) {
+            setDraft(adopted);
+            void save(adopted.base.version);
+            return;
+          }
+        }
+        setConflictProfile(latest ?? draft.conflict);
+      } else {
+        setSaveError(cause instanceof Error ? cause.message : '保存失败，请重试。');
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      }
+    } finally { setBusy(false); }
   }
+
+  function adoptLatest() {
+    const source = conflictProfile ?? draft?.conflict ?? draft?.base ?? null;
+    if (!source) return;
+    setDraft(createProfileDraft(source));
+    setConflictProfile(null);
+    setSaveError(null);
+  }
+
+  // Typed-then-abandoned is the loss the web app guards against; the phone equivalent is the
+  // back gesture, not a beforeunload.
+  usePreventRemove(dirty && !busy, ({ repeat }) => {
+    Alert.alert('放弃未保存的修改？', '你改的内容还没有保存到档案。', [
+      { text: '继续编辑', style: 'cancel' },
+      {
+        text: '放弃修改', style: 'destructive',
+        onPress: () => {
+          if (!draft) return;
+          setDraft((current) => current ? createProfileDraft(current.conflict ?? current.base) : current);
+          repeat();
+        },
+      },
+    ]);
+  });
 
   return <>
     <Stack.Screen options={{ headerShown: true, title: '修改档案', headerBackTitle: '返回' }} />
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在读取档案…</Text></View> : null}
-        {!loading && loadError ? <View style={styles.notice}><Text style={styles.noticeText}>{loadError}</Text><Pressable accessibilityRole="button" onPress={() => { setLoading(true); void load(); }} style={styles.linkButton}><Text style={styles.linkText}>重试</Text></Pressable></View> : null}
-        {profile ? <>
-          <Text style={styles.hint}>改动保存后立即生效，导出简历时使用最新内容。</Text>
-          <Field label="姓名" value={form.name} onChangeText={(v) => setForm((f) => ({ ...f, name: v }))} maxLength={128} />
-          <Field label="邮箱" value={form.email} onChangeText={(v) => setForm((f) => ({ ...f, email: v }))} keyboardType="email-address" autoCapitalize="none" maxLength={254} />
-          <Field label="电话" value={form.phone} onChangeText={(v) => setForm((f) => ({ ...f, phone: v }))} keyboardType="phone-pad" maxLength={64} />
-          <Field label="所在地" value={form.location} onChangeText={(v) => setForm((f) => ({ ...f, location: v }))} maxLength={128} />
-          <Text style={styles.label}>个人概述</Text>
-          <TextInput style={[styles.input, styles.textArea]} multiline value={form.summary} onChangeText={(v) => setForm((f) => ({ ...f, summary: v }))} placeholder="一段话说明你的方向和最重要的成果" placeholderTextColor="#98A2B3" textAlignVertical="top" />
+        {loading ? <View style={styles.loading}><Text style={styles.muted}>正在读取档案…</Text></View> : null}
+        {!loading && loadError ? <View style={styles.notice}><Text style={styles.noticeText}>{loadError}</Text><Button mode="text" onPress={() => { setLoading(true); void load(); }}>重试</Button></View> : null}
+        {!loading && draft ? <>
+          <Text style={styles.hint}>改动保存后立即生效，优化和导出使用最新内容。空白行保存时会自动去掉。</Text>
+          <ContactFields payload={draft.payload} patch={patchPayload} />
+          <SummaryField payload={draft.payload} patch={patchPayload} />
+          <ExperienceEditor
+            payload={draft.payload}
+            patch={patchPayload}
+            onAdd={() => patchPayload((p) => ({
+              ...p,
+              experiences: [{
+                id: newEntityId('exp'), company: '', title: '', start_date: '', end_date: null,
+                location: null, scope: null, highlights: [''], skills: [],
+              }, ...(p.experiences ?? [])],
+            }))}
+          />
+          <ProjectEditor
+            payload={draft.payload}
+            patch={patchPayload}
+            onAdd={() => patchPayload((p) => ({
+              ...p,
+              projects: [...(p.projects ?? []), {
+                id: newEntityId('proj'), name: '', role: null, start_date: null, end_date: null,
+                description: null, scope: null, highlights: [''],
+              }],
+            }))}
+          />
+          <EducationEditor
+            payload={draft.payload}
+            patch={patchPayload}
+            onAdd={() => patchPayload((p) => ({
+              ...p,
+              education: [...(p.education ?? []), {
+                id: newEntityId('edu'), school: '', degree: null, major: null,
+                start_date: null, end_date: null,
+              }],
+            }))}
+          />
+          <SkillEditor
+            payload={draft.payload}
+            patch={patchPayload}
+            onAdd={() => patchPayload((p) => ({ ...p, skills: [...(p.skills ?? []), { name: '', level: null, evidence: [] }] }))}
+          />
           {saveError ? <View style={styles.notice}><Text style={styles.noticeText}>{saveError}</Text></View> : null}
-          <Pressable accessibilityRole="button" disabled={!dirty || busy} onPress={() => void save()} style={[styles.primary, (!dirty || busy) && styles.dim]}>
-            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>保存修改</Text>}
-          </Pressable>
-          <View style={styles.tipRow}><Ionicons name="sparkles-outline" size={16} color={theme.colors.muted} /><Text style={styles.tip}>想让描述更有力？用「优化简历」生成拔高稿，或在求职教练对话里让 AI 帮你改。</Text></View>
+          <Button
+            mode="contained"
+            style={styles.saveButton}
+            buttonColor={theme.colors.primary}
+            disabled={!dirty || busy}
+            loading={busy}
+            onPress={() => void save(draft!.base.version)}
+          >
+            {busy ? '正在保存…' : '保存修改'}
+          </Button>
+          <View style={styles.tipRow}><Text style={styles.tip}>想让描述更有力？用「优化并下载」生成拔高稿，或在简历教练对话里让 AI 帮你改。</Text></View>
         </> : null}
       </ScrollView>
+      <Portal>
+        <Dialog visible={conflictProfile !== null} onDismiss={() => setConflictProfile(null)}>
+          <Dialog.Title>档案已在他处更新</Dialog.Title>
+          <Dialog.Content>
+            <PaperText style={styles.conflictText}>
+              这份档案在你编辑期间被更新过（可能是网页端、简历教练或另一台设备）。你的修改仍保留在这里，还没有发送。
+            </PaperText>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setConflictProfile(null)}>先继续编辑</Button>
+            <Button onPress={() => adoptLatest()}>载入最新并放弃我的修改</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </KeyboardAvoidingView>
-  </>;
-}
-
-function Field({ label, value, onChangeText, ...rest }: { label: string; value: string; onChangeText: (v: string) => void } & React.ComponentProps<typeof TextInput>) {
-  return <>
-    <Text style={styles.label}>{label}</Text>
-    <TextInput style={styles.input} value={value} onChangeText={onChangeText} {...rest} />
   </>;
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: theme.colors.background },
   content: { padding: 20, paddingBottom: 40 },
-  loading: { alignItems: 'center', gap: 10, paddingVertical: 50 },
-  hint: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, marginBottom: 4 },
-  label: { color: theme.colors.ink, fontSize: 12, fontWeight: '700', marginTop: 14, marginBottom: 6 },
-  input: { minHeight: 46, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 12, paddingHorizontal: 12, color: theme.colors.ink, fontSize: 14, backgroundColor: theme.colors.surface },
-  textArea: { minHeight: 130, padding: 12, lineHeight: 21 },
-  primary: { minHeight: 50, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.primary, borderRadius: 13, marginTop: 22 },
-  primaryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' }, dim: { opacity: 0.55 },
-  notice: { backgroundColor: '#FEF3F2', borderRadius: 12, padding: 12, marginTop: 14, gap: 8 },
+  loading: { alignItems: 'center', paddingVertical: 50 },
+  hint: { color: theme.colors.muted, fontSize: 12.5, lineHeight: 19, marginBottom: 6 },
+  saveButton: { marginTop: 24, minHeight: 50 },
+  notice: { backgroundColor: '#FEF3F2', borderRadius: 12, padding: 12, marginTop: 14, gap: 6 },
   noticeText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
-  linkButton: { alignSelf: 'flex-start' }, linkText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' },
   tipRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginTop: 18 },
   tip: { flex: 1, color: theme.colors.muted, fontSize: 12, lineHeight: 18 },
+  conflictText: { color: theme.colors.ink, fontSize: 13, lineHeight: 20 },
   muted: { color: theme.colors.muted, fontSize: 12 },
 });
