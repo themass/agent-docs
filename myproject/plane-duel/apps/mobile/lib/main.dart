@@ -187,12 +187,18 @@ class _ShellState extends State<_Shell> {
     final pages = [
       LobbyScreen(
         app: widget.app,
-        onZone: (preset) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ZoneScreen(app: widget.app, preset: preset))),
+        // push 的路由必须自带 Scaffold：无 Scaffold 的裸 ListView 页面透明，
+        // 转场下面未重绘的区域渲染成黑（2026-12-03 真机实测踩过）。
+        onZone: (preset) => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => Scaffold(body: SafeArea(child: ZoneScreen(app: widget.app, preset: preset)))),
+        ),
         onCampaign: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CampaignScreen(app: widget.app))),
       ),
       MeScreen(
         app: widget.app,
-        onCoins: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CoinsScreen(app: widget.app))),
+        onCoins: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => Scaffold(body: SafeArea(child: CoinsScreen(app: widget.app)))),
+        ),
       ),
       _MoreScreen(app: widget.app),
     ];
