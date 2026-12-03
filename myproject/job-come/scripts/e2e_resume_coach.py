@@ -244,7 +244,15 @@ def coach_request(company: str, bullet: str) -> str:
     )
 
 
-NUDGE_REQUEST = "请直接调用 jc_profile_patch 把刚才那处修改提出来，我要在确认卡上看 diff。"
+#: When the coach refuses to rewrite without new facts it is behaving correctly: it must
+#: not invent a candidate's work. A real user answers its question, so this message is
+#: that answer — concrete work from the persona's own background (the 1.2 亿 volume is
+#: already in the paste), which gives the coach grounded material and a confirm card.
+NUDGE_REQUEST = (
+    "我补充事实：这条要点背后我具体做的是特征处理与实时推理链路——把离线特征迁到在线特征服务，"
+    "特征生效从 T+1 缩短到分钟级，误拒率下降约 8%，模型在日均 1.2 亿条事件上实时打分。"
+    "这些就是我本人做的工作。请据此把这条要点改写具体，并直接提交修改，我要在确认卡上看 diff。"
+)
 
 
 def register_test_account(api: JcClient, tag: str) -> tuple[str, str]:
