@@ -277,7 +277,7 @@ class Premises:
 
     def __init__(self, exclude_prefixes=()):
         self.exclude = tuple(exclude_prefixes)
-        self.files = [f for f in sorted(POETRY_SQL_DIR.glob('V0*.sql'))
+        self.files = [f for f in sorted(POETRY_SQL_DIR.glob('V*.sql'))
                       if not f.name.startswith(self.exclude)]
 
     def excerpt(self, needle):
