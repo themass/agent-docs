@@ -1,0 +1,2024 @@
+{
+ "snapshot_date": "2026-12-03",
+ "note": "本账由 snapshot_ledger.py 对当位在 /tmp/src-dl 的快照生成；成员表+字节哈希全落盘，再漂可逐文件对账。旧生成器的 295 断言是 11-24 冻结账，不回填。",
+ "expect": {
+  "ws": 320,
+  "qts": 118,
+  "tj": 75
+ },
+ "ws_poems": [
+  {
+   "title": "賊退示官吏",
+   "file": "賊退示官吏.txt",
+   "chars": 481,
+   "sha256": "521473e9d537b8a91fc9df9bac5117b737037ba1c574a2e6bfd2aa7345b12159"
+  },
+  {
+   "title": "同從弟南齋翫月憶山陰崔少府",
+   "file": "同從弟南齋翫月憶山陰崔少府.txt",
+   "chars": 311,
+   "sha256": "89057bfd52d597390f272e4317d1fb0e2091ac768f0fea68fe94d63797d5d1aa"
+  },
+  {
+   "title": "送綦毋潛落第還鄉",
+   "file": "送綦毋潛落第還鄉.txt",
+   "chars": 429,
+   "sha256": "55fea1d972b328646e41d2611902253224c20b8b4bcf62ee3ce57d5615f4739a"
+  },
+  {
+   "title": "送別 (下馬飲君酒)",
+   "file": "送別__下馬飲君酒_.txt",
+   "chars": 300,
+   "sha256": "986653fbc6d83e2174a6f515902471b284923a3f5f309b8d3523f5dfb778c38d"
+  },
+  {
+   "title": "青谿",
+   "file": "青谿.txt",
+   "chars": 327,
+   "sha256": "d03e4933157bcd68ee46aa0b90a5de6c96dffcab91629669fb5059cc86586c86"
+  },
+  {
+   "title": "渭川田家",
+   "file": "渭川田家.txt",
+   "chars": 314,
+   "sha256": "d89d394cb0d6f9d5d1fec37ced00a56893e84620a568cd128ea00664e5b3b916"
+  },
+  {
+   "title": "西施詠",
+   "file": "西施詠.txt",
+   "chars": 393,
+   "sha256": "86c279e60efe85ef0a12112ee957144fe2d847c6c70ee265c62ccd64567398e3"
+  },
+  {
+   "title": "與高適薛據登慈恩寺浮圖",
+   "file": "與高適薛據登慈恩寺浮圖.txt",
+   "chars": 365,
+   "sha256": "53e8d1f179ef22a312449bd06415ec2b3380c2e9f238eb9de39be712cc53d9ec"
+  },
+  {
+   "title": "下終南山過斛斯山人宿置酒",
+   "file": "下終南山過斛斯山人宿置酒.txt",
+   "chars": 383,
+   "sha256": "ed15e2beab4aa83ea8ab1abdce48438677a13947e81ee478aea451edee3a9701"
+  },
+  {
+   "title": "月下獨酌 (花間一壺酒)",
+   "file": "月下獨酌__花間一壺酒_.txt",
+   "chars": 411,
+   "sha256": "258060a7f39361f671f785c357c45556ba610224054ee6961ed0cbaca8dda18d"
+  },
+  {
+   "title": "春思 (李白)",
+   "file": "春思__李白_.txt",
+   "chars": 349,
+   "sha256": "beeac0f6e8cbac94c35ee60f845f1cdff794fc66dedd43988b39a3aaf05143dc"
+  },
+  {
+   "title": "望嶽 (岱宗夫如何)",
+   "file": "望嶽__岱宗夫如何_.txt",
+   "chars": 398,
+   "sha256": "624a3b55631c3c8443455192d088b11eca0875ccf0e7593c790c51b97036bed2"
+  },
+  {
+   "title": "贈衛八處士",
+   "file": "贈衛八處士.txt",
+   "chars": 580,
+   "sha256": "86fb077c53883ceb0503d9a24d7c02c58fc4a4cb73dcc884465c2968c92c9cad"
+  },
+  {
+   "title": "佳人 (杜甫)",
+   "file": "佳人__杜甫_.txt",
+   "chars": 419,
+   "sha256": "d07ba15d04f57fae2a07ae7590691126fac6aecde3ce289c3be20200fef0f06f"
+  },
+  {
+   "title": "夢李白 (死別已吞聲)",
+   "file": "夢李白__死別已吞聲_.txt",
+   "chars": 401,
+   "sha256": "1fd06ca5e03e121c034787e013469d5b3cedf535a5d820ce34774795a17e0d54"
+  },
+  {
+   "title": "夢李白 (浮雲終日行)",
+   "file": "夢李白__浮雲終日行_.txt",
+   "chars": 379,
+   "sha256": "8db44a3da172e5baa4260459852804928080286333513de0357346e48ce2eead"
+  },
+  {
+   "title": "秋登蘭山寄張五",
+   "file": "秋登蘭山寄張五.txt",
+   "chars": 417,
+   "sha256": "3f96aeae38cc283c508e46e4d118cc3efb241f3d337070281dfefd461d2c9d11"
+  },
+  {
+   "title": "夏日南亭懷辛大",
+   "file": "夏日南亭懷辛大.txt",
+   "chars": 335,
+   "sha256": "a539b2988aa47a7718aab9597968411807db96d9d63f485de6549d4228c2fa1f"
+  },
+  {
+   "title": "宿業師山房待丁大不至",
+   "file": "宿業師山房待丁大不至.txt",
+   "chars": 300,
+   "sha256": "2607e0bcf72c61f6850f0c47dc27a03b50c820a0ec445aa800c7350f5889934c"
+  },
+  {
+   "title": "尋西山隱者不遇",
+   "file": "尋西山隱者不遇.txt",
+   "chars": 399,
+   "sha256": "88e0232827bda31b462b9845f0a2e6d935eb64e6d99c9add320a7ff8387109c2"
+  },
+  {
+   "title": "晨詣超師院讀禪經",
+   "file": "晨詣超師院讀禪經.txt",
+   "chars": 338,
+   "sha256": "61a70e08efcf1dd8c3427ae3436324f5e90ea8944a80f1fa41b492fb51ca8647"
+  },
+  {
+   "title": "溪居",
+   "file": "溪居.txt",
+   "chars": 313,
+   "sha256": "ea855469201c972b31652de28d8fb153e7ae35162c2457d0dacf630ebb819985"
+  },
+  {
+   "title": "郡齋雨中與諸文士燕集",
+   "file": "郡齋雨中與諸文士燕集.txt",
+   "chars": 422,
+   "sha256": "2f74a0259e71f53a2a48676a4289135b80cd805ee1ff761e8202d86a9b2297f4"
+  },
+  {
+   "title": "初發揚子寄元大校書",
+   "file": "初發揚子寄元大校書.txt",
+   "chars": 310,
+   "sha256": "cb7eaf8942aa64f6935c769f9fa39484582f826cde1c46f6a600697a03f25878"
+  },
+  {
+   "title": "寄全椒山中道士",
+   "file": "寄全椒山中道士.txt",
+   "chars": 327,
+   "sha256": "10cded1b17fc4e8f504a2691ef2499631ccefe9b435c871e857d9a8288c7d388"
+  },
+  {
+   "title": "長安遇馮著",
+   "file": "長安遇馮著.txt",
+   "chars": 318,
+   "sha256": "692e5e7811b2fd52b1544deeaebe1f8176a5d5ed6c9548d27f124b6660530544"
+  },
+  {
+   "title": "夕次盱眙縣",
+   "file": "夕次盱眙縣.txt",
+   "chars": 307,
+   "sha256": "02fa59a53470246ee304a4c1a0eff5e949b323428bb90cfa1b83d5bb10b5ca66"
+  },
+  {
+   "title": "東郊",
+   "file": "東郊.txt",
+   "chars": 353,
+   "sha256": "ab8b48f1d244762c57e5354d3afdc4741413077b017a1b5d5d2fa182cde66030"
+  },
+  {
+   "title": "送楊氏女",
+   "file": "送楊氏女.txt",
+   "chars": 432,
+   "sha256": "842191e66325db6f45664c858b71c0f099b1b73ca27346fadec1c459ca3b7138"
+  },
+  {
+   "title": "宿王昌齡隱居",
+   "file": "宿王昌齡隱居.txt",
+   "chars": 311,
+   "sha256": "d5f6644702ca6dc06cc6627567a26a39b8ff1e02b4748078f87bc8fbbd06d8ee"
+  },
+  {
+   "title": "感遇 (孤鴻海上來)",
+   "file": "感遇__孤鴻海上來_.txt",
+   "chars": 295,
+   "sha256": "e85a52ac8651cc05af0bd6fa2aa5d14129915b0f450ec6f8f613e1385e80a0c3"
+  },
+  {
+   "title": "感遇 (蘭葉春葳蕤)",
+   "file": "感遇__蘭葉春葳蕤_.txt",
+   "chars": 315,
+   "sha256": "5e1694fc50a6e11ad9c46ce0f644507bf94216fff670cbc2d3917fde4c802a7a"
+  },
+  {
+   "title": "感遇 (幽林歸獨臥)",
+   "file": "感遇__幽林歸獨臥_.txt",
+   "chars": 298,
+   "sha256": "83e2a0ad8664ec77a6019067e76e03b9eddb084dffc69ab6da5af0d828404bb8"
+  },
+  {
+   "title": "感遇 (江南有丹橘)",
+   "file": "感遇__江南有丹橘_.txt",
+   "chars": 295,
+   "sha256": "ffe95b410f9a0bc8cc63d7484fde7b92d6d239c2987ec5411c35ddb86a2440cb"
+  },
+  {
+   "title": "春泛若耶溪",
+   "file": "春泛若耶溪.txt",
+   "chars": 338,
+   "sha256": "a24aaf88260930fbdadd7946ef7bc2e8409ec4339849de3beba856ff333d09fa"
+  },
+  {
+   "title": "長恨歌",
+   "file": "長恨歌.txt",
+   "chars": 2007,
+   "sha256": "e19fabbe22c9edea0796ff2ce5d2816310c1e9e8018be758055d0656aa316ec2"
+  },
+  {
+   "title": "琵琶行",
+   "file": "琵琶行.txt",
+   "chars": 3007,
+   "sha256": "c726a1642eb9aee3aed4aab8f8c64630693d949a7f664394e61dff425f9c6f3b"
+  },
+  {
+   "title": "輪臺歌奉送封大夫出師西征",
+   "file": "輪臺歌奉送封大夫出師西征.txt",
+   "chars": 458,
+   "sha256": "4a2f3ca64e0503bb4f52ffb1ae62a6f3756e6a0eb0a15b2567b00e6b6f3466fb"
+  },
+  {
+   "title": "白雪歌送武判官歸京",
+   "file": "白雪歌送武判官歸京.txt",
+   "chars": 460,
+   "sha256": "0ff241a5c0ae9957e55e711ef107cf60ef5583e6e74728c851df3eb73cc1f730"
+  },
+  {
+   "title": "夢遊天姥吟留別",
+   "file": "夢遊天姥吟留別.txt",
+   "chars": 806,
+   "sha256": "3b5d3a9d4ec44d00e1fee36cfb7ea2f69e01d8751ba46ca6319573ea8f3ada79"
+  },
+  {
+   "title": "金陵酒肆留別",
+   "file": "金陵酒肆留別.txt",
+   "chars": 355,
+   "sha256": "57b275157f916d37074e17b81274a628097889f844dd6f78796a3718e8a7b798"
+  },
+  {
+   "title": "宣州謝朓樓餞別校書叔雲",
+   "file": "宣州謝朓樓餞別校書叔雲.txt",
+   "chars": 624,
+   "sha256": "0b7f2485961619490dbdd149cb45ac6ce8b3b7353c9aad1dece3c7085ac72193"
+  },
+  {
+   "title": "韓碑",
+   "file": "韓碑.txt",
+   "chars": 2717,
+   "sha256": "473f46eb68496b5448308901b758d9e1a55157e264bb273abfd202f22f06b310"
+  },
+  {
+   "title": "古意 (李頎)",
+   "file": "古意__李頎_.txt",
+   "chars": 361,
+   "sha256": "d52052b678ee4eeec50e0e5576a5325d4c776643df46ddeaf1750a6d482edef9"
+  },
+  {
+   "title": "送陳章甫",
+   "file": "送陳章甫.txt",
+   "chars": 412,
+   "sha256": "187f4d2948e0150da535ae4ea28eb36873342e83c51b8a64cf861afcc91d7376"
+  },
+  {
+   "title": "琴歌 (李頎)",
+   "file": "琴歌__李頎_.txt",
+   "chars": 323,
+   "sha256": "e4ca3def526d8a05bfe0812d16af2186885541f661e3ecb985921077396ffde4"
+  },
+  {
+   "title": "聽安萬善吹觱篥歌",
+   "file": "聽安萬善吹觱篥歌.txt",
+   "chars": 405,
+   "sha256": "efe5f778945e0413680518304c535b80a50327d19a72975989f4442d6553b159"
+  },
+  {
+   "title": "韋諷錄事宅觀曹將軍畫馬圖",
+   "file": "韋諷錄事宅觀曹將軍畫馬圖.txt",
+   "chars": 514,
+   "sha256": "fca63b3c179a65c5286659919c1cf7fa5e75d6128a9d5c3ecfc15f98ea593919"
+  },
+  {
+   "title": "丹青引贈曹霸將軍",
+   "file": "丹青引贈曹霸將軍.txt",
+   "chars": 582,
+   "sha256": "878644a392579a91bcdcfbcd8c3d964210774b576a74efdecd12b4afba845b66"
+  },
+  {
+   "title": "寄韓諫議注",
+   "file": "寄韓諫議注.txt",
+   "chars": 427,
+   "sha256": "24b45f3d15a1107c9b286338b4b0df4ddb472203aa6a2e0ff71f71ca920aa618"
+  },
+  {
+   "title": "古柏行",
+   "file": "古柏行.txt",
+   "chars": 484,
+   "sha256": "819d263422ccb7ae4f2ed2e891b97b0dd891ece74838f5175503b15c6d7ef74f"
+  },
+  {
+   "title": "觀公孫大娘弟子舞劍器行並序",
+   "file": "觀公孫大娘弟子舞劍器行並序.txt",
+   "chars": 864,
+   "sha256": "bfd2e929732739fc0dc6df2826259a3afe0168acc743b09aac96f781f4eaed91"
+  },
+  {
+   "title": "夜歸鹿門歌",
+   "file": "夜歸鹿門歌.txt",
+   "chars": 288,
+   "sha256": "65f1a669f3ca49d4f33b818b57889532ed14103434fde5959cdd573957b9c1dc"
+  },
+  {
+   "title": "漁翁",
+   "file": "漁翁.txt",
+   "chars": 301,
+   "sha256": "3ffdc4db84a69802756463728671e6cbd14deeda518c1bc23036d40f7bb587aa"
+  },
+  {
+   "title": "登幽州臺歌",
+   "file": "登幽州臺歌.txt",
+   "chars": 290,
+   "sha256": "50fdaf46c9839f18e931c391432b8a1ef93bdac0190f281a6593a6c587ab4ec8"
+  },
+  {
+   "title": "山石",
+   "file": "山石.txt",
+   "chars": 806,
+   "sha256": "3b4700fcf1f1959a02528ab05db777fa77bfcdd6f95cf30ee8375899d376d28b"
+  },
+  {
+   "title": "八月十五夜贈張功曹",
+   "file": "八月十五夜贈張功曹.txt",
+   "chars": 1097,
+   "sha256": "e4e5d4c9ae9659f661dfb1d48a99ad9fec822fdbfedb91b17b256ba09ac70a65"
+  },
+  {
+   "title": "謁衡嶽廟遂宿嶽寺題門樓",
+   "file": "謁衡嶽廟遂宿嶽寺題門樓.txt",
+   "chars": 1250,
+   "sha256": "7184c391576a1033495c26d299c93e20cdd9304d2c5881195a745e4ba08c696d"
+  },
+  {
+   "title": "石鼓歌 (韓愈)",
+   "file": "石鼓歌__韓愈_.txt",
+   "chars": 2980,
+   "sha256": "eeac0a550045e553e89f650536df9789abc34466dace95b81f6887323a2c2a4d"
+  },
+  {
+   "title": "出塞 (王之渙)",
+   "file": "出塞__王之渙_.txt",
+   "chars": 263,
+   "sha256": "0a8e18120fb178dfa2db83d99992cae07ec3fd5ecc10137476ea481aae781bd9"
+  },
+  {
+   "title": "出塞 (秦時明月漢時關)",
+   "file": "出塞__秦時明月漢時關_.txt",
+   "chars": 401,
+   "sha256": "106ce4e0221ac4bb05b783b08a63bf4d697974deb91ea58d8720c5bcc8d2693b"
+  },
+  {
+   "title": "塞下曲 (蟬鳴空桑林)",
+   "file": "塞下曲__蟬鳴空桑林_.txt",
+   "chars": 343,
+   "sha256": "ce04f34d6c5dea7f919c07c1b5681b300754be2003346b3e8ddef90eb73b59e4"
+  },
+  {
+   "title": "塞下曲 (飲馬渡秋水)",
+   "file": "塞下曲__飲馬渡秋水_.txt",
+   "chars": 383,
+   "sha256": "64fea1db2a7a9630566acf5e0447acc11ce47d9d2a48e468138d4e79a4d668fe"
+  },
+  {
+   "title": "長信怨 (王昌齡)",
+   "file": "長信怨__王昌齡_.txt",
+   "chars": 267,
+   "sha256": "880d71a2819adefda94707da3f4cd3fb8377798132af60c82cc9bc09eac6c47b"
+  },
+  {
+   "title": "渭城曲",
+   "file": "渭城曲.txt",
+   "chars": 412,
+   "sha256": "e8d9bd040c1b864b7e39cd6704a39f6ecc59bd18fa85b66bf493b9d9c22c0b81"
+  },
+  {
+   "title": "秋夜曲 (王維)",
+   "file": "秋夜曲__王維_.txt",
+   "chars": 250,
+   "sha256": "036f53bf09ba072aa65d623fab700243110fc5fd506a430ebb46b1de80bad405"
+  },
+  {
+   "title": "洛陽女兒行",
+   "file": "洛陽女兒行.txt",
+   "chars": 427,
+   "sha256": "7970bb371b098abeddb5a82e503469996b2d0a9f22593eee625d5623baac47cc"
+  },
+  {
+   "title": "老將行 (王維)",
+   "file": "老將行__王維_.txt",
+   "chars": 558,
+   "sha256": "27edbf6deacfa9a49fa86abd89c8c96401d1a8e19136dcbf924b082bbba73aa9"
+  },
+  {
+   "title": "桃源行 (王維)",
+   "file": "桃源行__王維_.txt",
+   "chars": 582,
+   "sha256": "ab214c784d5c53738bacec1116fd8588acdf18bbe27a47805d7de4703ce71d55"
+  },
+  {
+   "title": "清平調 (雲想衣裳花想容)",
+   "file": "清平調__雲想衣裳花想容_.txt",
+   "chars": 543,
+   "sha256": "995ba9228c1c188fedb7a5f0de0841a6b024b1270f1f476356eb17e147895b1e"
+  },
+  {
+   "title": "清平調 (一枝紅艷露凝香)",
+   "file": "清平調__一枝紅艷露凝香_.txt",
+   "chars": 526,
+   "sha256": "3f3520e9d268cfa78a16e1e85f2cf3094fac9cc557ddcd09c92592af360be11a"
+  },
+  {
+   "title": "清平調 (名花傾國兩相歡)",
+   "file": "清平調__名花傾國兩相歡_.txt",
+   "chars": 526,
+   "sha256": "a8abee15713cc4618fb4590f104607902a0fc1d93c7d564ab6c08617c274ec02"
+  },
+  {
+   "title": "將進酒 (李白)",
+   "file": "將進酒__李白_.txt",
+   "chars": 5944,
+   "sha256": "0df8ec4dbb4e53ccd6b207aed04a90d6e8644be4fff5b1fd6ef26be33b065072"
+  },
+  {
+   "title": "玉階怨 (李白)",
+   "file": "玉階怨__李白_.txt",
+   "chars": 313,
+   "sha256": "f634933d9ff7bad0ac99c92832ac0ca4e6b09fa606e6391adf9bcc7011fd9312"
+  },
+  {
+   "title": "長相思 (長相思在長安)",
+   "file": "長相思__長相思在長安_.txt",
+   "chars": 350,
+   "sha256": "7c7decbfefccdf9767bb45472bf5faf92d8a980393d0f799105825d7c1a80bd1"
+  },
+  {
+   "title": "長相思 (日色欲盡花含煙)",
+   "file": "長相思__日色欲盡花含煙_.txt",
+   "chars": 358,
+   "sha256": "79c9350ffb7ba3e80aa536ce7bf14dbebfffd270b23b65ee60049e22f291fd7b"
+  },
+  {
+   "title": "行路難 (金樽清酒斗十千)",
+   "file": "行路難__金樽清酒斗十千_.txt",
+   "chars": 433,
+   "sha256": "5e59f871c2d402a346fa0eae75fb4f61da6832dc6680bdd753f1d5803f963b6d"
+  },
+  {
+   "title": "行路難 (大道如青天)",
+   "file": "行路難__大道如青天_.txt",
+   "chars": 395,
+   "sha256": "45a15dbe83e6c2a9e9b15d21181e17ea45e6ee2f6218f059ea22b5adb49ed94a"
+  },
+  {
+   "title": "行路難 (有耳莫洗潁川水)",
+   "file": "行路難__有耳莫洗潁川水_.txt",
+   "chars": 399,
+   "sha256": "f9d6f1df34276278cc8b63b01585bdb0346df4162e0457f1af2cbe5fb177eb5a"
+  },
+  {
+   "title": "長干行 (妾髮初覆額)",
+   "file": "長干行__妾髮初覆額_.txt",
+   "chars": 533,
+   "sha256": "3687d55ef6af2811f26476f2fd9c97a187c198a18a0d5ac9434dff266dad4006"
+  },
+  {
+   "title": "蜀道難 (李白)",
+   "file": "蜀道難__李白_.txt",
+   "chars": 1204,
+   "sha256": "a77f1272749a4d4a9d8051691fedd9cb7f7a96a755a68ef63a619941ffa9f3cf"
+  },
+  {
+   "title": "子夜吳歌/春歌",
+   "file": "子夜吳歌_春歌.txt",
+   "chars": 286,
+   "sha256": "ccd472cc58f9ad7e1ddd79d5bf42044e710e34256410440c7c7a579028c9ce06"
+  },
+  {
+   "title": "子夜吳歌/夏歌",
+   "file": "子夜吳歌_夏歌.txt",
+   "chars": 304,
+   "sha256": "7bf5eaef403361d22dbe964ba19cd91c00733d48bc55b95bc984be7988207461"
+  },
+  {
+   "title": "子夜吳歌/秋歌",
+   "file": "子夜吳歌_秋歌.txt",
+   "chars": 286,
+   "sha256": "762c1e7de5c1143bcf3c94403402b900a591100556881260bcd7e29633be5588"
+  },
+  {
+   "title": "子夜吳歌/冬歌",
+   "file": "子夜吳歌_冬歌.txt",
+   "chars": 286,
+   "sha256": "f6289e9712ed8ba8e112bda769c34a109c9fd8623fa408da5a5a694ac3ef2092"
+  },
+  {
+   "title": "關山月 (李白)",
+   "file": "關山月__李白_.txt",
+   "chars": 434,
+   "sha256": "baa01fe48ab350bf31042a74adfd45622b2a1ce7979bada74317f3baa21b05d6"
+  },
+  {
+   "title": "江南曲 (嫁得瞿塘賈)",
+   "file": "江南曲__嫁得瞿塘賈_.txt",
+   "chars": 370,
+   "sha256": "909224608a1d4bf1d9bc6a7f12fc6be2ff884d5b19786246998349795c3b1033"
+  },
+  {
+   "title": "古從軍行",
+   "file": "古從軍行.txt",
+   "chars": 391,
+   "sha256": "2a49ee2dd9acc7c354961a72ca7e94e73796077cd053b9e9c508c736c706ef0a"
+  },
+  {
+   "title": "兵車行",
+   "file": "兵車行.txt",
+   "chars": 746,
+   "sha256": "8736a24708952232bb52e79e0dc021760d3e9ddfcfec758d6497c02ffabaa2be"
+  },
+  {
+   "title": "麗人行",
+   "file": "麗人行.txt",
+   "chars": 1033,
+   "sha256": "e61c91fdd4c5263110d6d84db45a8baba19abe829e33ca76c0d454685c1df5e0"
+  },
+  {
+   "title": "哀江頭",
+   "file": "哀江頭.txt",
+   "chars": 1001,
+   "sha256": "6fd1144cb7bae9bdefcf9e653de2b01670412aa81c8801682bef29131233428d"
+  },
+  {
+   "title": "哀王孫",
+   "file": "哀王孫.txt",
+   "chars": 628,
+   "sha256": "c36184fad3529d2cd646cd9b73f16ed1f3f019142218e405704b580d07f9a8e7"
+  },
+  {
+   "title": "金縷衣",
+   "file": "金縷衣.txt",
+   "chars": 236,
+   "sha256": "d62cb9a9dd7779034d26a15c0b0a48283974d8682e9a2a2e64f15f5065cbaaf3"
+  },
+  {
+   "title": "獨不見 (沈佺期)",
+   "file": "獨不見__沈佺期_.txt",
+   "chars": 302,
+   "sha256": "bcb90119bb632ce1255da842239c5468776f307c821f25c0223749a866bb644c"
+  },
+  {
+   "title": "烈女操",
+   "file": "烈女操.txt",
+   "chars": 239,
+   "sha256": "484a268d4eeab7ec6773a7bdc78dbdfab1dc5a4f92f33894bcde4adc78aff780"
+  },
+  {
+   "title": "遊子吟 (孟郊)",
+   "file": "遊子吟__孟郊_.txt",
+   "chars": 255,
+   "sha256": "89a6021591de952de1f23682178fdc8fd03199c72ed836e653ba205d8a136b9d"
+  },
+  {
+   "title": "燕歌行 (高適)",
+   "file": "燕歌行__高適_.txt",
+   "chars": 644,
+   "sha256": "f857560fdbf0fb8dd830f3fa3d2a4c3eb7ad492083712dd6d7de3231f6a7249c"
+  },
+  {
+   "title": "塞下曲之一",
+   "file": "塞下曲之一.txt",
+   "chars": 244,
+   "sha256": "b998d754f158ef4cbc36f7fcd2b36ea1ca0a72c8e7f4e761db2332d703f2a8a2"
+  },
+  {
+   "title": "塞下曲之二",
+   "file": "塞下曲之二.txt",
+   "chars": 244,
+   "sha256": "92bf1115152b7199f4fa9f1af9d22c82e26befac4e2b981563c0c656f6d169bd"
+  },
+  {
+   "title": "塞下曲之三",
+   "file": "塞下曲之三.txt",
+   "chars": 215,
+   "sha256": "db258cde8715ab4d729915637b3826077bcee2efb7e6b70716e7156d43753732"
+  },
+  {
+   "title": "塞下曲之四",
+   "file": "塞下曲之四.txt",
+   "chars": 244,
+   "sha256": "1ea3636915ac2c7594b2902f63b269a14c6797b6505ac0bdfd5303c9f3d478cc"
+  },
+  {
+   "title": "送梓州李使君",
+   "file": "送梓州李使君.txt",
+   "chars": 352,
+   "sha256": "a961890d700598a470be57d263bd23ab905d169ee82a5d415f8191e59394fb83"
+  },
+  {
+   "title": "漢江臨眺",
+   "file": "漢江臨眺.txt",
+   "chars": 273,
+   "sha256": "09199460cf62b6070364a45b9a5e339db670d27b3b700d1aa13b97989de36b17"
+  },
+  {
+   "title": "終南別業",
+   "file": "終南別業.txt",
+   "chars": 351,
+   "sha256": "41ad85f44602f783bdf6bec01907e774557553ef626230a34789fcc99eeafb7c"
+  },
+  {
+   "title": "終南山 (王維)",
+   "file": "終南山__王維_.txt",
+   "chars": 368,
+   "sha256": "ce080a10989bc330d06e8d54a8f400042070ceb8d729ad175f87686da4d394e3"
+  },
+  {
+   "title": "酬張少府",
+   "file": "酬張少府.txt",
+   "chars": 304,
+   "sha256": "d8eb7541b2749c610aef7c5dfb493344342136f7cfe0da932e0681de8e1c5913"
+  },
+  {
+   "title": "過香積寺",
+   "file": "過香積寺.txt",
+   "chars": 372,
+   "sha256": "4c2a3043684d7c09caa311ff320bba28362f41dcc1db06f17b7c3d6c4ab80d38"
+  },
+  {
+   "title": "輞川閑居贈裴秀才迪",
+   "file": "輞川閑居贈裴秀才迪.txt",
+   "chars": 304,
+   "sha256": "1a4291a45e78a1c23a75a1c2a35f41e5a9cecbc0b589f515135511614cbb7a65"
+  },
+  {
+   "title": "山居秋暝",
+   "file": "山居秋暝.txt",
+   "chars": 310,
+   "sha256": "05565afa13e022030fb41400e5cb2f53e7a93e4991d3b6f88d00385e8171294a"
+  },
+  {
+   "title": "歸嵩山作",
+   "file": "歸嵩山作.txt",
+   "chars": 321,
+   "sha256": "bda0ddf529525150135538180824d463eef593048344e4745f76799f01b34dd8"
+  },
+  {
+   "title": "次北固山下",
+   "file": "次北固山下.txt",
+   "chars": 391,
+   "sha256": "44cc8187919dca8ea3afde42370a45201d7565e4d26176d6df9b36252512cd03"
+  },
+  {
+   "title": "雲陽館與韓紳宿別",
+   "file": "雲陽館與韓紳宿別.txt",
+   "chars": 310,
+   "sha256": "ad46b348e1de0d5c1e415ce3522817e897fc6eff524e6d9bb9275f74fec7e43b"
+  },
+  {
+   "title": "喜外弟盧綸見宿",
+   "file": "喜外弟盧綸見宿.txt",
+   "chars": 314,
+   "sha256": "b1818a087bcab6b134ab4806b5934aa83fa45d9a74599de6d71037dd78f4ee32"
+  },
+  {
+   "title": "賊平後送人北歸",
+   "file": "賊平後送人北歸.txt",
+   "chars": 299,
+   "sha256": "85444f82ba017dfc67461971d1ba0d38197b0bbb16b1ad8f47e5b4e75682a917"
+  },
+  {
+   "title": "賦得古原草送別",
+   "file": "賦得古原草送別.txt",
+   "chars": 357,
+   "sha256": "cba054a8c7c28500e01ac86b390b1f52979e3402bd2e7ec335a64f853a944069"
+  },
+  {
+   "title": "題大庾嶺北驛",
+   "file": "題大庾嶺北驛.txt",
+   "chars": 315,
+   "sha256": "de7b2d6a73b719e04ea46f99604300d64b9619bdd088e6133c66020380c906b2"
+  },
+  {
+   "title": "寄左省杜拾遺",
+   "file": "寄左省杜拾遺.txt",
+   "chars": 318,
+   "sha256": "29aa3c2541d591a804f6e09abf1657b5305a9b144466fc5cd303540eefe68445"
+  },
+  {
+   "title": "聽蜀僧濬彈琴",
+   "file": "聽蜀僧濬彈琴.txt",
+   "chars": 331,
+   "sha256": "0cabbed834c17f71c3cfdefd9c611dd3e2f0dbc2871a2c1c8b36e2f983b63426"
+  },
+  {
+   "title": "夜泊牛渚懷古",
+   "file": "夜泊牛渚懷古.txt",
+   "chars": 362,
+   "sha256": "44201b77bd2ba6ded9d0e4c24dea43a7b0c012eb970532c8b475f6b21646ee19"
+  },
+  {
+   "title": "贈孟浩然",
+   "file": "贈孟浩然.txt",
+   "chars": 311,
+   "sha256": "3143abe1fd553b8132c732fe5709103b32123308a2052c5cad016273cc186f91"
+  },
+  {
+   "title": "渡荊門送別",
+   "file": "渡荊門送別.txt",
+   "chars": 345,
+   "sha256": "6a9e44d219ddad68114556b28594a803272f24ae96cd49b38daff0983c18ab29"
+  },
+  {
+   "title": "送友人 (李白)",
+   "file": "送友人__李白_.txt",
+   "chars": 575,
+   "sha256": "3ff00a74b6ee9581f8eb6653db150d48ca29c87bee361c5edf4bf90dfeb1e6fa"
+  },
+  {
+   "title": "喜見外弟又言別",
+   "file": "喜見外弟又言別.txt",
+   "chars": 333,
+   "sha256": "3dd1a0f6ddc2696425753b1c02a19ee7992653bc469c739761da53e05ee5ab4e"
+  },
+  {
+   "title": "涼思",
+   "file": "涼思.txt",
+   "chars": 607,
+   "sha256": "a60d196332934701a9067fb67fd7cdcf94c26e5371f18a29f128a9c48534ca12"
+  },
+  {
+   "title": "北青蘿",
+   "file": "北青蘿.txt",
+   "chars": 607,
+   "sha256": "9dbbe96528278731af6a7501be6b41b38381bf42a52a95e5527f1614fed81cce"
+  },
+  {
+   "title": "蟬 (李商隱)",
+   "file": "蟬__李商隱_.txt",
+   "chars": 641,
+   "sha256": "9cda989a6ac7e12cdcac17340d6469bda7024fd44fac91c9c224af54ddfc173d"
+  },
+  {
+   "title": "風雨 (李商隱)",
+   "file": "風雨__李商隱_.txt",
+   "chars": 626,
+   "sha256": "50ecd9f425811afb39f5d1f99edab221d10d0e97be67335e9a1bad15b46847b1"
+  },
+  {
+   "title": "落花 (李商隱)",
+   "file": "落花__李商隱_.txt",
+   "chars": 280,
+   "sha256": "5f16b5188bcd94763cedcb0094f5d0210f14294bec2c587bc759039f1eb83bf9"
+  },
+  {
+   "title": "登岳陽樓 (杜甫)",
+   "file": "登岳陽樓__杜甫_.txt",
+   "chars": 357,
+   "sha256": "7bd54183a50e76aa70c2b4e335b80e8a88e8021547478c6dfbffeadf9d8b3ab3"
+  },
+  {
+   "title": "奉濟驛重送嚴公四韻",
+   "file": "奉濟驛重送嚴公四韻.txt",
+   "chars": 347,
+   "sha256": "2bec73acd914718a5d549032fef416842c6bcb0b14c0e0a826dc4c2547115abf"
+  },
+  {
+   "title": "別房太尉墓",
+   "file": "別房太尉墓.txt",
+   "chars": 284,
+   "sha256": "d7206ba7f244f5422e01edea0e11a9ce6c83494e78681189b6f5a6387b1d7bfb"
+  },
+  {
+   "title": "旅夜書懷",
+   "file": "旅夜書懷.txt",
+   "chars": 323,
+   "sha256": "36f1319ab62f2340612cd8e62a9ed5fb22ab09e7709631e1da389943a503dc25"
+  },
+  {
+   "title": "至德二載甫自京金光門出 間道歸鳳翔 乾元初從左拾遺移華州掾 與親故別 因出此門 有悲往事",
+   "file": "至德二載甫自京金光門出_間道歸鳳翔_乾元初從左拾遺移華州掾_與親故別_因出此門_有悲往事.txt",
+   "chars": 320,
+   "sha256": "1991e0ed4336437c82b2a4f961da01b88e86d89b43f157f9a74dba44faa94d54"
+  },
+  {
+   "title": "月夜憶舍弟",
+   "file": "月夜憶舍弟.txt",
+   "chars": 319,
+   "sha256": "977b12246cd2e222a8bc031d9782a19d396ae3782367885faa96b80ba7dce28e"
+  },
+  {
+   "title": "天末懷李白",
+   "file": "天末懷李白.txt",
+   "chars": 287,
+   "sha256": "977eaddf767321fb7b9df99a60404a95c6e71f46e1f0364c5c8867a83875e7d6"
+  },
+  {
+   "title": "月夜 (杜甫)",
+   "file": "月夜__杜甫_.txt",
+   "chars": 280,
+   "sha256": "0b6b42bfb6eaa81d5f65202e463d1e256b2a37b828d1f0b4aac53e46965879f3"
+  },
+  {
+   "title": "春望",
+   "file": "春望.txt",
+   "chars": 560,
+   "sha256": "f12730da3a21dbf9a097c3ce9bd01ea0fb161ded1928989cf73c34ef4d41d8b0"
+  },
+  {
+   "title": "春宿左省",
+   "file": "春宿左省.txt",
+   "chars": 302,
+   "sha256": "29a5bfb8c513dca8f226cee298ddf68f6118a430b32be1dd67fbbdd2d48b23cd"
+  },
+  {
+   "title": "旅宿 (杜牧)",
+   "file": "旅宿__杜牧_.txt",
+   "chars": 281,
+   "sha256": "afc98b9bae602a3d3a9574f71478274035eaff704dda9a3cf042684f8f47dd76"
+  },
+  {
+   "title": "春宮怨",
+   "file": "春宮怨.txt",
+   "chars": 292,
+   "sha256": "30139770a547f3b1e2a7d5b35fd0affd6b4128b5a1e95aa9cfc87eaf9edd2e6f"
+  },
+  {
+   "title": "和晉陵路丞早春遊望",
+   "file": "和晉陵路丞早春遊望.txt",
+   "chars": 268,
+   "sha256": "a9cf5e5f4fd41884a8b715b5b83dba5f1057dbeb9af98ed1cde06e8612ee844b"
+  },
+  {
+   "title": "雜詩 (沈佺期)",
+   "file": "雜詩__沈佺期_.txt",
+   "chars": 269,
+   "sha256": "5d3d8f44911bce7af6aea4ea1d1a049b10ae7160bc8ea416244554bcf6ffb06f"
+  },
+  {
+   "title": "宿桐廬江寄廣陵舊遊",
+   "file": "宿桐廬江寄廣陵舊遊.txt",
+   "chars": 317,
+   "sha256": "2b602dc1987adfb06bc4701e5de15f1a5e311e3bb31477836f279f19d6660436"
+  },
+  {
+   "title": "留別王維 (孟浩然)",
+   "file": "留別王維__孟浩然_.txt",
+   "chars": 280,
+   "sha256": "9a8ecdef4d50e3164db40c204fed0b533fdbf00458338c1ff62c715d6215cc95"
+  },
+  {
+   "title": "早寒有懷",
+   "file": "早寒有懷.txt",
+   "chars": 242,
+   "sha256": "4c0e4f0787bdbe53420ad9c0b956ae087fb01f7cad509f3e3bcf07c942cbde56"
+  },
+  {
+   "title": "歲暮歸南山",
+   "file": "歲暮歸南山.txt",
+   "chars": 353,
+   "sha256": "dee3200742ce09114435b99fa6bfa0b354ce9a94fe1e6e51bb586c6454575d9f"
+  },
+  {
+   "title": "過故人莊",
+   "file": "過故人莊.txt",
+   "chars": 332,
+   "sha256": "ee6f15ea16568dd017460529553ec9bfb8583878ab759ca48cf0dd3da0da2265"
+  },
+  {
+   "title": "秦中感秋寄遠上人",
+   "file": "秦中感秋寄遠上人.txt",
+   "chars": 511,
+   "sha256": "0d54db3a48560f6f00878cb785679b25de786c9d79fe6f35f64f7475c870c50d"
+  },
+  {
+   "title": "與諸子登峴山",
+   "file": "與諸子登峴山.txt",
+   "chars": 309,
+   "sha256": "59986a843f35e7e1ae71c5bc4710226cc69cc47f6365e0aca7b60c7b10300120"
+  },
+  {
+   "title": "章臺夜思",
+   "file": "章臺夜思.txt",
+   "chars": 266,
+   "sha256": "9af9f68d788ca2d9566aca6b7d390d6d23b19b8fbf24faa2fd04cab6c529e9c8"
+  },
+  {
+   "title": "淮上喜會梁川故人",
+   "file": "淮上喜會梁川故人.txt",
+   "chars": 329,
+   "sha256": "c955301ac06204f4e99ed8c6e7cdecda90885588b36c5440a257d98056c85fd3"
+  },
+  {
+   "title": "賦得暮雨送李冑",
+   "file": "賦得暮雨送李冑.txt",
+   "chars": 264,
+   "sha256": "935f9ca8be47b2bb64b1d4d123c1ffe5226d428d94d6a3404ebad8a4222bff90"
+  },
+  {
+   "title": "經鄒魯祭孔子而歎之",
+   "file": "經鄒魯祭孔子而歎之.txt",
+   "chars": 168,
+   "sha256": "7daedda4183f958dc6c8dcd15ca792ade7be2435b2c0cb3a02cbd5d70ac57ebf"
+  },
+  {
+   "title": "灞上秋居",
+   "file": "灞上秋居.txt",
+   "chars": 269,
+   "sha256": "d4f5878ebf9eaf8552bdd0412f25f74a73bdc3e9431a71009aee0f21cbd078b3"
+  },
+  {
+   "title": "楚江懷古 (馬戴)",
+   "file": "楚江懷古__馬戴_.txt",
+   "chars": 283,
+   "sha256": "b24964042a8b7654b39bd5151ef760611f2cac916fe42b0e7776f10c2c5d064b"
+  },
+  {
+   "title": "除夜有懷 (崔塗)",
+   "file": "除夜有懷__崔塗_.txt",
+   "chars": 274,
+   "sha256": "636c37b0187d871b668eaed0b28d56b5814f7d17b3626a99e195cf78a6f494d4"
+  },
+  {
+   "title": "孤雁",
+   "file": "孤雁.txt",
+   "chars": 444,
+   "sha256": "f946b37678bef097b7750d8f65ebe60477cd8f40cc2ce255478fc18849810aba"
+  },
+  {
+   "title": "題破山寺後禪院",
+   "file": "題破山寺後禪院.txt",
+   "chars": 550,
+   "sha256": "60422848c50a5f5e643f65fc207126fdfbd87704f044a9e563d45bbfdfe37fcd"
+  },
+  {
+   "title": "望月懷遠",
+   "file": "望月懷遠.txt",
+   "chars": 328,
+   "sha256": "6235c21b4b864c594e2b5cf7e9d80afb5d51a12fda7cc59e43262fdba95dd31c"
+  },
+  {
+   "title": "書邊事 (張喬)",
+   "file": "書邊事__張喬_.txt",
+   "chars": 265,
+   "sha256": "7e747437ba3bc4061d76249b09e04a2ecdc5d6a2c1b70f4244d0fd9b0d48fb77"
+  },
+  {
+   "title": "沒蕃故人",
+   "file": "沒蕃故人.txt",
+   "chars": 281,
+   "sha256": "74ae9cf800a8d0846325495fcc20304b55263ba1c9b82e61044b5bab9bb6118b"
+  },
+  {
+   "title": "秋日赴闕題潼關驛樓",
+   "file": "秋日赴闕題潼關驛樓.txt",
+   "chars": 325,
+   "sha256": "b43a146d1b6413d8e1b5f0173b8c358ec42056b6a97e25e6f6abd922a3dbb1b1"
+  },
+  {
+   "title": "早秋",
+   "file": "早秋.txt",
+   "chars": 371,
+   "sha256": "db43bade8359f881d362118aa6094706f7980050066c546cdb33b9023385eadb"
+  },
+  {
+   "title": "送人東遊",
+   "file": "送人東遊.txt",
+   "chars": 270,
+   "sha256": "3305c8be25231a67e5604d104bd449b1b6cd39078b49904fcb155bc458c9df24"
+  },
+  {
+   "title": "尋陸鴻漸不遇",
+   "file": "尋陸鴻漸不遇.txt",
+   "chars": 278,
+   "sha256": "af6d3a174e7bd85a06ad5b4e67c59259cac1d19fc23b1d55ed8366040085c8d7"
+  },
+  {
+   "title": "尋南溪常道士",
+   "file": "尋南溪常道士.txt",
+   "chars": 285,
+   "sha256": "4fe259afc1824cfd62936e53665bd2cdf13edc2b01647d464edaaaf05b701c42"
+  },
+  {
+   "title": "新年作 (劉長卿)",
+   "file": "新年作__劉長卿_.txt",
+   "chars": 301,
+   "sha256": "bcd8191d85241728392e0ac884a2fad3603d39cf2545b2b1a501773d88c6cc80"
+  },
+  {
+   "title": "秋日登吳公臺上寺遠眺",
+   "file": "秋日登吳公臺上寺遠眺.txt",
+   "chars": 299,
+   "sha256": "1f33922c54edc3e33137fca3d83c5ced57c1515532917600ddc4a1858a6f83b9"
+  },
+  {
+   "title": "送李中丞歸漢陽別業",
+   "file": "送李中丞歸漢陽別業.txt",
+   "chars": 280,
+   "sha256": "d67a5b1ef9adc19261bc1fb0dbe79532e7d86f82f84385f035151aed14a6e338"
+  },
+  {
+   "title": "餞別王十一南遊",
+   "file": "餞別王十一南遊.txt",
+   "chars": 301,
+   "sha256": "14bbd7f9f0967e70d2f3ded6cd6dd77bf126e07c8e1460e247414489179fe1e2"
+  },
+  {
+   "title": "蜀先主廟",
+   "file": "蜀先主廟.txt",
+   "chars": 271,
+   "sha256": "a5faf59af54f2bf0106ad49399e3b6a4465153183d69b13f49b4730a1c755a08"
+  },
+  {
+   "title": "闕題 (劉眘虛)",
+   "file": "闕題__劉眘虛_.txt",
+   "chars": 294,
+   "sha256": "18031e319b054c3408037714e2f27803de66910c8973b22a3c99f2e6cb13098e"
+  },
+  {
+   "title": "送李端 (盧綸)",
+   "file": "送李端__盧綸_.txt",
+   "chars": 300,
+   "sha256": "31cea575a002934d15678a991cd7a76db05662c99533dfa5e36a3ba50f779ad0"
+  },
+  {
+   "title": "送僧歸日本",
+   "file": "送僧歸日本.txt",
+   "chars": 410,
+   "sha256": "1e5bf390a769bd32bbf2138d27fd114716f204c43fbb4af07726456cbc5d430a"
+  },
+  {
+   "title": "谷口書齋寄楊補闕",
+   "file": "谷口書齋寄楊補闕.txt",
+   "chars": 319,
+   "sha256": "8f3d0ecd94e5770fa43420e243ea74e62c73ac368075dd67ef0f2fd7c040a6ae"
+  },
+  {
+   "title": "在獄詠蟬",
+   "file": "在獄詠蟬.txt",
+   "chars": 602,
+   "sha256": "416987c592a18e624dcdd784b22b1f865bce29d758a242a9a13d2fc151db09fc"
+  },
+  {
+   "title": "江鄉故人偶集客舍",
+   "file": "江鄉故人偶集客舍.txt",
+   "chars": 281,
+   "sha256": "78e1369cdb3f4894d9845fefd9190ec22ef322f1d90704d71ca6763c6d770359"
+  },
+  {
+   "title": "酬程近秋夜即事見贈",
+   "file": "酬程近秋夜即事見贈.txt",
+   "chars": 282,
+   "sha256": "e82967b5058628d3000a7c2c1263e0363ebbaab161d6c80227581d8ff4e61084"
+  },
+  {
+   "title": "遣悲懷之一",
+   "file": "遣悲懷之一.txt",
+   "chars": 339,
+   "sha256": "ae38e23782f2909b5d10e0273f8e6783b3224a58598c0cbcb2e7395e940c125e"
+  },
+  {
+   "title": "遣悲懷之二",
+   "file": "遣悲懷之二.txt",
+   "chars": 333,
+   "sha256": "775257faf2ceaffc7fd0ba908755969da7dfa990aa3a1885b27c39461ebf450b"
+  },
+  {
+   "title": "遣悲懷之三",
+   "file": "遣悲懷之三.txt",
+   "chars": 314,
+   "sha256": "49d30b932a93b76572c295851abae3c700bdbead47f6589fae341d58f128325b"
+  },
+  {
+   "title": "和賈舍人早朝大明宮之作",
+   "file": "和賈舍人早朝大明宮之作.txt",
+   "chars": 349,
+   "sha256": "1939d69d5983a60c0608df6e3f0500507e401471c3d4d5e30f821d972bb23207"
+  },
+  {
+   "title": "贈郭給事",
+   "file": "贈郭給事.txt",
+   "chars": 288,
+   "sha256": "39d45fc9673710ecb4dd5cefb5bfbfe6226a169f6fa49c9e932c804590e1f110"
+  },
+  {
+   "title": "奉和聖製從蓬萊向興慶閣道中留春雨中春望之作應制 (王維)",
+   "file": "奉和聖製從蓬萊向興慶閣道中留春雨中春望之作應制__王維_.txt",
+   "chars": 421,
+   "sha256": "a546d4b9ced6fe857a145a5bea829b59c2939b6a0cfc78010889d2a924465fdf"
+  },
+  {
+   "title": "積雨輞川莊作",
+   "file": "積雨輞川莊作.txt",
+   "chars": 346,
+   "sha256": "032e4fd6cc76172ff38c4749dfff4d0e8a68125c145532cba17aee9fc8e54a04"
+  },
+  {
+   "title": "奉和中書舍人賈至早朝大明宮",
+   "file": "奉和中書舍人賈至早朝大明宮.txt",
+   "chars": 374,
+   "sha256": "1f8f88cbf90ce0838d9811e80c39c7ccc7f97dee1be0d529bc32caef0027a398"
+  },
+  {
+   "title": "登金陵鳳凰臺",
+   "file": "登金陵鳳凰臺.txt",
+   "chars": 348,
+   "sha256": "9314e84199f28f662640ffd6106450c22bf2ba049c8862120cfa89643930c11e"
+  },
+  {
+   "title": "無題 (相見時難別亦難)",
+   "file": "無題__相見時難別亦難_.txt",
+   "chars": 399,
+   "sha256": "13fc34c02e20c76165dc37e92bcddb8e5570d6c2ddbb4153e3815759c6547da5"
+  },
+  {
+   "title": "無題 (鳳尾香羅薄幾重)",
+   "file": "無題__鳳尾香羅薄幾重_.txt",
+   "chars": 611,
+   "sha256": "629ef491a219d2358e4b26c7a29ebf78f7fb9ffa12563d8a5b025e7858da3757"
+  },
+  {
+   "title": "無題 (重帷深下莫愁堂)",
+   "file": "無題__重帷深下莫愁堂_.txt",
+   "chars": 634,
+   "sha256": "d9258706549f3fba7edff59f6a14debe3e7947c7309ca0096ac14fca9884b86e"
+  },
+  {
+   "title": "錦瑟",
+   "file": "錦瑟.txt",
+   "chars": 456,
+   "sha256": "9d26abe00476cea7bf896a44cc4943e9c7871a3bc8f262e77baaff2a0a72ddfc"
+  },
+  {
+   "title": "隋宮 (紫泉宮殿鎖煙霞)",
+   "file": "隋宮__紫泉宮殿鎖煙霞_.txt",
+   "chars": 484,
+   "sha256": "0474f860a0ed6d7467be9515485a0207a748c5b2d0a9714c69f5ff87499e1e7a"
+  },
+  {
+   "title": "無題 (來是空言去絕蹤)",
+   "file": "無題__來是空言去絕蹤_.txt",
+   "chars": 612,
+   "sha256": "d02e6668571b6e3e426f379e45c62988f1ba7fe89efc3778713b7443ef2cc25d"
+  },
+  {
+   "title": "無題 (颯颯東風細雨來)",
+   "file": "無題__颯颯東風細雨來_.txt",
+   "chars": 270,
+   "sha256": "cc39c3f04f235876f52e0128d14565aaac71a7172ad7075a80c03fd41afa9cd8"
+  },
+  {
+   "title": "籌筆驛 (李商隱)",
+   "file": "籌筆驛__李商隱_.txt",
+   "chars": 233,
+   "sha256": "e8e76c20d9296ecbf4ac66dff776735d8c758708d8300d5d8408a24d58909964"
+  },
+  {
+   "title": "無題 (昨夜星辰昨夜風)",
+   "file": "無題__昨夜星辰昨夜風_.txt",
+   "chars": 407,
+   "sha256": "5f10edb61d9b9b8609f682d1dadda18af021069aecd2df433fe18bc737f063cc"
+  },
+  {
+   "title": "春雨 (李商隱)",
+   "file": "春雨__李商隱_.txt",
+   "chars": 666,
+   "sha256": "a4f3f157c9ae3ec37201942e6b82df27c377245123a8c95d250a7f5c488f8941"
+  },
+  {
+   "title": "送魏萬之京",
+   "file": "送魏萬之京.txt",
+   "chars": 347,
+   "sha256": "ed879fd2044f263e6c4087d8f2c37dd9d7a0460580cb9e2fb66b1b5ed082aa3d"
+  },
+  {
+   "title": "聞官軍收河南河北",
+   "file": "聞官軍收河南河北.txt",
+   "chars": 532,
+   "sha256": "6bddb75ab5dc15407a20fa38c5e1cd2feceea22f8fa1b3a9ca58d707d125ad5b"
+  },
+  {
+   "title": "宿府",
+   "file": "宿府.txt",
+   "chars": 286,
+   "sha256": "4a6687e8e613ec7c2bab90fdc7ca7871d44bbea0867926bcc6c2ec9fa464320b"
+  },
+  {
+   "title": "閣夜",
+   "file": "閣夜.txt",
+   "chars": 355,
+   "sha256": "df09b30eef278abf497747cf47ba2675707412e5fd2f6ed7f516e22f4e3f6db9"
+  },
+  {
+   "title": "登高",
+   "file": "登高.txt",
+   "chars": 608,
+   "sha256": "89c9b4a344624dcf9099b37b776093fbf08514d249b57088d29d80a7a306d678"
+  },
+  {
+   "title": "登樓 (杜甫)",
+   "file": "登樓__杜甫_.txt",
+   "chars": 720,
+   "sha256": "3c18519bda47ae7a627a5d876ed50bba18abf7744e3a6632ce9277d3a4d5bed4"
+  },
+  {
+   "title": "蜀相",
+   "file": "蜀相.txt",
+   "chars": 295,
+   "sha256": "2bf20dec3d3c5ee45025a0de87d109b40dcde34075575f282d2016d458a24f55"
+  },
+  {
+   "title": "客至",
+   "file": "客至.txt",
+   "chars": 523,
+   "sha256": "0262963f80f319533991b7ae2e2c0eec71ddeb65c48e83fb469c8a17d25b9396"
+  },
+  {
+   "title": "野望 (西山白雪三奇戍)",
+   "file": "野望__西山白雪三奇戍_.txt",
+   "chars": 638,
+   "sha256": "53a8fdc755d27f7ec2c036cbe1b6543f5af218e3c11499ac8461fa4dba4e4e30"
+  },
+  {
+   "title": "登柳州城樓寄漳汀封連四州刺史",
+   "file": "登柳州城樓寄漳汀封連四州刺史.txt",
+   "chars": 299,
+   "sha256": "bfd1ab74b20d7c32ec1f9e686aabb25536d059216b03f1d9351181de6fb44b12"
+  },
+  {
+   "title": "春思 (皇甫冉)",
+   "file": "春思__皇甫冉_.txt",
+   "chars": 318,
+   "sha256": "207cc3ed1d98231e8c868b09e5e97fd153b8aced7c12672a0c656b157ccf9ecf"
+  },
+  {
+   "title": "寄李儋元錫",
+   "file": "寄李儋元錫.txt",
+   "chars": 324,
+   "sha256": "f1f3963a7245816f119be720047164b50acd3b1de69e65484aed817b5f51e454"
+  },
+  {
+   "title": "望薊門",
+   "file": "望薊門.txt",
+   "chars": 334,
+   "sha256": "d567965eb18f2bf348f624e7421ca5520ef55cb6757162d23efa50d96fb8bd3e"
+  },
+  {
+   "title": "貧女(秦韜玉)",
+   "file": "貧女_秦韜玉_.txt",
+   "chars": 298,
+   "sha256": "cbbaebf7cd4e6b9641d529cbfbac1a4393d2e5f2d432f1d621c787efd885468f"
+  },
+  {
+   "title": "送李少府貶峽中王少府貶長沙",
+   "file": "送李少府貶峽中王少府貶長沙.txt",
+   "chars": 354,
+   "sha256": "9904fa3f7ef25356d29ec16b0cb29ec40a14711ba4aac1939178606f5648e096"
+  },
+  {
+   "title": "黃鶴樓 (崔顥)",
+   "file": "黃鶴樓__崔顥_.txt",
+   "chars": 499,
+   "sha256": "e6e66503c45822fa0cf56fa7547866a3c044c411bda16e71db2b8a31e868fe34"
+  },
+  {
+   "title": "行經華陰",
+   "file": "行經華陰.txt",
+   "chars": 329,
+   "sha256": "2075fbcf936f1a626e95880a81dce28a559f2ef9b35ca3ea63b221f79f893c0f"
+  },
+  {
+   "title": "利洲南渡",
+   "file": "利洲南渡.txt",
+   "chars": 286,
+   "sha256": "b1339ea7732d655e27292b1dddcbcca58c1073bd7d9da191aca85cd60db2f842"
+  },
+  {
+   "title": "蘇武廟",
+   "file": "蘇武廟.txt",
+   "chars": 282,
+   "sha256": "4b4105ebbbfe7a03aeb66bb0ed0d8bbb2dee44edad600e1c551421eb1c8e3bee"
+  },
+  {
+   "title": "江州重別薛六柳八二員外",
+   "file": "江州重別薛六柳八二員外.txt",
+   "chars": 318,
+   "sha256": "cdb60ce42deeaa127527331bfebbeb32c0df1742a2e5aa5be37277b9f34fd641"
+  },
+  {
+   "title": "長沙過賈誼宅",
+   "file": "長沙過賈誼宅.txt",
+   "chars": 343,
+   "sha256": "9112c06132e7a6622a94f886b2f00a6e955a7afb979e9d763366d8345f9cca8e"
+  },
+  {
+   "title": "自夏口至鸚鵡洲望岳陽寄元中丞",
+   "file": "自夏口至鸚鵡洲望岳陽寄元中丞.txt",
+   "chars": 293,
+   "sha256": "6d89495a7821a238fb2f65583c591dcabb8a53fb09905cbec2ac490added6f37"
+  },
+  {
+   "title": "西塞山懷古",
+   "file": "西塞山懷古.txt",
+   "chars": 321,
+   "sha256": "feb9f957598d3485eda853c1fb3e49197dfde449be78796f451f395eb19569ae"
+  },
+  {
+   "title": "晚次鄂州",
+   "file": "晚次鄂州.txt",
+   "chars": 329,
+   "sha256": "6687eeca4fc4dbe6326821bccbb51c999553384b1724e0132383affcc644050f"
+  },
+  {
+   "title": "贈闕下裴舍人",
+   "file": "贈闕下裴舍人.txt",
+   "chars": 389,
+   "sha256": "8dbacb05dee24512386248f106f4eedf2b9293045ceef2a927d809f578061c79"
+  },
+  {
+   "title": "宮詞 (薛逢)",
+   "file": "宮詞__薛逢_.txt",
+   "chars": 280,
+   "sha256": "c2f936e6dc244384dd9c78a81ccd4dbcaa300284944665d0066b397e046959b4"
+  },
+  {
+   "title": "同題仙遊觀",
+   "file": "同題仙遊觀.txt",
+   "chars": 289,
+   "sha256": "c16eeca922c36bbc3408332e582c7ccf76183aa08688d33526c2b079e2b0eb00"
+  },
+  {
+   "title": "行宮",
+   "file": "行宮.txt",
+   "chars": 273,
+   "sha256": "0612e58917794987df8a290b9527d882474d33177d71bf37958d84ab912a6baf"
+  },
+  {
+   "title": "登鸛雀樓 (王之渙)",
+   "file": "登鸛雀樓__王之渙_.txt",
+   "chars": 648,
+   "sha256": "ddd25cec3331af4a82f1d8a150d57d57150deb5e9de979975f5d84c33796fd75"
+  },
+  {
+   "title": "新嫁娘",
+   "file": "新嫁娘.txt",
+   "chars": 239,
+   "sha256": "33edb71b8beafa7aa32e3783e6839eb47f1094439581c0d34ba5e9aa37815c66"
+  },
+  {
+   "title": "相思",
+   "file": "相思.txt",
+   "chars": 303,
+   "sha256": "b9a494000991951dde74f7fdbdbb43b6161da5c3ae9592bba39c12199f38e73b"
+  },
+  {
+   "title": "雜詩 (君自故鄉來)",
+   "file": "雜詩__君自故鄉來_.txt",
+   "chars": 284,
+   "sha256": "5f3f4870432da325d53740e1490f4ebf54a032eb284eba379395610e0cb3b26e"
+  },
+  {
+   "title": "鹿柴 (王維)",
+   "file": "鹿柴__王維_.txt",
+   "chars": 278,
+   "sha256": "5bb8565bbb363d5de7c1a3feed0620ab9d6d90c822175a476f59bea605803392"
+  },
+  {
+   "title": "送別 (山中相送罷)",
+   "file": "送別__山中相送罷_.txt",
+   "chars": 295,
+   "sha256": "39dfa78ced5264bf438d6d8654e9653ba83a810d673a44506048e0d63de57940"
+  },
+  {
+   "title": "問劉十九",
+   "file": "問劉十九.txt",
+   "chars": 246,
+   "sha256": "8ddd160dc09305bc6d7831712215a20de17fcd674cf634ed8a6af283579f1848"
+  },
+  {
+   "title": "哥舒歌",
+   "file": "哥舒歌.txt",
+   "chars": 273,
+   "sha256": "189a23a6a2bb06e87b8c775e33e648dd350f17eac9d74e30a39683fedbe97e6d"
+  },
+  {
+   "title": "靜夜思",
+   "file": "靜夜思.txt",
+   "chars": 1429,
+   "sha256": "a005586167751c3bb6d7fb2f8ea5dc80287ad9598eef92e7f7c454c1d3f83c8b"
+  },
+  {
+   "title": "怨情 (美人捲珠簾)",
+   "file": "怨情__美人捲珠簾_.txt",
+   "chars": 315,
+   "sha256": "062d656345ad0c27de7e8203e3683914f06909c76c7f64422d5ccdb4329886e5"
+  },
+  {
+   "title": "聽箏 (李端)",
+   "file": "聽箏__李端_.txt",
+   "chars": 239,
+   "sha256": "20251b75abc87bd4e3e42512ce075375e3ca095e5996402d549382f8e2e84c22"
+  },
+  {
+   "title": "渡漢江 (李頻)",
+   "file": "渡漢江__李頻_.txt",
+   "chars": 242,
+   "sha256": "3e39ab19356e5375d595b08bff2be30822fb690e93fe53b66b13288e7771f0bb"
+  },
+  {
+   "title": "八陣圖",
+   "file": "八陣圖.txt",
+   "chars": 298,
+   "sha256": "a0a93f84029d262b09d3a56eda93fcfc147eeb7f7762c752fda670b37e257f2a"
+  },
+  {
+   "title": "宿建德江",
+   "file": "宿建德江.txt",
+   "chars": 278,
+   "sha256": "a4e166dab1a7d0cf2bd54a7fd2f9d17cc983dc134fd086323b221e2e3990768f"
+  },
+  {
+   "title": "春曉 (孟浩然)",
+   "file": "春曉__孟浩然_.txt",
+   "chars": 538,
+   "sha256": "21046012687f3e0b2aab2f0db52d54983575ff73363cb1e63a27f7c12e935b3c"
+  },
+  {
+   "title": "春怨 (金昌緒)",
+   "file": "春怨__金昌緒_.txt",
+   "chars": 328,
+   "sha256": "364fbbefcad680263d7ef2e1beb06db25d0c3e80b3521b124f2937ea1ad26ea3"
+  },
+  {
+   "title": "江雪",
+   "file": "江雪.txt",
+   "chars": 257,
+   "sha256": "58ae710d9e3004fa80d01330b4dc910b0734520023a403bffe24107474a2e65c"
+  },
+  {
+   "title": "秋夜寄丘員外",
+   "file": "秋夜寄丘員外.txt",
+   "chars": 246,
+   "sha256": "b96fdd36fda1ff5d1b29033f7494d84934840ef7780ad4f8447614bffb31fca1"
+  },
+  {
+   "title": "終南望餘雪",
+   "file": "終南望餘雪.txt",
+   "chars": 311,
+   "sha256": "d9c67e57f942fe08a0319a1c18c1acf0880acd7c660f34f8710b85d8a341844a"
+  },
+  {
+   "title": "何滿子 (張祜)",
+   "file": "何滿子__張祜_.txt",
+   "chars": 259,
+   "sha256": "39075df31434604e833e6013daeefdf8ac6b44159f274f4f1af97d262eb66be7"
+  },
+  {
+   "title": "尋隱者不遇",
+   "file": "尋隱者不遇.txt",
+   "chars": 389,
+   "sha256": "ec8e57de6d050e22762d30405526d310ba0c9891b8b3b9253fe7986ea55baa4f"
+  },
+  {
+   "title": "送崔九",
+   "file": "送崔九.txt",
+   "chars": 260,
+   "sha256": "33312688518cd744a23d60cb56029de02917e5dfbfdb7c2a5a7bda3ebc0fba9d"
+  },
+  {
+   "title": "彈琴",
+   "file": "彈琴.txt",
+   "chars": 52,
+   "sha256": "4b3f53115e061fe67d1bbdee4b56ff217b43f22e2bfa66e8515de1315b9d46e8"
+  },
+  {
+   "title": "送上人",
+   "file": "送上人.txt",
+   "chars": 239,
+   "sha256": "e0ea3c85a4c8b3b4ad65ba5662e3b7b668d41bc02730bde7aa8a6b0c2de7f298"
+  },
+  {
+   "title": "玉臺體",
+   "file": "玉臺體.txt",
+   "chars": 258,
+   "sha256": "87c38c51e4919ddf3710fca12162deedae9ad9b5ef05028c766de421a1c0dc26"
+  },
+  {
+   "title": "閨怨 (王昌齡)",
+   "file": "閨怨__王昌齡_.txt",
+   "chars": 361,
+   "sha256": "5c9399c4242b532c1dd4e28f259d33bea972c804416298db37a6b690402c3e40"
+  },
+  {
+   "title": "春宮曲",
+   "file": "春宮曲.txt",
+   "chars": 315,
+   "sha256": "15ff789e1cdf05c72f6cbaaab37b4f1d5b6375bbe2ed79f9ae74a57f35b43a57"
+  },
+  {
+   "title": "九月九日憶山東兄弟",
+   "file": "九月九日憶山東兄弟.txt",
+   "chars": 333,
+   "sha256": "4ca5b4ae46ee4f1cd7a8fa88b567585e6dc80fa53c8d1da3cf95b2ddcca4a5fb"
+  },
+  {
+   "title": "涼州詞 (葡萄美酒夜光杯)",
+   "file": "涼州詞__葡萄美酒夜光杯_.txt",
+   "chars": 281,
+   "sha256": "ab8c6cd9595a8c4d193d6da7d290831f5d41d2bb4d57b9e155b6537ec30623a4"
+  },
+  {
+   "title": "宮詞 (白居易)",
+   "file": "宮詞__白居易_.txt",
+   "chars": 249,
+   "sha256": "fb21b7e8d177c4d8bd720ed7c3fbc812553302cf4ae409450f3f0a4b6a841fb3"
+  },
+  {
+   "title": "宮中詞",
+   "file": "宮中詞.txt",
+   "chars": 286,
+   "sha256": "2bec8c31c0ef4bb6e171eddc3f94e7a85e4131aa65e00b436f6e40c8cf86dbe2"
+  },
+  {
+   "title": "近試上張水部",
+   "file": "近試上張水部.txt",
+   "chars": 233,
+   "sha256": "b476c54e98ec2da3546f78559e4d4049ada7950429e53c68d0067c439d2b0cbe"
+  },
+  {
+   "title": "逢入京使",
+   "file": "逢入京使.txt",
+   "chars": 294,
+   "sha256": "586479eeea0222d1c184995bf1f72f0aedaaa7b5efd10115c98419bad12e7ef5"
+  },
+  {
+   "title": "夜上受降城聞笛",
+   "file": "夜上受降城聞笛.txt",
+   "chars": 338,
+   "sha256": "69fe7e33f5f73baf0bb1abb8a7776fa292d6aaff72406f27f1f079a7b49b1a18"
+  },
+  {
+   "title": "賈生",
+   "file": "賈生.txt",
+   "chars": 456,
+   "sha256": "42f33434de9fc5da0cff09b6ca6cb66feca8005d7bb6f05678cd49fcd6a106f7"
+  },
+  {
+   "title": "隋宮 (乘興南遊不戒嚴)",
+   "file": "隋宮__乘興南遊不戒嚴_.txt",
+   "chars": 443,
+   "sha256": "91d9fac6e9b2a84b6d36f4618e00ec9e1a8c92cff1473aca3b86e1def4793080"
+  },
+  {
+   "title": "瑤池",
+   "file": "瑤池.txt",
+   "chars": 367,
+   "sha256": "22d9b4766dd8810f636fd9218b1e51e9010c52a3a293241a46f940cdb93bc248"
+  },
+  {
+   "title": "夜雨寄北",
+   "file": "夜雨寄北.txt",
+   "chars": 617,
+   "sha256": "00fc2f25a77318934bb8747c0f793e5e690cc93603ca904878b20f4be19fb433"
+  },
+  {
+   "title": "寄令狐郎中",
+   "file": "寄令狐郎中.txt",
+   "chars": 496,
+   "sha256": "b8ca595d2df3ce528e0a3651b24c7cc2c44c667a4b80249772b67554cea42e54"
+  },
+  {
+   "title": "為有",
+   "file": "為有.txt",
+   "chars": 432,
+   "sha256": "d7d4a40d90dfb89199fd4d3c8b63d5ec39760a186acb394be203a351d8aa12f5"
+  },
+  {
+   "title": "江南逢李龜年",
+   "file": "江南逢李龜年.txt",
+   "chars": 375,
+   "sha256": "83846c03434a30da3a8cbaece5894b379290ffeb87251148e5884be929ee8db4"
+  },
+  {
+   "title": "贈別 (娉娉褭褭十三餘)",
+   "file": "贈別__娉娉褭褭十三餘_.txt",
+   "chars": 294,
+   "sha256": "73336f868027fede01ed70afea27501ff7fdf0e15ade6ba4c6240c56ccb91795"
+  },
+  {
+   "title": "贈別 (多情卻似總無情)",
+   "file": "贈別__多情卻似總無情_.txt",
+   "chars": 285,
+   "sha256": "ec76c5bd7a9b367af927182e4651bfeeec3cd57cf08a751ea7181995faecf37d"
+  },
+  {
+   "title": "金谷園 (杜牧)",
+   "file": "金谷園__杜牧_.txt",
+   "chars": 279,
+   "sha256": "e2592ab88df2c134c8b8a91f4d869f3e2232408c390ca6ddb32a0d7f5e57b7d8"
+  },
+  {
+   "title": "寄揚州韓綽判官",
+   "file": "寄揚州韓綽判官.txt",
+   "chars": 288,
+   "sha256": "3cc01eca76eb674c0a7313ef07dc7d1bb40c45a619a4d650441b47d26f005c73"
+  },
+  {
+   "title": "秋夕 (杜牧)",
+   "file": "秋夕__杜牧_.txt",
+   "chars": 296,
+   "sha256": "9b339eb52486faaa11ce5ce88788cc0766d481505d58acfba160432e053fce2a"
+  },
+  {
+   "title": "將赴吳興登樂游原",
+   "file": "將赴吳興登樂游原.txt",
+   "chars": 503,
+   "sha256": "cdc29844414acb3bedcee2d30215f39904a4c04d61921fc859a3709e5abaaf34"
+  },
+  {
+   "title": "赤壁",
+   "file": "赤壁.txt",
+   "chars": 530,
+   "sha256": "a54a9f0e172430f89a8b7d1fe913e0c9fd66e687c052aa901ec8a52b7a183816"
+  },
+  {
+   "title": "泊秦淮",
+   "file": "泊秦淮.txt",
+   "chars": 497,
+   "sha256": "b698c34450dffad5e8abfdd57293125f8e912d5f910402f26693afd5d7d3fe5b"
+  },
+  {
+   "title": "征人怨",
+   "file": "征人怨.txt",
+   "chars": 251,
+   "sha256": "4cdc7c0b42be18a1638bbe150017c6dc64e98f4976c15e972ea097e6a0c79b86"
+  },
+  {
+   "title": "金陵圖",
+   "file": "金陵圖.txt",
+   "chars": 501,
+   "sha256": "e776619a07371d1d78ddd9fefe810601207a1b1b5f4d47a01addef16ffe20fb6"
+  },
+  {
+   "title": "滁州西澗",
+   "file": "滁州西澗.txt",
+   "chars": 331,
+   "sha256": "0b7296802080c26e78574e49add36b8bc22f9afb80c2a2a2bb24d83c2ccdf26a"
+  },
+  {
+   "title": "桃花谿",
+   "file": "桃花谿.txt",
+   "chars": 289,
+   "sha256": "bd4550264059e9d4e4d542a280c09bff16821e2483b9db10249ee87776ce943f"
+  },
+  {
+   "title": "寄人 (張泌)",
+   "file": "寄人__張泌_.txt",
+   "chars": 246,
+   "sha256": "5ddc86b7ff3c63dfa3c06efc83ed2fc242f39292900c63a1af2fb583100ff4d5"
+  },
+  {
+   "title": "題金陵渡",
+   "file": "題金陵渡.txt",
+   "chars": 250,
+   "sha256": "bb498ac9f4cea01945e589eed45e9fc332122c11bc7f5bc715ac1674820136c5"
+  },
+  {
+   "title": "贈內人",
+   "file": "贈內人.txt",
+   "chars": 248,
+   "sha256": "40a521c9e5f4c37f7bf4795ec297261ebe26de893cd375e175dc567bd61453a5"
+  },
+  {
+   "title": "集靈臺之一",
+   "file": "集靈臺之一.txt",
+   "chars": 232,
+   "sha256": "17011cc6fa3fe99eab4e7e71892140347cf72d13603aad88b51ffa840d160bbc"
+  },
+  {
+   "title": "集靈臺之二",
+   "file": "集靈臺之二.txt",
+   "chars": 234,
+   "sha256": "6de9d1017bb64d19f70e2c2c7f509adfad19211849ee673f76821a81e18d1e18"
+  },
+  {
+   "title": "楓橋夜泊",
+   "file": "楓橋夜泊.txt",
+   "chars": 394,
+   "sha256": "30466b35e7893c1c322c55bb729ea72e3f9aaafe4e6f4e2d7c1fbc4d6b5613e6"
+  },
+  {
+   "title": "隴西行 (陳陶)",
+   "file": "隴西行__陳陶_.txt",
+   "chars": 225,
+   "sha256": "fc44a6025f8d534a6fe19fc32449e5b7ba94d6404d5452f2cce3c21c9bdcca91"
+  },
+  {
+   "title": "雜詩 (無名氏)",
+   "file": "雜詩__無名氏_.txt",
+   "chars": 232,
+   "sha256": "0e8dc6683049a24bb2c2b3c1946120d9cdc25ac79cc190440bb383d2bd167f29"
+  },
+  {
+   "title": "回鄉偶書 (少小離家老大回)",
+   "file": "回鄉偶書__少小離家老大回_.txt",
+   "chars": 354,
+   "sha256": "fae2361bae3736121a6cffbf4c1d9454bc4a31f1d790d9ff77259113a04288bc"
+  },
+  {
+   "title": "瑤瑟怨",
+   "file": "瑤瑟怨.txt",
+   "chars": 233,
+   "sha256": "17f6e9b426433fd917332126b17557f9330b618b810226408d59606cc37c2257"
+  },
+  {
+   "title": "月夜 (劉方平)",
+   "file": "月夜__劉方平_.txt",
+   "chars": 267,
+   "sha256": "b37e2d9684d6510ad644dac2eb23a246f7e6ac0f0835ae968d37bf2b68c0228a"
+  },
+  {
+   "title": "春怨 (劉方平)",
+   "file": "春怨__劉方平_.txt",
+   "chars": 319,
+   "sha256": "db4f13b987ed26aa99b33a4fbcce02051ed02f861aa5e52d84aa5e168a4d9efa"
+  },
+  {
+   "title": "烏衣巷",
+   "file": "烏衣巷.txt",
+   "chars": 358,
+   "sha256": "4d20689a404307ba30eb54cf11522a72ed7fb0f2bf00a4ee0e8dbda32d977995"
+  },
+  {
+   "title": "春詞 (劉禹錫)",
+   "file": "春詞__劉禹錫_.txt",
+   "chars": 226,
+   "sha256": "cea938c9446b75447a36dfba2a131ecd67f9dedc191b3a931c1c864805731a73"
+  },
+  {
+   "title": "馬嵬坡 (鄭畋)",
+   "file": "馬嵬坡__鄭畋_.txt",
+   "chars": 267,
+   "sha256": "4436f7216eb24111f734b94c63185fdb81f543971702baf10f8a6cac3d2c8044"
+  },
+  {
+   "title": "寒食 (韓翃)",
+   "file": "寒食__韓翃_.txt",
+   "chars": 371,
+   "sha256": "62dca16ef5b05eb9fcaf0f1408a7457d2dd5c8911f193a286fc6402fbc70d375"
+  },
+  {
+   "title": "已涼",
+   "file": "已涼.txt",
+   "chars": 271,
+   "sha256": "17a1a666009ea253b0aaff2117582de18a3a204a13a2d7712cb00e100d7513bb"
+  },
+  {
+   "title": "宮詞 (玉樓天半起笙歌)",
+   "file": "宮詞__玉樓天半起笙歌_.txt",
+   "chars": 278,
+   "sha256": "c61564666add9e869adcfd91a59ba1c5076d114f7581800364927db005255b08"
+  },
+  {
+   "title": "九日登望仙臺呈劉明府容",
+   "file": "九日登望仙臺呈劉明府容.txt",
+   "chars": 340,
+   "via": "alias",
+   "sha256": "a13745b5595f800d7545670ce51c67805e6e0cc202a29b013c470ebcd0316f33"
+  },
+  {
+   "title": "常娥",
+   "file": "常娥.txt",
+   "chars": 464,
+   "via": "alias",
+   "sha256": "1936034a57dc4336238c0d451f5d08202dbc1e1de1cd7187bad0b4fda13b12b9"
+  },
+  {
+   "title": "廬山謠寄盧侍御虛舟",
+   "file": "廬山謠寄盧侍御虛舟.txt",
+   "chars": 570,
+   "via": "alias",
+   "sha256": "7223569a8f1320b43612266265542c4814e9be73c3854e01675788c6ab4790f5"
+  },
+  {
+   "title": "早發白帝城",
+   "file": "早發白帝城.txt",
+   "chars": 444,
+   "via": "alias",
+   "sha256": "21713b378e8f95152b065e365570ffffbfd5b8da9466c0965a8b778b8eae3e13"
+  },
+  {
+   "title": "望洞庭湖贈張丞相",
+   "file": "望洞庭湖贈張丞相.txt",
+   "chars": 850,
+   "via": "alias",
+   "sha256": "3f74c0ce23661a0ef164363e65f4c02f984b02a749d4aa9824ba6365e6a9492f"
+  },
+  {
+   "title": "杜少府之任蜀州",
+   "file": "杜少府之任蜀州.txt",
+   "chars": 478,
+   "via": "alias",
+   "sha256": "3bcbb6233b5ba9bc723116776b7b75bff757e52fe7ee91921e8e74c363893ca4"
+  },
+  {
+   "title": "樂遊原 (向晚意不適)",
+   "file": "樂遊原__向晚意不適_.txt",
+   "chars": 491,
+   "via": "alias",
+   "sha256": "a78f352c2bb6bec74af64bfc45eb5b5622a6739509b5399270970ed164625741"
+  },
+  {
+   "title": "清明日宴梅道士房",
+   "file": "清明日宴梅道士房.txt",
+   "chars": 354,
+   "via": "alias",
+   "sha256": "9f80f781afbdfa47c55d83fa87714366fe53330511fc01c0d8a0e6e4ab2de1f5"
+  },
+  {
+   "title": "石魚湖上醉歌",
+   "file": "石魚湖上醉歌.txt",
+   "chars": 426,
+   "via": "alias",
+   "sha256": "fe2d1ab96a8684c4ed05a9bbb908fcd1dc969a2638d04138c7d2fda9917b09d9"
+  },
+  {
+   "title": "聽董大彈胡笳聲兼寄語弄房給事",
+   "file": "聽董大彈胡笳聲兼寄語弄房給事.txt",
+   "chars": 560,
+   "via": "alias",
+   "sha256": "5e05cf6691323397688805c2fa4a765ffb6d1a84e87e6d373f819a0da232168d"
+  },
+  {
+   "title": "自河南經亂關內阻飢兄弟離散各在一處因望月有感聊書所懷寄上浮梁大兄於潛七兄烏江十五兄兼示符離及下邽弟妹",
+   "file": "自河南經亂關內阻飢兄弟離散各在一處因望月有感聊書所懷寄上浮梁大兄於潛七兄烏江十五兄兼示符離及下邽弟妹.txt",
+   "chars": 371,
+   "via": "alias",
+   "sha256": "2bf1f36a000107cce2f2ece7456c44a7a5062a41f1bffcede303407095c907cf"
+  },
+  {
+   "title": "芙蓉樓送辛漸 (寒雨連江夜入吳)",
+   "file": "芙蓉樓送辛漸__寒雨連江夜入吳_.txt",
+   "chars": 303,
+   "via": "alias",
+   "sha256": "342ad3ab0726063330b424561d0d88bebeb604111b0a411e72fefe2caa38a489"
+  },
+  {
+   "title": "詠懷古跡五首之一",
+   "file": "詠懷古跡五首之一.txt",
+   "chars": 369,
+   "via": "alias",
+   "sha256": "beebbbed70fd47e25ebcf90ed4efa8fdcb7d5320e0b42f16ca0c9d4c25558649"
+  },
+  {
+   "title": "詠懷古跡五首之三",
+   "file": "詠懷古跡五首之三.txt",
+   "chars": 352,
+   "via": "alias",
+   "sha256": "8f7bab02b422f96bfe0d68e625677d9b2d7f6678e6c3586b87d27a0346b036fa"
+  },
+  {
+   "title": "詠懷古跡五首之二",
+   "file": "詠懷古跡五首之二.txt",
+   "chars": 342,
+   "via": "alias",
+   "sha256": "81e304f39805eaf0ac9eb94ba7a8befeb6c685ad36079da60fe8940b61aa1429"
+  },
+  {
+   "title": "詠懷古跡五首之五",
+   "file": "詠懷古跡五首之五.txt",
+   "chars": 427,
+   "via": "alias",
+   "sha256": "2a9997be0f07679fd685da5e067d16bd608cf35b3dafdd30518c9604943078de"
+  },
+  {
+   "title": "詠懷古跡五首之四",
+   "file": "詠懷古跡五首之四.txt",
+   "chars": 407,
+   "via": "alias",
+   "sha256": "a65979c30922487123ddcd32b3297c407e9a03c3c70469e056d9421d0e8ee388"
+  },
+  {
+   "title": "走馬川行奉送出師西征",
+   "file": "走馬川行奉送出師西征.txt",
+   "chars": 400,
+   "via": "alias",
+   "sha256": "aa8774cafecb446d68f39f33876c4b849b4ff55005e66cc5433be75e6540b6e1"
+  },
+  {
+   "title": "輞川集 (王維)/竹里館",
+   "file": "輞川集__王維__竹里館.txt",
+   "chars": 295,
+   "via": "alias",
+   "sha256": "4c23c00c77529f241816ceb654e60aceba385fdf493621a6237ea753acedf2a4"
+  },
+  {
+   "title": "送靈澈上人",
+   "file": "送靈澈上人.txt",
+   "chars": 288,
+   "via": "alias",
+   "sha256": "4e136fb50d4f4cd15e35da937f2ab381e1dff17eef9b00d1a062692f43894b7f"
+  },
+  {
+   "title": "遣懷 (杜牧)",
+   "file": "遣懷__杜牧_.txt",
+   "chars": 283,
+   "via": "alias",
+   "sha256": "d79ff1810a1f4e8dac897f297dbe9b4ef65372801ea039e68e9d91122594cc34"
+  },
+  {
+   "title": "長干曲 (君家何處住)",
+   "file": "長干曲__君家何處住_.txt",
+   "chars": 301,
+   "via": "alias",
+   "sha256": "c3f5018807c98c221d0f11e0d8a0761eab8ee0e5cd06548d160e5a466cd79a1b"
+  },
+  {
+   "title": "長干曲 (家臨九江水)",
+   "file": "長干曲__家臨九江水_.txt",
+   "chars": 288,
+   "via": "alias",
+   "sha256": "beda5906174634d700d2f50bb5a4f572161581ca28f6ea0d24ccabb321bfffa1"
+  },
+  {
+   "title": "黃鶴樓送孟浩然之廣陵",
+   "file": "黃鶴樓送孟浩然之廣陵.txt",
+   "chars": 603,
+   "via": "alias",
+   "sha256": "060e7c95d261195112d63fc4fa68dfe91d3cdca55c077a12cb4c96ea981207a1"
+  }
+ ],
+ "quantangshi": {
+  "vols_present": 118,
+  "failed_vols": [
+   130,
+   131,
+   133,
+   135,
+   155,
+   173,
+   174,
+   177,
+   180,
+   195,
+   251,
+   256,
+   357,
+   404,
+   435,
+   742
+  ]
+ },
+ "hist_files": [
+  "jts-卷190上.txt",
+  "jts-卷190下.txt",
+  "jts-卷190中.txt",
+  "xts-卷119.txt",
+  "xts-卷166.txt",
+  "xts-卷168.txt",
+  "xts-卷190.txt",
+  "xts-卷200.txt",
+  "xts-卷201.txt",
+  "xts-卷202.txt",
+  "xts-卷203.txt",
+  "qss-卷03.txt",
+  "qss-卷04.txt",
+  "qss-卷05.txt"
+ ],
+ "links": {
+  "distinct_links": 320,
+  "fetched": 320,
+  "missing_links": [
+   "下江陵",
+   "九日登望仙臺呈劉明府",
+   "嫦娥",
+   "宴梅道士山房",
+   "廬山謠寄盧侍禦虛舟",
+   "登樂游原",
+   "石魚湖上醉歌並序",
+   "竹里館 (王維)",
+   "聽董大彈胡笳兼寄語弄房給事",
+   "臨洞庭贈張丞相",
+   "自河南經亂，關內阻饑，兄弟離散，各在一處。因望月有感，聊書所懷寄上，浮梁大兄，於潛七兄，烏江十五兄，兼示符離，及下邽弟妹",
+   "芙蓉樓送辛漸 (寒雨連天夜入湖)",
+   "詠懷古跡之一",
+   "詠懷古跡之三",
+   "詠懷古跡之二",
+   "詠懷古跡之五",
+   "詠懷古跡之四",
+   "走馬川行奉送封大夫出師西征",
+   "送孟浩然之廣陵",
+   "送杜少府之任蜀州",
+   "送靈澈",
+   "遣懷(杜牧)",
+   "長干行之一",
+   "長干行之二"
+  ],
+  "aliases_resolved": 24,
+  "unexplained_missing": []
+ }
+}

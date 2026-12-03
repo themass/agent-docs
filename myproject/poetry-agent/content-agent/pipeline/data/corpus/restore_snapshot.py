@@ -37,6 +37,7 @@ import sys
 import time
 
 DL = pathlib.Path('/tmp/src-dl')
+HERE = pathlib.Path(__file__).resolve().parent
 UA = 'poetry-chronology/1.0 (evidence sourcing; one-off research fetch)'
 API = 'https://zh.wikisource.org/w/api.php'
 SLEEP = 40
@@ -192,11 +193,22 @@ def do_ws_index():
 
 
 def do_verify():
+    """Snap 装载断言。expect 优先读最新 snapshot-ledger-*.json（新基线）；
+    没有账才退回 11-24 冻结账 295。旧生成器（emit_v076–v079）里的 295 是它们
+    自己的历史账，不回填——它们对 11-24 快照做的账，字节对比路已随快照不可复现
+    （docs/corpus-drift-2026-12-03.md）。"""
     sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / 'chronology'))
     from emit_common import Snap
-    s = Snap()
-    print(f'Snap ok: ws {len(s.ws)} qts {len(s.qts)} tj {len(s.tj)} '
-          f'hist {len(s.hist)} fetch {len(s.fetch)} chars')
+    ledgers = sorted(HERE.glob('snapshot-ledger-*.json'))
+    if ledgers:
+        e = json.loads(ledgers[-1].read_text())['expect']
+        s = Snap(expect_ws=e['ws'], expect_qts=e['qts'], expect_tj=e['tj'])
+        print(f'Snap ok（{ledgers[-1].name} 基线）: ws {len(s.ws)} qts {len(s.qts)} tj {len(s.tj)} '
+              f'hist {len(s.hist)} fetch {len(s.fetch)} chars')
+    else:
+        s = Snap()
+        print(f'Snap ok（11-24 冻结账 295）: ws {len(s.ws)} qts {len(s.qts)} tj {len(s.tj)} '
+              f'hist {len(s.hist)} fetch {len(s.fetch)} chars')
 
 
 if __name__ == '__main__':

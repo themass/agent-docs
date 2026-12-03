@@ -37,8 +37,10 @@ emit_v076–v079 的语料断言（ws **295** 页及其全部闭域计数）是�
 
 ## 往后
 
-- 今天抓回的是**新基线**（ws 296/118/75 + 挪名后标题）。新的内容线若要再跑
-  闭域档扫，必须先重立基线账（不能偷改旧生成器里的 295）。
+- 今天抓回的是**新基线**：账已落盘 `corpus/snapshot-ledger-2026-12-03.json`
+  （ws 320 = 296 字面名 + 24 重定向规范名补齐，qts 118，tj 75，史部 14，
+  全成员表 + 每文件 sha256）。新的内容线跑闭域档扫用这份账
+  （restore_snapshot.py `--verify` 自动读它；不能偷改旧生成器里的 295）。
 - /tmp/src-dl 是易失目录；再恢复请按 restore_snapshot.py 链跑，但 verify 的
   expect 要显式说明对哪一版基线（11-24 冻结账 vs 12-03 新账）。
 
@@ -52,5 +54,8 @@ corpus/tang300-ws-aliases-2026-12-03.json）：**24 条全是重定向别名**�
 - 24 个规范标题的正文今天已补抓（fetch.log 的 `alias-fill 2026-12-03` 行），
   ws 快照实际覆盖 320 个目录条目的正文。
 - 净 +1（295→296）的那一页仍未钉到标题：11-24 成员表不可重建的结论不变。
-  **防再犯**：snapshot_ledger.py 把「成员表 + 每文件 sha256 + 创建时间戳」落盘进仓
+  **防再犯**：snapshot_ledger.py 把「成员表 + 每文件 sha256 + 目录 link 算术」落盘进仓
   （restore_snapshot.py 新增 `--ledger` 收尾步），下次漂移逐文件可比。
+  （本维基文库实例不认 `prop=info&inprop=creationtimestamp`——Unrecognized value，
+  所以账里没有创建时间戳；「页何时建立」只能走 recentchanges/逐页首版本，
+  且注意 `rvlimit` 不能配多 titles（invalidparammix，已两次踩坑）。）

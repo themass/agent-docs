@@ -109,8 +109,9 @@ def main():
           f'(FAILED {len(ledger["quantangshi"]["failed_vols"])}: '
           f'{ledger["quantangshi"]["failed_vols"]}), 通鑑 {e["tj"]} 卷, 史部 {len(ledger["hist_files"])} 卷')
     lk = ledger['links']
-    print(f'目录 link {lk["distinct_links"]} 去重 → 取回 {lk["fetched"]}，缺 {len(lk["missing_links"])}: '
-          + '、'.join(lk['missing_links']))
+    aliasfill = sum(1 for r in ws_rows if r.get('via') == 'alias')
+    print(f'目录 link {lk["distinct_links"]} 去重 → 字面名取回 {len(ws_rows) - aliasfill}，'
+          f'另 {aliasfill} 条按规范名补齐（目录旧名重定向）；账目未解释缺口 {len(lk["unexplained_missing"])}')
 
 
 if __name__ == '__main__':
