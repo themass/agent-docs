@@ -4,8 +4,11 @@
 # 只管前端 H5。后端（testserverV / vvv-link jar）有独立部署流程，不在本脚本内。
 #
 # 权威版本：agent-docs myproject/plane-duel/deploy/deploy-plane-h5.sh
-# 服务器执行副本：8.217.122.83:/root/work/deploy-plane-h5.sh
-# （改完这份就 scp 过去覆盖，两边不各自演化。）
+# 执行机 = 应用机 64.32.22.150（ssh 别名 104）——game.sspacee.com A 记录指向它，
+#   nginx 站点根 /home/web/webroot/plane-duel 在它上面（2026-12-02 定案，DNS 不改）。
+#   网关 8.217.122.83 只承载 api.sspacee.com（小程序腿），跑这份脚本对外
+#   game.sspacee.com 不生效（2026-12-03 误部署过一次）。
+# （改完这份就 scp 到应用机 /root/work/deploy-plane-h5.sh 覆盖，不各自演化。）
 #
 # 流程：
 #   1) 同步：work 目录不存在 -> 从 GitHub clone；已存在 -> git pull --ff-only。
@@ -16,7 +19,8 @@
 #
 # 前提（仅应用服务器本机执行）：
 #   - git 能读该仓库（HTTPS 凭据或 SSH key 已配好）
-#   - node20 + pnpm 在 /usr/local/node20/bin
+#   - node + pnpm 可用（应用机在 /usr/bin，node v22 + pnpm 10；
+#     脚本里的 /usr/local/node20/bin 是网关 8.217.122.83 的路径，应用机上为空目录、无害）
 #   - nginx 站点根 /home/web/webroot/plane-duel（game.sspacee.com server 块 root）
 #
 # 用法: /root/work/deploy-plane-h5.sh [--skip-test]
