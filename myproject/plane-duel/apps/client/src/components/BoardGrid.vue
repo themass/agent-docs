@@ -287,7 +287,7 @@ const COLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
   border-radius: 4px;
 }
 .board.plain .cell:not(.disabled):active {
-  background: rgb(34 211 238 / 0.14);   /* 点按反馈留在热区层 */
+  background: rgb(18 106 154 / 0.14);   /* 点按反馈留在热区层 */
 }
 .board.plain .cell.hint {
   outline: 1.5px dashed var(--pd-hit);
@@ -298,7 +298,7 @@ const COLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
   outline-offset: -2px;
 }
 .board.plain .cell.pending {
-  background: rgb(34 211 238 / 0.2);
+  background: rgb(18 106 154 / 0.2);
 }
 .board.plain .cell.disabled {
   cursor: default;

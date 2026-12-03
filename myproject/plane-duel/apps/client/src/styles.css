@@ -54,24 +54,32 @@
    显示字 Rajdhani 是 condensed（差 15%+），才需要校准 face。 */
 
 :root {
-  /* ---- §6.1 色彩（权威值，逐字） ---- */
-  --pd-bg: #0a0f1e;          /* bg/body 页面底（近黑靛蓝） */
-  --pd-card: #141b2e;        /* bg/card 卡片/面板 */
-  --pd-raised: #1c2740;      /* bg/raised 抬起层/悬停 */
-  --pd-ink: #f4f7fb;         /* 主文本（非纯白，减眩光） */
-  --pd-ink-soft: #8fa3bf;    /* 次级文本（蓝灰） */
-  --pd-accent: #22d3ee;      /* 主行动/选中/焦点（电光青） */
-  --pd-on-accent: #06222b;   /* 主按钮上的文字 */
-  --pd-hit: #51dff8;         /* 命中（亮青） */
-  --pd-kill: #ff705d;        /* 击沉/危险（珊瑚） */
-  --pd-miss: #3b4a63;        /* 未中（冷灰蓝点） */
-  --pd-warn: #ffce2f;        /* 倒计时告急 */
-  --pd-ok: #5ed29c;          /* 成功/在线 */
+  /* ---- §6.1 色彩（浅色游戏皮肤，2026-12-03 定案；与 Flutter theme.dart、mini tokens.scss 逐值一致）
+     旧深色方案（#0a0f1e 近黑靛蓝）作废：用户明确"不要黑色主题"。 ---- */
+  --pd-bg: #f0f7fa;          /* bg/body 页面底（天青浅底） */
+  --pd-card: #ffffff;        /* bg/card 卡片/面板 */
+  --pd-raised: #ddecf2;      /* bg/raised 抬起层/悬停 */
+  --pd-ink: #193b50;         /* 主文本（深海军蓝，7.4:1） */
+  --pd-ink-soft: #526e7d;    /* 次级文本（蓝灰） */
+  --pd-accent: #126a9a;      /* 结构/选中/焦点（深海蓝：只做结构与信息，不做主行动） */
+  --pd-on-accent: #ffffff;   /* accent 底上的文字 */
+  --pd-hit: #087d9f;         /* 命中（青） */
+  --pd-kill: #b83f32;        /* 击沉/危险（砖红） */
+  --pd-miss: #587a89;        /* 未中（灰蓝点） */
+  --pd-warn: #976000;        /* 倒计时告急（深琥珀，浅底可读） */
+  --pd-ok: #217b55;          /* 成功/在线（森绿） */
 
-  /* 棋盘海面（§6.1 末行） */
-  --pd-sea-top: #101828;
-  --pd-sea-bottom: #0c1320;
-  --pd-grid-line: rgba(255, 255, 255, 0.06);
+  /* ---- 行动层级（休闲对战游戏通行做法：暖金只给"这一步就做"的单一 CTA） ---- */
+  --pd-action: #f5a623;      /* 主行动底（暖金） */
+  --pd-action-deep: #b87700; /* 主行动描边（立体感） */
+  --pd-on-action: #3a2a00;   /* 主行动文字（深棕 7.1:1） */
+  --pd-gold: #ffc63b;        /* 星标/奖励高光 */
+  --pd-stroke: #cadde5;      /* 卡片描边 */
+
+  /* 棋盘海面（§6.1 末行）——浅色海面，与页面同色族 */
+  --pd-sea-top: #d8eff6;
+  --pd-sea-bottom: #c1e4ee;
+  --pd-grid-line: rgba(63, 130, 157, 0.33);
 
   /* ---- §6.3 布局与形状 ---- */
   --pd-space-1: 4px;
@@ -84,9 +92,9 @@
   --pd-radius-btn: 10px;
   --pd-radius-cell: 4px;
   --pd-radius-chip: 999px;
-  /* 两层阴影 + 1px 内描边 rgba(255,255,255,.08)；不拟态不玻璃 */
-  --pd-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --pd-shadow: 0 2px 4px rgba(0, 0, 0, 0.25), 0 4px 8px rgba(0, 0, 0, 0.4), var(--pd-ring);
+  /* 两层阴影 + 1px 描边（浅皮肤：柔和海青阴影，不拟态不玻璃） */
+  --pd-ring: inset 0 0 0 1px var(--pd-stroke);
+  --pd-shadow: 0 2px 4px rgba(15, 83, 109, 0.08), 0 4px 8px rgba(15, 83, 109, 0.1), var(--pd-ring);
 
   /* ---- 兼容别名（旧视图未替换前继续生效；取值向新色板收敛） ---- */
   --bg: var(--pd-bg);
@@ -118,7 +126,7 @@
     'Hiragino Sans GB', system-ui, sans-serif;
   --font-body: 'Figtree', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
 
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 * {
@@ -139,9 +147,9 @@ body {
 }
 
 body {
-  /* 顶部一点 accent 氛围光 + 海面微渐变（棋盘屏之外也保持同一底色族） */
+  /* 顶部一点暖金氛围光 + 天空微渐变（与棋盘海面同一浅色色族，全程无黑） */
   background:
-    radial-gradient(circle at 50% -10%, rgb(34 211 238 / 0.10) 0%, transparent 55%),
+    radial-gradient(circle at 50% -10%, rgb(245 166 35 / 0.10) 0%, transparent 55%),
     linear-gradient(180deg, var(--pd-sea-top) 0%, var(--pd-bg) 40%, var(--pd-bg) 100%);
   min-height: 100vh;
 }
@@ -185,14 +193,15 @@ button {
 }
 
 .btn.primary {
-  background: var(--pd-accent);
-  border-color: var(--pd-accent);
-  color: var(--pd-on-accent);
-  box-shadow: 0 0 20px rgb(34 211 238 / 0.25), var(--pd-ring);
+  /* 英雄按钮（行动层级：暖金只给"这一步就做"的单一 CTA） */
+  background: var(--pd-action);
+  border-color: var(--pd-action-deep);
+  color: var(--pd-on-action);
+  box-shadow: 0 0 20px rgb(245 166 35 / 0.3), var(--pd-ring);
 }
 
 .btn.primary:active:not(:disabled) {
-  background: #1eb8cf;
+  background: #e0951a;
 }
 
 /* 光泽扫过（§6.4）：hover/press 一道斜高光划过；reduced-motion 由全局块直切 */
@@ -238,9 +247,9 @@ button {
 .input {
   width: 100%;
   padding: 14px var(--pd-space-4);
-  border: 1px solid var(--pd-grid-line);
+  border: 1px solid var(--pd-stroke);
   border-radius: var(--pd-radius-btn);
-  background: var(--pd-sea-bottom);
+  background: var(--pd-card);
   color: var(--pd-ink);
   font-size: 22px;          /* §6.2 title 22 */
   font-family: var(--font-display);
@@ -275,7 +284,7 @@ button {
   padding: 10px var(--pd-space-4);
   border-radius: var(--pd-radius-chip);
   background: var(--pd-kill);
-  color: #170403;
+  color: #ffffff;
   font-size: 14px;
   font-weight: 600;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);

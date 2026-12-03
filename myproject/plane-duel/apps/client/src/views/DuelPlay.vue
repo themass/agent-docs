@@ -231,6 +231,6 @@ function colLabel(c: number): string {
   position: sticky;
   bottom: 12px;
   z-index: 6;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.4);
+  box-shadow: 0 6px 20px rgb(15 83 109 / 0.22);
 }
 </style>

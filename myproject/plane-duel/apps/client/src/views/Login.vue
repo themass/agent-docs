@@ -413,9 +413,9 @@ function onSubmit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 与大厅同一氛围：近黑靛蓝底 + 顶部电光青光晕 */
+  /* 与大厅同一氛围：天青浅底 + 顶部暖金光晕（game-ui-ux：弹层底与主屏同族，全程无黑） */
   background:
-    radial-gradient(circle at 50% -10%, rgb(34 211 238 / 0.12) 0%, transparent 55%),
+    radial-gradient(circle at 50% -10%, rgb(245 166 35 / 0.12) 0%, transparent 55%),
     var(--bg);
   padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
   overflow-y: auto;

@@ -21,13 +21,13 @@ export const PAD = 2
 export const CELL_GAP = 2
 
 const C = {
-  seaTop: '#101828',
-  seaBottom: '#0c1320',
-  grid: 'rgba(255,255,255,0.06)',
-  inkSoft: '#8fa3bf',
-  hit: '#51dff8',
-  kill: '#ff705d',
-  accent: '#22d3ee',
+  seaTop: '#d8eff6',
+  seaBottom: '#c1e4ee',
+  grid: 'rgba(63,130,157,0.33)',
+  inkSoft: '#526e7d',
+  hit: '#087d9f',
+  kill: '#b83f32',
+  accent: '#126a9a',
 }
 
 const COLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'

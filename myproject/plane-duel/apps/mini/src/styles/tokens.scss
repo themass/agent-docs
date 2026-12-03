@@ -1,23 +1,30 @@
 // 设计 tokens（spec §6.1/§6.2/§6.3，与 themes/planeduel 定稿值逐字一致）。
 // 小程序端 SCSS 变量；H5 端同名 --pd-* CSS 变量在 apps/client/src/styles.css。
 
-// 色彩
-$pd-bg-body: #0a0f1e; // 页面底（近黑靛蓝）
-$pd-bg-card: #141b2e; // 卡片/面板
-$pd-bg-raised: #1c2740; // 抬起层/悬停
-$pd-ink: #f4f7fb; // 主文本
-$pd-ink-soft: #8fa3bf; // 次级文本
-$pd-accent: #22d3ee; // 主行动/选中/焦点（电光青）
-$pd-on-accent: #06222b; // 主按钮上的文字
-$pd-hit: #51dff8; // 命中（亮青）
-$pd-kill: #ff705d; // 击沉/危险（珊瑚）
-$pd-miss: #3b4a63; // 未中（冷灰蓝点）
-$pd-warn: #ffce2f; // 倒计时告急
-$pd-ok: #5ed29c; // 成功/在线
-$pd-sea-top: #101828; // 棋盘海面渐变上端
-$pd-sea-bottom: #0c1320; // 棋盘海面渐变下端
-$pd-grid-line: rgba(255, 255, 255, 0.06); // 棋盘网格线
-$pd-hairline: rgba(255, 255, 255, 0.08); // 1px 内描边
+// 色彩（浅色游戏皮肤，2026-12-03 定案；与 H5 styles.css、Flutter theme.dart 逐值一致。
+// 旧深色方案 #0a0f1e 作废：用户明确"不要黑色主题"。）
+$pd-bg-body: #f0f7fa; // 页面底（天青浅底）
+$pd-bg-card: #ffffff; // 卡片/面板
+$pd-bg-raised: #ddecf2; // 抬起层/悬停
+$pd-ink: #193b50; // 主文本（深海军蓝）
+$pd-ink-soft: #526e7d; // 次级文本
+$pd-accent: #126a9a; // 结构/选中/焦点（深海蓝）
+$pd-on-accent: #ffffff; // accent 底上的文字
+$pd-hit: #087d9f; // 命中（青）
+$pd-kill: #b83f32; // 击沉/危险（砖红）
+$pd-miss: #587a89; // 未中（灰蓝点）
+$pd-warn: #976000; // 倒计时告急（深琥珀）
+$pd-ok: #217b55; // 成功/在线（森绿）
+// 行动层级：暖金只给"这一步就做"的单一 CTA
+$pd-action: #f5a623;
+$pd-action-deep: #b87700;
+$pd-on-action: #3a2a00;
+$pd-gold: #ffc63b;
+$pd-stroke: #cadde5;
+$pd-sea-top: #d8eff6; // 棋盘海面渐变上端（浅）
+$pd-sea-bottom: #c1e4ee; // 棋盘海面渐变下端（浅）
+$pd-grid-line: rgba(63, 130, 157, 0.33); // 棋盘网格线
+$pd-hairline: rgba(25, 59, 80, 0.1); // 1px 描边
 
 // 字号阶（小程序：中文系统字体 + Rajdhani 数字 loadFontFace）
 $pd-font-display: 34px;

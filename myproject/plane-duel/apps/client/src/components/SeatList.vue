@@ -93,7 +93,7 @@ function kickTap(playerId: string) {
   border-radius: 50%;
   background: var(--seat);
   flex: none;
-  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.06);  /* 座位色点带一圈 Halo，暗底可读 */
+  box-shadow: 0 0 0 3px rgb(25 59 80 / 0.08);  /* 座位色点带一圈 Halo，浅底可读 */
 }
 .seat.empty .dot {
   background: var(--pd-grid-line);

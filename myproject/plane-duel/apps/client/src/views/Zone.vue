@@ -251,7 +251,7 @@ function createRoom(rules: RuleSet, listed: boolean) {
 }
 .ticket.on {
   border-color: var(--pd-accent);
-  background: rgb(34 211 238 / 0.12);   /* accent 淡底 = 选中（色+边框双编码） */
+  background: rgb(18 106 154 / 0.12);   /* accent 淡底 = 选中（色+边框双编码） */
 }
 .ticket:disabled {
   opacity: 0.45;
@@ -304,7 +304,7 @@ function createRoom(rules: RuleSet, listed: boolean) {
 }
 .preset.on {
   border-color: var(--pd-accent);
-  background: rgb(34 211 238 / 0.12);
+  background: rgb(18 106 154 / 0.12);
 }
 .preset-name {
   font-family: var(--font-display);

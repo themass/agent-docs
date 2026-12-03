@@ -63,7 +63,7 @@
   ],
   "globalStyle": {
     "navigationBarTextStyle": "white",
-    "navigationBarBackgroundColor": "#141b2e",
-    "backgroundColor": "#0a0f1e"
+    "navigationBarBackgroundColor": "#126a9a",
+    "backgroundColor": "#f0f7fa"
   }
 }

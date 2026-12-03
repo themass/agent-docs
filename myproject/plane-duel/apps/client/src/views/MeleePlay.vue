@@ -315,7 +315,7 @@ function leave() {
   position: sticky;
   bottom: 12px;
   z-index: 6;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.4);
+  box-shadow: 0 6px 20px rgb(15 83 109 / 0.22);
 }
 .peers {
   display: flex;
@@ -341,7 +341,7 @@ function leave() {
   padding: 12px;
   border-radius: 12px;
   border: 1px solid var(--grid-line);
-  background: rgb(21 37 59 / 0.7);
+  background: rgb(221 236 242 / 0.85);
 }
 .out p {
   margin: 0;

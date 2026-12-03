@@ -58,11 +58,11 @@
 }
 .ring {
   fill: none;
-  stroke: rgb(34 211 238 / 0.35);   /* accent 淡圈 */
+  stroke: rgb(18 106 154 / 0.35);   /* accent 淡圈 */
   stroke-width: 1;
 }
 .wedge {
-  fill: rgb(34 211 238 / 0.18);
+  fill: rgb(18 106 154 / 0.18);
 }
 .beam {
   stroke: var(--pd-accent);

@@ -98,7 +98,7 @@ function leave() {
           :class="{ me: r.playerId === s.playerId }"
         >
           <span class="rank">{{ r.rank }}</span>
-          <span class="dot" :style="{ '--seat': ['#22d3ee', '#6d9cfe', '#eaacf8', '#ff9e55'][seatOf(r.playerId) >= 0 ? seatOf(r.playerId) : 0] }" aria-hidden="true" />
+          <span class="dot" :style="{ '--seat': ['#0f7fa5', '#4472c4', '#a05cc4', '#e07b2f'][seatOf(r.playerId) >= 0 ? seatOf(r.playerId) : 0] }" aria-hidden="true" />
           <span class="nick">{{ nickOf(r.playerId) }}</span>
           <span class="stat muted">{{ roundText(r) }} · 命中 {{ r.hits }}</span>
         </li>

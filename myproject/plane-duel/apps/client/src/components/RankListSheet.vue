@@ -62,7 +62,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   padding: var(--pd-space-6);
-  background: rgb(6 12 22 / 0.72);
+  background: rgb(15 83 109 / 0.35);
   backdrop-filter: blur(3px);
 }
 .sheet {
