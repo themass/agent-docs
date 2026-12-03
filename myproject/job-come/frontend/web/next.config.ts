@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,11 +31,21 @@ export const PUBLIC_SEO_ROUTES: readonly string[] = [
 
 /** Signed-in surfaces. `/auth` is included deliberately: login pages should not be
  *  stored by anyone, and it is cheaper to be uniform than to reason about which of
- *  its subroutes is public. */
+ *  its subroutes is public.
+ *
+ *  Each dir is listed unprefixed AND under every locale: next-intl rewrites
+ *  `/applications` to `/zh-CN/applications` in middleware, and a `/en` variant is
+ *  reachable by URL, so the header rule has to match the shape the user typed AND
+ *  the shape the locale segment produces. */
 const PRIVATE_ROUTE_DIRS: readonly string[] = [
   "resume-agent", "coach-agent", "apply-agent", "applications", "interviews",
   "mock", "mock-reports", "resume-versions", "settings", "bank", "admin", "auth",
 ];
+const LOCALES: readonly string[] = ["zh-CN", "en"];
+
+function privateSources(dir: string): string[] {
+  return [`/${dir}/:path*`, ...LOCALES.map((locale) => `/${locale}/${dir}/:path*`)];
+}
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: rootDir,
@@ -61,4 +72,12 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/**
+ * next-intl's build hook points the server bundle at `i18n/request.ts` (message
+ * loading per request locale). Without it every localized render fails with
+ * "Couldn't find next-intl config file" — discovered the first time a page
+ * actually asks for messages.
+ */
+const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
+
+export default withNextIntl(nextConfig);
