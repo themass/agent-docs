@@ -3,20 +3,55 @@ import { apiRequest } from './client';
 export type ProfileSource = {
   id: string; file_name: string; parse_status: string; parse_phase?: string | null; parse_error?: string | null;
 };
+
+/** The headshot, as the server stores it. `download_url` is re-signed on every read, so it must
+ * never be treated as an editable field — the editor passes the photo block through untouched. */
+export type ProfilePhoto = {
+  storage_key?: string | null; download_url?: string | null; mime_type?: string | null;
+  width?: number | null; height?: number | null; enabled?: boolean; show_in_bilingual?: boolean;
+};
+export type ProfileLink = { type: string; url: string };
+
 export type ProfileExperience = {
-  id: string; company: string; title: string; start_date?: string | null; end_date?: string | null;
-  location?: string | null; scope?: string | null; highlights?: string[];
+  id: string; company: string; title: string; start_date: string; end_date?: string | null;
+  location?: string | null; scope?: string | null;
+  highlights?: string[]; skills?: string[]; confidence?: string;
+};
+export type ProfileEducation = {
+  id: string; school: string; degree?: string | null; major?: string | null;
+  start_date?: string | null; end_date?: string | null; confidence?: string;
+};
+export type ProfileSkill = { name: string; level?: string | null; evidence?: string[] };
+export type ProfileProject = {
+  id: string; name: string; role?: string | null; start_date?: string | null; end_date?: string | null;
+  description?: string | null; scope?: string | null; highlights?: string[]; confidence?: string;
+};
+
+/** The editable document behind one profile. Kept aligned with `schemas/profile_payload.py`: a
+ * PATCH sends the whole payload back, so every section this type omits is a section the app
+ * would silently drop on save. `constraints`, `preferences`, `meta`, `i18n` and
+ * `evidence_answers` are carried through untouched (`Record<string, unknown>`) — the app does
+ * not edit them, but it must preserve them. */
+export type ProfilePayload = {
+  contact: {
+    name?: string | null; email?: string | null; phone?: string | null; location?: string | null;
+    links?: ProfileLink[]; photo?: ProfilePhoto;
+  };
+  summary?: string | null;
+  experiences?: ProfileExperience[];
+  education?: ProfileEducation[];
+  skills?: ProfileSkill[];
+  projects?: ProfileProject[];
+  evidence_answers?: unknown[];
+  constraints?: Record<string, unknown>;
+  preferences?: Record<string, unknown>;
+  meta?: Record<string, unknown>;
+  i18n?: Record<string, unknown>;
 };
 
 export type Profile = {
   id: string; status: string; version: number; locale: string;
-  payload: {
-    contact: { name?: string | null; email?: string | null; phone?: string | null; location?: string | null };
-    summary?: string | null;
-    experiences?: ProfileExperience[];
-    education?: { school: string; degree?: string | null; major?: string | null }[];
-    skills?: { name: string }[];
-  };
+  payload: ProfilePayload;
   sources: ProfileSource[];
 };
 export type ProfileListItem = {
@@ -26,6 +61,23 @@ export type ProfileList = { profiles: ProfileListItem[]; active_profile_id: stri
 
 export function listProfiles(): Promise<ProfileList> { return apiRequest<ProfileList>('/profiles'); }
 export function getProfile(id: string): Promise<Profile> { return apiRequest<Profile>(`/profiles/${encodeURIComponent(id)}`); }
+
+/**
+ * Save the whole payload. The server checks `expected_version` and refuses a stale write with
+ * 409 `version_conflict` instead of overwriting a newer copy from another device, so callers
+ * must handle that case rather than assume the save landed.
+ */
+export function updateProfilePayload(
+  profileId: string,
+  payload: ProfilePayload,
+  expectedVersion: number,
+): Promise<Profile> {
+  return apiRequest<Profile>(`/profiles/${encodeURIComponent(profileId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ payload, expected_version: expectedVersion }),
+  });
+}
+
 /**
  * Save the contact block and summary. The server takes the whole payload and checks
  * expected_version, so the untouched sections are sent back as they came and a stale write
@@ -37,15 +89,12 @@ export function updateProfileContact(
   contact: { name: string; email: string; phone: string; location: string },
   summary: string,
 ): Promise<Profile> {
-  const payload = {
+  const payload: ProfilePayload = {
     ...profile.payload,
     contact: { ...profile.payload.contact, ...contact },
     summary: summary.trim() || null,
   };
-  return apiRequest<Profile>(`/profiles/${encodeURIComponent(profileId)}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ payload, expected_version: profile.version }),
-  });
+  return updateProfilePayload(profileId, payload, profile.version);
 }
 
 export function activateProfile(id: string): Promise<Profile> {

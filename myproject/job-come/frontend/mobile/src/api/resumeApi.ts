@@ -1,8 +1,19 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { readCookieHeader, updateCookiesFromResponse } from '../auth/cookieStore';
-import { apiRequest } from './client';
+import { apiRequest, apiRequestText } from './client';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/$/, '');
+
+/** One rewrite the elevation made: the user's own words, the new words, and why.
+ * `techniques` is the server's classification of the move (quantified, outcome, ownership, ...);
+ * `needs_defense` marks a claim the user must be ready to back up in an interview. */
+export type ElevationEntry = {
+  field_path: string;
+  source_text: string;
+  written_text: string;
+  needs_defense?: boolean;
+  techniques?: string[];
+};
 
 /** A generated resume draft: the optimized content, separate from the profile it came from. */
 export type ResumeDraft = {
@@ -15,6 +26,10 @@ export type ResumeDraft = {
   sections: Record<string, unknown>;
   reviewer_status: string;
   created_at: string;
+  /** Always [] for a bilingual draft: the diff is written against the source track. */
+  elevation_map?: ElevationEntry[];
+  /** True when the confirmed profile is newer than the draft: regenerate before exporting. */
+  draft_behind_profile?: boolean;
 };
 
 export type ElevatePreview = {
@@ -76,50 +91,44 @@ export const PREVIEW_STAGES = [
 export type PreviewStage = (typeof PREVIEW_STAGES)[number]['id'];
 export type PreviewProgress = Partial<Record<PreviewStage, 'running' | 'done'>>;
 
+/** A stage frame the server sends, and the terminal frame that carries the result.
+ * `stream_operation` emits this shape for every long operation, so preview and export review
+ * parse identically. `status` is also `unavailable` — the reviewer being down is reported, not
+ * hidden as a pass. */
+type ProgressFrame = { type: string; stage?: string; status?: string; message?: string; code?: string };
+
 /**
- * Preview over the SSE stream instead of the plain endpoint: generation runs for tens of
- * seconds, and the server names the stage it is actually in. A spinner that lies about where
- * a long job stands is how users end up killing a request that was nearly done.
+ * One SSE GET to a `stream_operation` endpoint: carry the session cookie, report each stage as
+ * it starts and finishes, return the result frame. Generation runs for tens of seconds and the
+ * server names the stage it is actually in; a spinner that lies about where a long job stands
+ * is how users end up killing a request that was nearly done.
  */
-export async function streamElevatePreview(
-  profileId: string,
-  options: {
-    elevationLevel?: ElevationLevel;
-    locale?: ResumeTrack;
-    force?: boolean;
-    onProgress?: (progress: PreviewProgress) => void;
-    signal?: AbortSignal;
-  } = {},
-): Promise<ElevatePreview> {
+async function streamOperation<T>(
+  path: string,
+  params: URLSearchParams,
+  onStage: (stage: string, status: string) => void,
+  signal?: AbortSignal,
+): Promise<T> {
   if (!API_BASE) throw new Error('请设置 EXPO_PUBLIC_API_BASE_URL。');
   const headers = new Headers({ Accept: 'text/event-stream' });
   const cookie = await readCookieHeader();
   if (cookie) headers.set('Cookie', cookie);
 
-  const params = new URLSearchParams({
-    elevation_level: options.elevationLevel ?? 'elevated',
-    locale: options.locale ?? 'zh-CN',
-    force: options.force ? 'true' : 'false',
-  });
-  const response = await expoFetch(`${API_BASE}/profiles/${encodeURIComponent(profileId)}/elevate/preview/stream?${params}`, { headers, signal: options.signal });
+  const response = await expoFetch(`${API_BASE}${path}?${params}`, { headers, signal });
   await updateCookiesFromResponse(response.headers as unknown as Headers);
-  if (!response.ok) throw new Error(`优化失败（${response.status}），请稍后再试。`);
+  if (!response.ok) throw new Error(`请求失败（${response.status}），请稍后再试。`);
   const stream = response.body;
   if (!stream) throw new Error('没有收到数据，请重试。');
 
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  const progress: PreviewProgress = {};
-  const frame = (text: string): ElevatePreview | undefined => {
+  const frame = (text: string): T | undefined => {
     const data = text.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
     if (!data) return undefined;
-    const event = JSON.parse(data) as { type: string; stage?: PreviewStage; status?: 'running' | 'done'; message?: string; data?: ElevatePreview };
-    if (event.type === 'progress' && event.stage && event.status && progress[event.stage] !== 'done') {
-      progress[event.stage] = event.status;
-      options.onProgress?.({ ...progress });
-    }
-    if (event.type === 'error') throw new Error(event.message || '优化失败，请重试。');
+    const event = JSON.parse(data) as ProgressFrame & { data?: T };
+    if (event.type === 'progress' && event.stage && event.status) onStage(event.stage, event.status);
+    if (event.type === 'error') throw new Error(event.message || '任务失败，请重试。');
     if (event.type === 'result') return event.data;
     return undefined;
   };
@@ -132,17 +141,117 @@ export async function streamElevatePreview(
       while ((split = buffer.indexOf('\n\n')) >= 0) {
         const result = frame(buffer.slice(0, split));
         buffer = buffer.slice(split + 2);
-        if (result) return result;
+        if (result !== undefined) return result;
       }
       if (done) {
         const result = frame(buffer);
-        if (result) return result;
+        if (result !== undefined) return result;
         throw new Error('连接中断，未收到结果，请重试。');
       }
     }
   } finally {
     await reader.cancel().catch(() => {});
   }
+}
+
+/**
+ * Preview over the SSE stream instead of the plain endpoint.
+ */
+export async function streamElevatePreview(
+  profileId: string,
+  options: {
+    elevationLevel?: ElevationLevel;
+    locale?: ResumeTrack;
+    force?: boolean;
+    onProgress?: (progress: PreviewProgress) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<ElevatePreview> {
+  const params = new URLSearchParams({
+    elevation_level: options.elevationLevel ?? 'elevated',
+    locale: options.locale ?? 'zh-CN',
+    force: options.force ? 'true' : 'false',
+  });
+  const progress: PreviewProgress = {};
+  return streamOperation<ElevatePreview>(
+    `/profiles/${encodeURIComponent(profileId)}/elevate/preview/stream`,
+    params,
+    (stage, status) => {
+      const key = stage as PreviewStage;
+      if (PREVIEW_STAGES.some((s) => s.id === key) && status !== 'done' && progress[key] === 'done') return;
+      progress[key] = status === 'done' ? 'done' : 'running';
+      options.onProgress?.({ ...progress });
+    },
+    options.signal,
+  );
+}
+
+/** The four real stages of the export review, as the server reports them. */
+export const REVIEW_STAGES = [
+  { id: 'read', label: '读取待检简历' },
+  { id: 'rules', label: '跑确定性的排版与诚实检查' },
+  { id: 'model', label: '大模型逐项核对内容' },
+  { id: 'save', label: '保存质检结果' },
+] as const;
+export type ReviewStage = (typeof REVIEW_STAGES)[number]['id'];
+export type ReviewProgress = Partial<Record<ReviewStage, 'running' | 'done' | 'unavailable'>>;
+
+export type ReviewIssue = { severity: string; field: string; message: string };
+
+/** `status` is passed | failed | unavailable. `can_export` is always true — the gate the UI
+ * honours is `blocking_issue_count`, and a review that could not run must not block a download. */
+export type QualityReview = {
+  draft_id: string;
+  status: 'passed' | 'failed' | 'unavailable';
+  reviewed: boolean;
+  notes: string[];
+  issues: ReviewIssue[];
+  blocking_issue_count: number;
+  can_export: boolean;
+  diagnostics?: Record<string, unknown> | null;
+  coverage?: {
+    source_highlights: number;
+    covered: number;
+    draft_bullets: number;
+    ratio: number;
+    projects_missing: boolean;
+    dropped: { where: string; text: string; origin?: string; best_match?: string }[];
+    notes?: string[];
+  } | null;
+};
+
+/**
+ * The review that runs before a download. It costs nothing and consumes no quota; the download
+ * itself does. A dropped career fact (`coverage.dropped`) is shown even when the review passes,
+ * because "did it keep my career" is the question users actually complain about.
+ */
+export async function streamExportReview(
+  profileId: string,
+  options: {
+    elevationLevel?: ElevationLevel;
+    locale?: ResumeTrack;
+    draftId?: string | null;
+    onProgress?: (progress: ReviewProgress) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<QualityReview> {
+  const params = new URLSearchParams({
+    elevation_level: options.elevationLevel ?? 'elevated',
+    locale: options.locale ?? 'zh-CN',
+  });
+  if (options.draftId) params.set('draft_id', options.draftId);
+  const progress: ReviewProgress = {};
+  return streamOperation<QualityReview>(
+    `/profiles/${encodeURIComponent(profileId)}/export/review/stream`,
+    params,
+    (stage, status) => {
+      const key = stage as ReviewStage;
+      if (!REVIEW_STAGES.some((s) => s.id === key)) return;
+      progress[key] = status === 'running' ? 'running' : status === 'unavailable' ? 'unavailable' : 'done';
+      options.onProgress?.({ ...progress });
+    },
+    options.signal,
+  );
 }
 
 export function exportProfile(
@@ -170,9 +279,45 @@ export function getExportJob(exportId: string): Promise<ExportJob> {
   return apiRequest<ExportJob>(`/profiles/exports/${encodeURIComponent(exportId)}`);
 }
 
-/** The versions this user already generated, for "download an earlier one". */
-export type ResumeVersionSummary = Pick<ResumeDraft, 'id' | 'profile_id' | 'profile_version' | 'elevation_level' | 'locale' | 'template_id' | 'created_at'>;
+/** One optimised draft the user has produced, with the files exported from it.
+ * Mirrors ResumeVersionItem on the server (schemas/resume_version.py). */
+export type ResumeVersionExport = {
+  id: string;
+  format: string;
+  status: string;
+  completed_at: string | null;
+  download_url: string | null;
+  error_message: string | null;
+};
+export type ResumeVersionItem = {
+  id: string;
+  created_at: string;
+  /** Null for a generic, not job-targeted, version. */
+  job: { id: string; title: string; company: string } | null;
+  elevation_level: string;
+  locale: string;
+  template_id: string;
+  reviewer_status: string;
+  exports: ResumeVersionExport[];
+};
+/** Grouped by profile, newest first within a group. */
+export type ResumeVersionGroup = {
+  profile_id: string;
+  contact_name: string | null;
+  is_active: boolean;
+  versions: ResumeVersionItem[];
+};
 
-export function listResumeVersions(): Promise<{ versions: ResumeVersionSummary[] }> {
+export function listResumeVersions(): Promise<{ groups: ResumeVersionGroup[] }> {
   return apiRequest('/resume-versions');
+}
+
+/** Server-rendered HTML of one version. Fetched here, not by pointing a WebView at the URL:
+ * the endpoint needs the session cookie, which the WebView's own network stack would not send. */
+export function getResumeVersionHtml(draftId: string): Promise<string> {
+  return apiRequestText(`/resume-versions/${encodeURIComponent(draftId)}/html`);
+}
+
+export function deleteResumeVersion(draftId: string): Promise<void> {
+  return apiRequest<void>(`/resume-versions/${encodeURIComponent(draftId)}`, { method: 'DELETE' });
 }

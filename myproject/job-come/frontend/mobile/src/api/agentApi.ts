@@ -40,6 +40,17 @@ export type AgentStreamEvent =
   | { type: 'ping' }
   | { type: 'confirm'; confirm_id?: string; profile_id?: string; patch?: Record<string, unknown>; preview?: Record<string, unknown> };
 
+/** Where the user is standing when they send the message, so the agent knows what "this one"
+ * refers to. Mirrors AgentUiContext on the server (schemas/agent.py). */
+export type AgentUiFocus = { path: string; kind?: string; label?: string; excerpt?: string | null };
+export type AgentUiContext = {
+  page: string;
+  step: string;
+  focus?: AgentUiFocus | null;
+  mock_session_id?: string | null;
+  intent?: 'archive' | null;
+};
+
 export function createAgentSession(body: {
   profile_id?: string | null;
   job_id?: string | null;
@@ -90,7 +101,7 @@ async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
  */
 export async function streamAgentMessage(
   sessionId: string,
-  body: { content: string; client_message_id?: string | null; ui_context?: Record<string, unknown> | null },
+  body: { content: string; client_message_id?: string | null; ui_context?: AgentUiContext | null },
   onEvent: (event: AgentStreamEvent) => void,
   options?: { signal?: AbortSignal },
 ): Promise<void> {
