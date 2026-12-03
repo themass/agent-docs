@@ -5,13 +5,14 @@
  */
 import { computed } from 'vue'
 import { starCap, TIERS } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import type { GameStore } from '../net/store'
 
 const props = defineProps<{ store: GameStore }>()
 const s = props.store.state
 
 const p = computed(() => s.profile)
-const tierText = computed(() => (p.value ? TIERS[p.value.rank.tier] ?? `段位${p.value.rank.tier}` : ''))
+const tierText = computed(() => (p.value ? t(`rank.tier.${p.value.rank.tier}`) : ''))
 const isMarshal = computed(() => (p.value?.rank.tier ?? 0) >= TIERS.length - 1)
 const cap = computed(() => (p.value ? starCap(p.value.rank.tier) : 0))
 
@@ -22,14 +23,14 @@ const emit = defineEmits<{ open: []; rankList: [] }>()
   <div v-if="p" class="rank-card">
     <button type="button" class="card-main" @click="emit('open')">
       <span class="tier">{{ tierText }}</span>
-      <span v-if="!isMarshal" class="stars" :aria-label="`${p.rank.stars} 星`">
+      <span v-if="!isMarshal" class="stars" :aria-label="t('rank.stars', { stars: p.rank.stars })">
         <span v-for="i in cap" :key="i" class="star" :class="{ on: i <= p.rank.stars }" aria-hidden="true" />
       </span>
-      <span v-else class="stars marshal">{{ p.rank.stars }} 星</span>
-      <span class="meta muted">第 {{ p.season }} 赛季 · {{ p.stats.wins }} 胜</span>
+      <span v-else class="stars marshal">{{ t('rank.stars', { stars: p.rank.stars }) }}</span>
+      <span class="meta muted">{{ t('rank.seasonN', { n: p.season }) }} · {{ t('rank.winsN', { n: p.stats.wins }) }}</span>
       <span class="go" aria-hidden="true">›</span>
     </button>
-    <button type="button" class="board-btn" @click="emit('rankList')">段位榜</button>
+    <button type="button" class="board-btn" @click="emit('rankList')">{{ t('rank.list') }}</button>
   </div>
 </template>
 

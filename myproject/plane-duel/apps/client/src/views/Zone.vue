@@ -5,7 +5,8 @@
  * 排队中点别的档位 = 换队列（服务端 queueJoin 会先退出当前队列）。
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { PRESETS, PRESET_LABELS, serverClock, type Capacity, type PresetId, type RuleSet, type TicketId, type VenueView } from '@plane-duel/shared'
+import { PRESETS, serverClock, type Capacity, type PresetId, type RuleSet, type TicketId, type VenueView } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import { fetchVenues, } from '../net/http'
 import { getVpnToken } from '../net/socket'
 import { venueFee } from '../ops-model'
@@ -23,9 +24,9 @@ const emit = defineEmits<{ back: [] }>()
 
 const PRESET_IDS = Object.keys(PRESETS) as PresetId[]
 const TICKET_IDS = ['free', 'standard', 'advanced'] as const
-const TICKET_LABELS: Record<TicketId, string> = { free: '免费场', standard: '标准场', advanced: '高级场' }
+const ticketLabel = (id: TicketId) => t(`ticket.${id}`)
 const creating = ref(false)
-const capacityText = computed(() => (props.capacity === 2 ? '2 人对决' : `${props.capacity} 人混战`))
+const capacityText = computed(() => (props.capacity === 2 ? t('lobby.zone2') : t(`lobby.zone${props.capacity}`)))
 
 /** 门票档（spec §廿二.7）：只对匹配排队生效；免费档不发 ticket 字段（v4 兼容路径） */
 const ticket = ref<TicketId>('free')
@@ -104,12 +105,12 @@ function createRoom(rules: RuleSet, listed: boolean) {
 <template>
   <section class="zone">
     <header class="head">
-      <button type="button" class="back" aria-label="返回大厅" @click="emit('back')">‹</button>
+      <button type="button" class="back" :aria-label="t('aria.backLobby')" @click="emit('back')">‹</button>
       <h1>{{ capacityText }}</h1>
       <span class="spacer" aria-hidden="true" />
     </header>
 
-    <div class="tickets" role="radiogroup" aria-label="门票档">
+    <div class="tickets" role="radiogroup" :aria-label="t('zone.ticketGame')">
       <button
         v-for="id in TICKET_IDS"
         :key="id"
@@ -121,31 +122,31 @@ function createRoom(rules: RuleSet, listed: boolean) {
         :disabled="!canAfford(id)"
         @click="pickTicket(id)"
       >
-        <span class="ticket-name">{{ TICKET_LABELS[id] }}</span>
+        <span class="ticket-name">{{ ticketLabel(id) }}</span>
         <span class="ticket-price" :class="{ free: id === 'free' }">
-          {{ id === 'free' ? '0' : `${priceOf(id)?.fee ?? 0} 币` }}
+          {{ id === 'free' ? '0' : t('ticket.cost', { fee: priceOf(id)?.fee ?? 0 }) }}
         </span>
-        <span v-if="id !== 'free'" class="ticket-sub muted">胜者 +{{ priceOf(id)?.reward ?? 0 }}</span>
-        <span v-else class="ticket-sub muted">随时可退</span>
+        <span v-if="id !== 'free'" class="ticket-sub muted">{{ t('ticket.reward', { reward: priceOf(id)?.reward ?? 0 }) }}</span>
+        <span v-else class="ticket-sub muted">{{ t('zone.anytimeQuit') }}</span>
       </button>
     </div>
     <p v-if="ticket !== 'free'" class="ticket-note muted small">
-      排位先扣门票；没成真人局（含电脑补位）原路退回。奖励固定额，与对手无关。
+      {{ t('zone.ticketNote') }}
     </p>
 
     <div v-if="myQueue" class="card searching">
       <!-- §6.4 匹配等待：雷达扫描跑在棋盘缩略图上（reduced-motion 静止） -->
       <RadarSweep />
       <p class="queue-line">
-        排队中 <strong>{{ myQueue.waiting }}/{{ capacity }}</strong>
-        <span class="muted"> · {{ PRESET_LABELS[myQueue.preset] }}</span>
-        <span v-if="myQueue.ticket && myQueue.ticket !== 'free'" class="muted"> · {{ TICKET_LABELS[myQueue.ticket] }}</span>
+        {{ t('zone.queuing') }} <strong>{{ myQueue.waiting }}/{{ capacity }}</strong>
+        <span class="muted"> · {{ t(`preset.${myQueue.preset}`) }}</span>
+        <span v-if="myQueue.ticket && myQueue.ticket !== 'free'" class="muted"> · {{ ticketLabel(myQueue.ticket) }}</span>
       </p>
       <p v-if="fillText" class="fill">{{ fillText }}</p>
       <p v-if="s.queueTimedOut" class="muted small">
-        暂时没有对手在线。可以继续等待，或者创建好友房邀请朋友。
+        {{ t('zone.noOpponents') }}
       </p>
-      <button type="button" class="btn ghost" @click="queueLeave">取消排队</button>
+      <button type="button" class="btn ghost" @click="queueLeave">{{ t('zone.cancelQueue') }}</button>
     </div>
 
     <div class="presets">
@@ -157,35 +158,35 @@ function createRoom(rules: RuleSet, listed: boolean) {
         :class="{ on: myQueue?.preset === id }"
         @click="queueJoin(id)"
       >
-        <span class="preset-name">{{ PRESET_LABELS[id] }}</span>
+        <span class="preset-name">{{ t(`preset.${id}`) }}</span>
         <span class="preset-rules muted">{{ ruleSummary(PRESETS[id]) }}</span>
       </button>
     </div>
 
     <div class="card">
-      <h2>人机练习 <span class="muted small">练习 · 不计段位</span></h2>
-      <p class="muted small">缺的座位由电脑补上，随时可退出。</p>
+      <h2>{{ t('zone.practiceTitle') }} <span class="muted small">{{ t('waiting.practice') }}</span></h2>
+      <p class="muted small">{{ t('zone.botFill') }}</p>
       <div class="practice">
         <button v-for="id in PRESET_IDS" :key="id" type="button" class="chip" @click="createPractice(id)">
-          {{ PRESET_LABELS[id] }}
+          {{ t(`preset.${id}`) }}
         </button>
       </div>
     </div>
 
     <div class="card">
-      <h2>公开房间</h2>
+      <h2>{{ t('zone.publicRoom') }}</h2>
       <RoomList :entries="roomEntries" @join="joinListed" />
     </div>
 
     <div class="card">
-      <h2>好友房</h2>
+      <h2>{{ t('lobby.friends') }}</h2>
       <template v-if="!creating">
-        <p class="muted small">人满且全员准备才开局。规则可以自己定。</p>
-        <button type="button" class="btn" @click="creating = true">创建好友房</button>
+        <p class="muted small">{{ t('zone.friendNote') }}</p>
+        <button type="button" class="btn" @click="creating = true">{{ t('zone.createFriends') }}</button>
       </template>
       <template v-else>
-        <RuleEditor :rules="PRESETS.standard" submit-label="创建好友房" show-listing @submit="createRoom" />
-        <button type="button" class="btn ghost" @click="creating = false">取消</button>
+        <RuleEditor :rules="PRESETS.standard" :submit-label="t('zone.createFriends')" show-listing @submit="createRoom" />
+        <button type="button" class="btn ghost" @click="creating = false">{{ t('common.cancel') }}</button>
       </template>
     </div>
   </section>

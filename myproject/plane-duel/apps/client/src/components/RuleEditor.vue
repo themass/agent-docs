@@ -6,7 +6,8 @@
  * 而且房主改规则会清空全桌的准备状态。
  */
 import { computed, ref, watch } from 'vue'
-import { BOARD_MAX, BOARD_MIN, PRESETS, PRESET_LABELS, TURN_SECONDS, maxPlanes, type TurnSeconds, type RuleSet } from '@plane-duel/shared'
+import { BOARD_MAX, BOARD_MIN, PRESETS, TURN_SECONDS, maxPlanes, type TurnSeconds, type RuleSet } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import { clampPlanes, densityWarning, ruleSummary } from '../rule-editor-model'
 
 const props = defineProps<{ rules: RuleSet; submitLabel?: string; showListing?: boolean }>()
@@ -47,30 +48,30 @@ function applyPreset(rules: RuleSet) {
   <div class="editor">
     <div class="presets">
       <button v-for="(preset, id) in PRESETS" :key="id" type="button" class="chip" @click="applyPreset(preset)">
-        {{ PRESET_LABELS[id] }}
+        {{ t(`preset.${id}`) }}
       </button>
     </div>
 
     <div class="row">
-      <span class="name">棋盘边长</span>
+      <span class="name">{{ t('waiting.boardSize') }}</span>
       <div class="stepper">
-        <button type="button" :disabled="draft.boardSize <= BOARD_MIN" aria-label="减小边长" @click="setBoard(-1)">−</button>
+        <button type="button" :disabled="draft.boardSize <= BOARD_MIN" :aria-label="t('board.smaller')" @click="setBoard(-1)">−</button>
         <span class="value">{{ draft.boardSize }}×{{ draft.boardSize }}</span>
-        <button type="button" :disabled="draft.boardSize >= BOARD_MAX" aria-label="增大边长" @click="setBoard(1)">+</button>
+        <button type="button" :disabled="draft.boardSize >= BOARD_MAX" :aria-label="t('board.bigger')" @click="setBoard(1)">+</button>
       </div>
     </div>
 
     <div class="row">
-      <span class="name">飞机数<span class="muted small"> 上限 {{ planeMax }}</span></span>
+      <span class="name">{{ t('waiting.planeCount') }}<span class="muted small"> max {{ planeMax }}</span></span>
       <div class="stepper">
-        <button type="button" :disabled="draft.planeCount <= 1" aria-label="减少飞机" @click="setPlanes(-1)">−</button>
-        <span class="value">{{ draft.planeCount }} 架</span>
-        <button type="button" :disabled="draft.planeCount >= planeMax" aria-label="增加飞机" @click="setPlanes(1)">+</button>
+        <button type="button" :disabled="draft.planeCount <= 1" :aria-label="t('board.fewerPlanes')" @click="setPlanes(-1)">−</button>
+        <span class="value">{{ t('rules.planesN', { n: draft.planeCount }) }}</span>
+        <button type="button" :disabled="draft.planeCount >= planeMax" :aria-label="t('board.morePlanes')" @click="setPlanes(1)">+</button>
       </div>
     </div>
 
     <div class="row wrap">
-      <span class="name">回合时长</span>
+      <span class="name">{{ t('waiting.turnSeconds') }}</span>
       <div class="segments">
         <button
           v-for="sec in TURN_SECONDS"
@@ -80,18 +81,18 @@ function applyPreset(rules: RuleSet) {
           :class="{ on: draft.turnSeconds === sec }"
           @click="setTurn(sec)"
         >
-          {{ sec }}秒
+          {{ t('rules.secondsN', { n: sec }) }}
         </button>
       </div>
     </div>
 
     <label class="row">
-      <span class="name">推理提示</span>
+      <span class="name">{{ t('duel.hintToggle') }}</span>
       <input v-model="draft.hintAllowed" type="checkbox" class="switch" />
     </label>
 
     <label v-if="showListing" class="row">
-      <span class="name">公开到房间列表<span class="muted small"> 其他玩家可以在大厅看到并加入</span></span>
+      <span class="name">{{ t('zone.publicList') }}<span class="muted small"> {{ t('zone.publicListHint') }}</span></span>
       <input v-model="listed" type="checkbox" class="switch" />
     </label>
 
@@ -99,7 +100,7 @@ function applyPreset(rules: RuleSet) {
     <p v-if="warning" class="warn">{{ warning }}</p>
 
     <button type="button" class="btn primary" @click="emit('submit', { ...draft }, listed)">
-      {{ submitLabel ?? '保存规则' }}
+      {{ submitLabel ?? t('common.saveRules') }}
     </button>
   </div>
 </template>

@@ -13,6 +13,7 @@ import BoardGrid from '../components/BoardGrid.vue'
 import Countdown from '../components/Countdown.vue'
 import { buildBoardCells, buildTargetCells, SEAT_COLORS } from '../board-model'
 import { peerStatus } from '../lobby-model'
+import { t } from '../i18n/locale'
 import { fx, haptics } from '../fx/fx'
 import type { GameStore } from '../net/store'
 import type { SocketHandle } from '../net/socket'
@@ -30,7 +31,7 @@ const colorOf = (playerId: string): string => {
   const i = seatOf(playerId)
   return SEAT_COLORS[i >= 0 ? i : 0]!
 }
-const nickOf = (playerId: string): string => table.value.seats.find((x) => x?.playerId === playerId)?.nickname ?? '玩家'
+const nickOf = (playerId: string): string => table.value.seats.find((x) => x?.playerId === playerId)?.nickname ?? t('common.player')
 const isBot = (playerId: string): boolean => {
   const seat = table.value.seats.find((x) => x?.playerId === playerId)
   return seat !== undefined && seat !== null && seat.bot
@@ -152,7 +153,7 @@ function leave() {
 <template>
   <section class="melee">
     <header class="bar">
-      <span class="round">第 {{ game.round ?? 1 }} 轮</span>
+      <span class="round">{{ t('melee.roundN', { n: game.round ?? 1 }) }}</span>
       <Countdown v-if="!paused" :deadline-at="game.deadlineAt" />
     </header>
 
@@ -165,7 +166,7 @@ function leave() {
         :aria-selected="focus === null"
         @click="focus = null"
       >
-        全部
+        {{ t('melee.all') }}
       </button>
       <button
         v-for="o in opponents"
@@ -179,16 +180,16 @@ function leave() {
       >
         <i class="dot" :style="{ '--seat': o.color }" aria-hidden="true" />
         {{ o.nickname }}
-        <span class="meta">{{ o.alive ? `${o.planesDestroyed}/${rules.planeCount}` : '出局' }}</span>
+        <span class="meta">{{ o.alive ? `${o.planesDestroyed}/${rules.planeCount}` : t('melee.out') }}</span>
       </button>
     </div>
 
     <div class="board-block">
       <div class="board-title">
-        <span>{{ focus === null ? '目标棋盘 · 一炮打所有人' : `只看 ${nickOf(focus)}` }}</span>
+        <span>{{ focus === null ? t('melee.boardMerged') : t('melee.boardFocus', { nick: nickOf(focus ?? '') }) }}</span>
         <label v-if="rules.hintAllowed" class="hint-toggle">
           <input v-model="hintOn" type="checkbox" :disabled="focus === null" />
-          推理提示
+          {{ t('duel.hintToggle') }}
         </label>
       </div>
       <BoardCanvas
@@ -209,10 +210,10 @@ function leave() {
     </div>
 
     <button v-if="selected" class="btn primary fire-btn" @click="confirmFire">
-      开炮 {{ colLabel(selected.col) }}{{ selected.row + 1 }}
+      {{ t('duel.fireAt', { cell: colLabel(selected.col) + (selected.row + 1) }) }}
     </button>
-    <p v-else-if="submitted" class="muted center">已开炮，等待其他人…</p>
-    <p v-else-if="iAmAlive" class="muted center">点一格选中，再按「开炮」</p>
+    <p v-else-if="submitted" class="muted center">{{ t('duel.firedWait') }}</p>
+    <p v-else-if="iAmAlive" class="muted center">{{ t('duel.tapThenFire') }}</p>
 
     <div class="peers">
       <span v-for="o in aliveOpponents" :key="o.playerId" class="peer">
@@ -223,15 +224,15 @@ function leave() {
 
     <div class="board-block own">
       <div class="board-title">
-        <span>我方海域 · 剩 {{ rules.planeCount - game.you.planesDestroyed }} 架</span>
+        <span>{{ t('duel.ownBoard', { left: rules.planeCount - game.you.planesDestroyed }) }}</span>
       </div>
       <BoardCanvas ref="ownCanvas" :board-size="rules.boardSize" :cells="ownCells" />
       <BoardGrid plain :board-size="rules.boardSize" :cells="ownCells" disabled />
     </div>
 
     <div v-if="!iAmAlive" class="out">
-      <p>你已出局，可继续观看</p>
-      <button class="btn ghost" @click="leave">返回大厅</button>
+      <p>{{ t('duel.youOut') }}</p>
+      <button class="btn ghost" @click="leave">{{ t('result.toLobby') }}</button>
     </div>
   </section>
 </template>

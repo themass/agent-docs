@@ -6,6 +6,7 @@ import BoardGrid from '../components/BoardGrid.vue'
 import Countdown from '../components/Countdown.vue'
 import { buildBoardCells } from '../board-model'
 import { togglePlane } from '../place-model'
+import { t } from '../i18n/locale'
 import type { GameStore } from '../net/store'
 import type { SocketHandle } from '../net/socket'
 
@@ -42,11 +43,7 @@ const cells = computed(() =>
 const full = computed(() => heads.value.length >= rules.value.planeCount)
 const paused = computed(() => game.value?.phase === 'paused')
 
-const ERRORS = {
-  edge: '机头不能放在边缘一圈，飞机要完整落在海域内',
-  overlap: '飞机不能重叠',
-  full: '已放满了，点已有的飞机可以移除',
-} as const
+const ERRORS = { edge: 'place.headEdgeRule', overlap: 'place.overlap', full: 'place.tapToRemove' } as const
 
 function place(cell: Cell) {
   if (paused.value) return
@@ -62,10 +59,10 @@ function ready() {
 }
 
 const hint = computed(() => {
-  if (accepted.value) return { text: '已就绪，等待其他玩家…', ok: true }
-  if (full.value) return { text: '点「就绪」提交摆放；点机身可移除重摆', ok: false }
+  if (accepted.value) return { text: t('common.readyWait'), ok: true }
+  if (full.value) return { text: t('place.howto'), ok: false }
   return {
-    text: `点一格放机头（${heads.value.length}/${rules.value.planeCount}）`,
+    text: t('place.tapToPlace', { used: heads.value.length, total: rules.value.planeCount }),
     ok: false,
   }
 })
@@ -80,13 +77,13 @@ function leave() {
   <section class="place">
     <header class="bar">
       <div>
-        <div class="label">房间号</div>
+        <div class="label">{{ t('lobby.roomCode') }}</div>
         <div class="code">{{ s.table?.roomCode }}</div>
       </div>
       <div class="right">
-        <div class="label">摆放剩余</div>
+        <div class="label">{{ t('place.placingLabel') }}</div>
         <Countdown v-if="!paused" :deadline-at="game?.deadlineAt ?? null" />
-        <span v-else class="muted">已暂停</span>
+        <span v-else class="muted">{{ t('place.paused') }}</span>
       </div>
     </header>
 
@@ -99,10 +96,10 @@ function leave() {
       @cell-tap="place"
     />
 
-    <p v-if="paused" class="muted center">对手已掉线，计时已暂停</p>
+    <p v-if="paused" class="muted center">{{ t('place.pausedNote') }}</p>
 
-    <button v-if="!accepted" class="btn primary" :disabled="!full" @click="ready">就绪</button>
-    <button class="btn ghost" @click="leave">离开房间</button>
+    <button v-if="!accepted" class="btn primary" :disabled="!full" @click="ready">{{ t('place.ready') }}</button>
+    <button class="btn ghost" @click="leave">{{ t('common.leaveRoom') }}</button>
   </section>
 </template>
 

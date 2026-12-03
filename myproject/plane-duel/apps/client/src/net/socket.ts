@@ -149,11 +149,11 @@ function toCmd(m: ClientMessage): { cmd: string; data: Json } | null {
 
 type AnyJson = Record<string, any>
 
-function mapErrorCode(code: string, message: string): ErrorCode {
-  // protocol.md 的有意收敛：旧码表里没有的按语义映射回旧词表，视图文案不用改
+function mapErrorCode(code: string): ErrorCode {
+  // i18n（2026-12-04）：code 直通，文案由渲染层按 err.<code> 取词条——
+  // 旧版这里用 message.includes('广告') 猜 QUOTA_EXCEEDED 的语义，
+  // 服务端换语言/改文案就断。上下文细分（门票 vs 广告）改由 store 看请求来源。
   if (code === 'UNKNOWN_CMD') return 'UNKNOWN_TYPE'
-  if (code === 'BALANCE_LOW') return 'NOT_ENOUGH_COINS'
-  if (code === 'QUOTA_EXCEEDED') return message.includes('广告') ? 'AD_LIMIT' : 'DAILY_TICKET_LIMIT'
   return code as ErrorCode
 }
 
@@ -241,7 +241,7 @@ function fromEvt(evt: string, d: AnyJson, auth: { authed: boolean }): ServerMess
       // data {levels:[{seq,won,bestMoves}], next}（Hub campaignStateNode）；旧 jar 无此事件
       return [{ type: 'campaignState', levels: d.levels ?? [], next: d.next ?? 0 }]
     case 'error':
-      return [{ type: 'error', code: mapErrorCode(d.code, d.message ?? ''), message: d.message }]
+      return [{ type: 'error', code: mapErrorCode(d.code), message: d.message }]
     default:
       console.warn('未映射的服务端事件', evt, d)
       return []

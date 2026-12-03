@@ -3,7 +3,7 @@
  *
  * 契约（后端并行开发中，按此实现）——全部 POST + Content-Type: application/json，
  * 统一返回 JsonResult {errno, data, error}；HTTP 非 2xx 或 errno !== 0 一律抛错
- * （优先透出服务端 error 中文文案，无文案则兜底中文）：
+ * （优先透出服务端 error 文案，无文案则抛词条 key，渲染层 t() 翻译——i18n 2026-12-04）：
  *   POST ${defaultApiBase()}/login      body {name, pwd}         → data {token, name}
  *   POST ${defaultApiBase()}/register   body {name, pwd, rePwd, email} → data 不限（email 可空串）
  *   POST ${defaultApiBase()}/findpass   body {email}             → 成功即 errno 0
@@ -28,7 +28,7 @@ type JsonResult = { errno: number; data: LoginResult | null; error: string | nul
 /** 非登录接口（register/findpass/resetpass）的返回：只关心 errno/error，data 不限。 */
 type EmptyResult = { errno: number; data: unknown; error: string | null }
 
-/** POST JSON 并透出服务端错误：HTTP 非 2xx 抛 HTTP <status>；errno!==0 抛 error 文案（无则 fallback）。 */
+/** POST JSON 并透出服务端错误：HTTP 非 2xx 抛 HTTP <status>；errno!==0 抛 error 文案（无则抛 fallback key，Login 层 t() 渲染）。 */
 async function postJson(url: string, payload: object, fallback: string): Promise<EmptyResult> {
   const res = await fetch(url, {
     method: 'POST',
@@ -60,7 +60,7 @@ export async function login(name: string, pwd: string): Promise<LoginResult> {
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const body = (await res.json()) as JsonResult
-  if (body.errno !== 0 || body.data === null) throw new Error(body.error ?? '登录失败')
+  if (body.errno !== 0 || body.data === null) throw new Error(body.error ?? 'login.fail')
   localStorage.setItem(VPN_TOKEN_KEY, body.data.token)
   return body.data
 }
@@ -71,7 +71,7 @@ export async function login(name: string, pwd: string): Promise<LoginResult> {
  * 透出服务端文案，不会发起登录请求。
  */
 export async function register(name: string, pwd: string, rePwd: string, email: string): Promise<LoginResult> {
-  await postJson(`${defaultApiBase()}/register`, { name, pwd, rePwd, email }, '注册失败，请稍后再试')
+  await postJson(`${defaultApiBase()}/register`, { name, pwd, rePwd, email }, 'login.registerFail')
   return login(name, pwd)
 }
 
@@ -80,10 +80,10 @@ export async function register(name: string, pwd: string, rePwd: string, email: 
  * 服务端刻意不区分"邮箱是否绑定账号"（防枚举），errno===0 即按固定语义提示即可。
  */
 export async function findpass(email: string): Promise<void> {
-  await postJson(`${defaultApiBase()}/findpass`, { email }, '发送失败，请稍后再试')
+  await postJson(`${defaultApiBase()}/findpass`, { email }, 'login.sendFail')
 }
 
 /** 找回密码 step2：验证码 + 新密码；失败（如"验证码已过期，请重新获取"）透出服务端文案。 */
 export async function resetpass(email: string, code: string, pwd: string, rePwd: string): Promise<void> {
-  await postJson(`${defaultApiBase()}/resetpass`, { email, code, pwd, rePwd }, '重置失败，请稍后再试')
+  await postJson(`${defaultApiBase()}/resetpass`, { email, code, pwd, rePwd }, 'login.resetFail')
 }

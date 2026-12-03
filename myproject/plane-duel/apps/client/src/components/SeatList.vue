@@ -4,6 +4,7 @@ import { ref, watch } from 'vue'
 import type { SeatView, TableView } from '@plane-duel/shared'
 import { SEAT_COLORS } from '../board-model'
 import { canKick, seatLabel } from '../lobby-model'
+import { t } from '../i18n/locale'
 
 const props = defineProps<{
   seats: (SeatView | null)[]
@@ -40,11 +41,11 @@ function kickTap(playerId: string) {
       <span class="dot" aria-hidden="true" />
       <template v-if="seat">
         <span class="nick">
-          {{ seatLabel(seat) }}<span v-if="seat.playerId === youId" class="muted">（你）</span>
+          {{ seatLabel(seat) }}<span v-if="seat.playerId === youId" class="muted">{{ t('seat.you') }}</span>
         </span>
-        <span v-if="seat.playerId === hostId" class="tag">房主</span>
-        <span v-if="!seat.connected" class="tag warn">掉线</span>
-        <span class="state" :class="{ ok: seat.ready }">{{ seat.ready ? '✓ 已准备' : '未准备' }}</span>
+        <span v-if="seat.playerId === hostId" class="tag">{{ t('seat.hostTag') }}</span>
+        <span v-if="!seat.connected" class="tag warn">{{ t('common.offline') }}</span>
+        <span class="state" :class="{ ok: seat.ready }">{{ seat.ready ? t('seat.readyOk') : t('seat.notReady') }}</span>
         <button
           v-if="table && youId && canKick(table, youId, seat)"
           type="button"
@@ -52,11 +53,11 @@ function kickTap(playerId: string) {
           :class="{ confirm: pendingKick === seat.playerId }"
           @click="kickTap(seat.playerId)"
         >
-          {{ pendingKick === seat.playerId ? '确认移出？' : '移出' }}
+          {{ pendingKick === seat.playerId ? t('seat.kickConfirm') : t('seat.kick') }}
         </button>
       </template>
       <template v-else>
-        <span class="nick muted">等待加入…</span>
+        <span class="nick muted">{{ t('seat.waitingJoin') }}</span>
       </template>
     </li>
   </ul>

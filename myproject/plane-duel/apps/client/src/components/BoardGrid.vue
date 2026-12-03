@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Cell } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import type { BoardCell, TargetCell } from '../board-model'
 
 type AnyCell = BoardCell | TargetCell
@@ -53,7 +54,7 @@ const COLS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
       <div class="row-labels" :style="{ '--n': boardSize }">
         <span v-for="i in boardSize" :key="i">{{ i }}</span>
       </div>
-      <div class="board" :class="{ plain }" :style="{ '--n': boardSize }" role="grid" aria-label="棋盘">
+      <div class="board" :class="{ plain }" :style="{ '--n': boardSize }" role="grid" :aria-label="t('waiting.boardSize')">
         <button
           v-for="c in cells"
           :key="keyOf(c)"

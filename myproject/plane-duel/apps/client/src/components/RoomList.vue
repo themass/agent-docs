@@ -6,6 +6,7 @@
 import { computed } from 'vue'
 import type { RoomListEntry } from '@plane-duel/shared'
 import { roomListRows } from '../lobby-model'
+import { t } from '../i18n/locale'
 
 const props = defineProps<{ entries: RoomListEntry[] | null }>()
 const emit = defineEmits<{ join: [tableId: string] }>()
@@ -22,7 +23,7 @@ const rows = computed(() => roomListRows(props.entries ?? []))
         <span class="room-seats" :class="{ full: row.full }">{{ row.seatsText }}</span>
       </button>
     </li>
-    <li v-if="rows.length === 0" class="empty muted">暂时没有公开的房间，创建一个吧</li>
+    <li v-if="rows.length === 0" class="empty muted">{{ t('roomList.empty') }}</li>
   </ul>
 </template>
 

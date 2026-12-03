@@ -5,7 +5,8 @@
  * /matches/recent 拉一次（失败静默，走"还没有战绩"空态）。
  */
 import { computed, onMounted, ref } from 'vue'
-import { TIERS, tierLabel, type GameSummary } from '@plane-duel/shared'
+import { type GameSummary } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import type { GameStore } from '../net/store'
 import { fetchRecent } from '../net/http'
 import { getVpnToken } from '../net/socket'
@@ -19,12 +20,11 @@ onMounted(async () => {
   try {
     recent.value = await fetchRecent(getVpnToken())
   } catch (e) {
-    console.warn('近期战绩拉取失败', e)
+    console.warn('recent matches fetch failed', e)
   }
 })
 
-const MODE_TEXT = { duel: '对决', melee: '混战', campaign: '闯关' } as const
-const PRESET_TEXT: Record<string, string> = { beginner: '入门', standard: '标准', advanced: '进阶', expert: '高手' }
+const modeText = (m: string) => t(`me.${m}`)
 
 function timeText(at: number): string {
   const d = new Date(at)
@@ -33,38 +33,37 @@ function timeText(at: number): string {
 </script>
 
 <template>
-  <div v-if="p" class="overlay" role="dialog" aria-label="我的战绩">
+  <div v-if="p" class="overlay" role="dialog" :aria-label="t('me.myRecord')">
     <div class="sheet">
-      <h2>{{ TIERS[p.rank.tier] ?? tierLabel(p.rank.tier) }}</h2>
+      <h2>{{ t(`rank.tier.${p.rank.tier}`) }}</h2>
       <p class="muted">
-        第 {{ p.season }} 赛季
-        <template v-if="p.rank.tier < TIERS.length - 1"> · {{ p.rank.stars }} 星</template>
-        <template v-else> · {{ p.rank.stars }} 星</template>
-        <template v-if="p.rank.lossStreak > 0"> · <span class="warn">连败 {{ p.rank.lossStreak }}</span></template>
+        {{ t('rank.seasonN', { n: p.season }) }}
+        · {{ t('rank.stars', { stars: p.rank.stars }) }}
+        <template v-if="p.rank.lossStreak > 0"> · <span class="warn">{{ t('rank.lossStreakShort', { n: p.rank.lossStreak }) }}</span></template>
       </p>
 
       <div class="stats">
-        <div class="stat"><b>{{ p.stats.wins }}</b><span class="muted">胜</span></div>
-        <div class="stat"><b>{{ p.stats.losses }}</b><span class="muted">负</span></div>
-        <div class="stat"><b>{{ p.stats.streak }}</b><span class="muted">连胜</span></div>
-        <div class="stat"><b>{{ p.stats.totalHits }}</b><span class="muted">总命中</span></div>
+        <div class="stat"><b>{{ p.stats.wins }}</b><span class="muted">{{ t('me.wins') }}</span></div>
+        <div class="stat"><b>{{ p.stats.losses }}</b><span class="muted">{{ t('me.losses') }}</span></div>
+        <div class="stat"><b>{{ p.stats.streak }}</b><span class="muted">{{ t('me.streak') }}</span></div>
+        <div class="stat"><b>{{ p.stats.totalHits }}</b><span class="muted">{{ t('me.totalHits') }}</span></div>
       </div>
-      <p class="muted small">历史最高：{{ TIERS[p.stats.bestTier] }} {{ p.stats.bestStars }} 星 · 计分 {{ p.stats.scoringGames }} 局</p>
+      <p class="muted small">{{ t('me.bestLine', { tier: t(`rank.tier.${p.stats.bestTier}`), stars: p.stats.bestStars, games: p.stats.scoringGames }) }}</p>
 
       <ul v-if="recent.length" class="recent">
         <li v-for="g in recent" :key="g.id" :class="{ win: g.win }">
-          <span class="res">{{ g.win ? '胜' : '负' }}</span>
-          <span class="desc">{{ MODE_TEXT[g.mode] }}{{ g.capacity }}人 · {{ PRESET_TEXT[g.preset] }} · 第 {{ g.rank }} 名 · 命中 {{ g.hits }}</span>
+          <span class="res">{{ g.win ? t('me.wins') : t('me.losses') }}</span>
+          <span class="desc">{{ modeText(g.mode) }}{{ t('zone.peopleN', { n: g.capacity }) }} · {{ t(`preset.${g.preset}`) }} · {{ t('result.rankN', { n: g.rank }) }} · {{ t('result.hitsN', { n: g.hits }) }}</span>
           <span class="delta" :class="g.delta > 0 ? 'up' : g.delta < 0 ? 'down' : ''">
             {{ g.delta > 0 ? `+${g.delta}` : g.delta }}
           </span>
           <span class="when muted">{{ timeText(g.at) }}</span>
         </li>
       </ul>
-      <p v-else class="muted small">还没有战绩。去排一局吧。</p>
+      <p v-else class="muted small">{{ t('me.recentEmpty') }}</p>
 
-      <button class="btn primary" @click="emit('close')">关闭</button>
-      <button class="btn ghost logout" @click="emit('logout')">退出登录</button>
+      <button class="btn primary" @click="emit('close')">{{ t('common.close') }}</button>
+      <button class="btn ghost logout" @click="emit('logout')">{{ t('common.logout') }}</button>
     </div>
   </div>
 </template>

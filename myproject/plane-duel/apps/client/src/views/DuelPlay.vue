@@ -10,6 +10,7 @@ import BoardGrid from '../components/BoardGrid.vue'
 import Countdown from '../components/Countdown.vue'
 import { buildBoardCells, duelHintKeys } from '../board-model'
 import { hasBots, seatLabel } from '../lobby-model'
+import { t } from '../i18n/locale'
 import { needsTwoStep } from '../place-model'
 import { fx, haptics } from '../fx/fx'
 import type { GameStore } from '../net/store'
@@ -26,7 +27,7 @@ const opponent = computed(() => game.value.others[0])
 const opponentSeat = computed(() =>
   opponent.value === undefined ? null : (table.value.seats.find((x) => x?.playerId === opponent.value!.playerId) ?? null),
 )
-const opponentNick = computed(() => (opponentSeat.value === null ? '对手' : seatLabel(opponentSeat.value)))
+const opponentNick = computed(() => (opponentSeat.value === null ? t('versus') : seatLabel(opponentSeat.value)))
 const withBots = computed(() => hasBots(table.value))
 
 const myTurn = computed(() => game.value.phase === 'playing' && game.value.turn === s.playerId)
@@ -120,8 +121,8 @@ function confirmFire() {
 }
 
 const statusText = computed(() => {
-  if (paused.value) return '对手掉线，等待重连'
-  return myTurn.value ? '轮到你开炮' : '对手瞄准中…'
+  if (paused.value) return t('duel.reconnecting')
+  return myTurn.value ? t('duel.yourTurn') : t('duel.aiming')
 })
 
 function colLabel(c: number): string {
@@ -136,14 +137,14 @@ function colLabel(c: number): string {
       <Countdown v-if="!paused" :deadline-at="game.deadlineAt" />
     </header>
 
-    <p v-if="withBots" class="bots-note">{{ table.kind === 'practice' ? '人机练习 · 不计段位' : '本局有电脑补位 · 不计段位' }}</p>
+    <p v-if="withBots" class="bots-note">{{ table.kind === 'practice' ? t('zone.practiceNote') : t('duel.botsMatch') }}</p>
 
     <div class="board-block">
       <div class="board-title">
-        <span>敌方海域 · {{ opponentNick }} · {{ opponent?.planesDestroyed ?? 0 }}/{{ rules.planeCount }} 已击落</span>
+        <span>{{ t('duel.enemyBoard', { nick: opponentNick, destroyed: opponent?.planesDestroyed ?? 0, total: rules.planeCount }) }}</span>
         <label v-if="rules.hintAllowed" class="hint-toggle">
           <input v-model="hintOn" type="checkbox" />
-          推理提示
+          {{ t('duel.hintToggle') }}
         </label>
       </div>
       <BoardCanvas ref="enemyCanvas" :board-size="rules.boardSize" :cells="enemyCells" />
@@ -160,14 +161,14 @@ function colLabel(c: number): string {
     </div>
 
     <button v-if="twoStep && selected" class="btn primary fire-btn" @click="confirmFire">
-      开炮 {{ colLabel(selected.col) }}{{ selected.row + 1 }}
+      {{ t('duel.fireAt', { cell: colLabel(selected.col) + (selected.row + 1) }) }}
     </button>
 
     <div class="board-block own">
       <div class="board-title">
-        <span>我方海域 · 剩 {{ rules.planeCount - game.you.planesDestroyed }} 架</span>
+        <span>{{ t('duel.ownBoard', { left: rules.planeCount - game.you.planesDestroyed }) }}</span>
         <span v-if="game.you.incoming.length" class="muted">
-          对手上一炮：{{ colLabel(game.you.incoming.at(-1)!.col) }}{{ game.you.incoming.at(-1)!.row + 1 }}
+          {{ t('duel.lastShot', { cell: colLabel(game.you.incoming.at(-1)!.col) + (game.you.incoming.at(-1)!.row + 1) }) }}
         </span>
       </div>
       <BoardCanvas ref="ownCanvas" :board-size="rules.boardSize" :cells="ownCells" />

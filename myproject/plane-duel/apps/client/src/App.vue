@@ -13,6 +13,7 @@ import { ref } from 'vue'
 import Login from './views/Login.vue'
 import AppShell from './AppShell.vue'
 import { clearToken } from './net/auth'
+import { t } from './i18n/locale'
 import { getVpnToken } from './net/socket'
 
 /**
@@ -45,5 +46,5 @@ function onLogout() {
 
 <template>
   <AppShell v-if="loggedIn" :key="session" @expired="onExpired" @logout="onLogout" />
-  <Login v-else :title="expired ? '登录已过期，请重新登录' : undefined" @logged-in="onLoggedIn" />
+  <Login v-else :title="expired ? t('login.expired') : undefined" @logged-in="onLoggedIn" />
 </template>

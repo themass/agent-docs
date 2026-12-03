@@ -63,14 +63,14 @@ describe('登录接口（auth.ts）', () => {
     expect(getToken()).toBe('')
   })
 
-  it('errno!==0 且无 error 文案：回退固定文案', async () => {
+  it('errno!==0 且无 error 文案：抛词条 key（i18n：渲染层 t() 翻译）', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonRes({ errno: 1, data: null, error: null })))
-    await expect(login('a', 'b')).rejects.toThrow('登录失败')
+    await expect(login('a', 'b')).rejects.toThrow('login.fail')
   })
 
   it('errno===0 但 data 为 null：同样视为失败', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonRes({ errno: 0, data: null, error: null })))
-    await expect(login('a', 'b')).rejects.toThrow('登录失败')
+    await expect(login('a', 'b')).rejects.toThrow('login.fail')
   })
 
   it('HTTP 非 2xx：抛 HTTP <status>', async () => {
@@ -180,11 +180,11 @@ describe('注册/找回密码接口（auth.ts）', () => {
     await expect(resetpass('a@b.com', '123456', 'npw', 'npw')).rejects.toThrow('验证码已过期，请重新获取')
   })
 
-  it('errno!==0 且无 error 文案：回各自兜底中文', async () => {
+  it('errno!==0 且无 error 文案：抛各自兜底词条 key', async () => {
     const fail = vi.fn(async () => jsonRes({ errno: 1, data: null, error: null }))
     vi.stubGlobal('fetch', fail)
-    await expect(register('a', 'b', 'b', '')).rejects.toThrow('注册失败，请稍后再试')
-    await expect(findpass('a@b.com')).rejects.toThrow('发送失败，请稍后再试')
-    await expect(resetpass('a@b.com', '1', 'p', 'p')).rejects.toThrow('重置失败，请稍后再试')
+    await expect(register('a', 'b', 'b', '')).rejects.toThrow('login.registerFail')
+    await expect(findpass('a@b.com')).rejects.toThrow('login.sendFail')
+    await expect(resetpass('a@b.com', '1', 'p', 'p')).rejects.toThrow('login.resetFail')
   })
 })

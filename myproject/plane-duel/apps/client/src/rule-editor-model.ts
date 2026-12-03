@@ -3,6 +3,7 @@
  */
 
 import { PRESETS, maxPlanes, planeDensity, type Capacity, type PresetId, type RuleSet } from '@plane-duel/shared'
+import { t } from './i18n/locale'
 
 /** 占比低于这个值就提示"对局会比较长"。 */
 export const SPARSE_DENSITY = 0.05
@@ -19,13 +20,13 @@ export function clampPlanes(rules: RuleSet): RuleSet {
 
 /** 等候室与专区卡片上的一行摘要："10×10 · 1 架 · 20 秒 · 可用提示" */
 export function ruleSummary(rules: RuleSet): string {
-  const hint = rules.hintAllowed ? '可用提示' : '无提示'
-  return `${rules.boardSize}×${rules.boardSize} · ${rules.planeCount} 架 · ${rules.turnSeconds} 秒 · ${hint}`
+  const hint = rules.hintAllowed ? t('rules.hintOn') : t('rules.hintOff')
+  return `${rules.boardSize}×${rules.boardSize} · ${t('rules.planesN', { n: rules.planeCount })} · ${t('rules.secondsN', { n: rules.turnSeconds })} · ${hint}`
 }
 
 /** 占比 < 5% 的规则不禁止，只是提醒一句。 */
 export function densityWarning(rules: RuleSet): string | null {
-  return planeDensity(rules) < SPARSE_DENSITY ? '棋盘很空，对局会比较长' : null
+  return planeDensity(rules) < SPARSE_DENSITY ? t('rules.sparse') : null
 }
 
 /** 一键创建好友房：标准档、默认公开到大厅列表（spec §20.6）。 */
