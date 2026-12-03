@@ -30,6 +30,24 @@ export function spanText(item) {
   return p === 'APPROXIMATE' ? `约 ${range}` : range;
 }
 
+/**
+ * 时间轴的窗过滤，与服务端同一条规则：条目与窗重叠才算可见；放置行按作者生平判重叠
+ * （不是按中点——中点只是画法）。本地复用宽窗数据时必须用它，否则前端与后端给出的集合会不一致。
+ */
+export function windowItems(items, from, to) {
+  const spanOf = i => (i.positionedBy ? { start: i.authorStartYear, end: i.authorEndYear } : { start: i.startYear, end: i.endYear ?? i.startYear });
+  return items.filter(i => overlaps(spanOf(i), { start: from, end: to }));
+}
+
+/**
+ * 缩放/平移时能不能不发请求：缓存的那次取数必须完整（hasMore=false）且请求窗盖住要画的窗。
+ * 截断过的数据做子集不可信（服务端按 limit 截的就是我们要的那段）。null = 必须重新取。
+ */
+export function viewFor(cached, from, to) {
+  if (!cached || !cached.complete || cached.from > from || cached.to < to) return null;
+  return windowItems(cached.items, from, to);
+}
+
 /** Segments of [from,to] that none of the given [start,end] ranges cover: drawn as "not organised yet", not as empty. */
 export function gaps(from, to, ranges) {
   const sorted = ranges.filter(r => r.end >= from && r.start <= to).map(r => ({ start: Math.max(r.start, from), end: Math.min(r.end, to) }))

@@ -4,7 +4,7 @@
  * empty space, and the coverage sentence comes from the API. Selecting dims what is not from the same time.
  */
 import { el, activatable } from '../core/dom.js';
-import { gaps, lanes, overlaps, positionedItem, spanText } from '../core/time.js';
+import { gaps, lanes, overlaps, positionedItem, spanText, viewFor } from '../core/time.js';
 
 export const LEVELS = [
   { span: 1500, name: '朝代', types: ['DYNASTY'] },
@@ -13,6 +13,10 @@ export const LEVELS = [
   { span: 24, name: '诗人与作品', types: ['EVENT', 'EXPERIENCE', 'PERSON', 'WORK'] },
 ];
 const MAX_QUERY_SPAN = 4000;
+
+const combined = d => [...d.results.items, ...(d.authorPositioned?.items || []).map(positionedItem)];
+// 任何一侧被 limit 截断过，宽窗就不再是可信的全集（viewFor 会拒绝复用）。
+const isComplete = d => !d.results.hasMore && !(d.authorPositioned?.hasMore);
 
 export async function timeline(app) {
   const { repo } = app;
@@ -23,10 +27,10 @@ export async function timeline(app) {
   let data;
   try { data = await repo.timeline(-1000, 1000, 100); } catch { return fail(root, app); }
   // 系年不详的诗按作者生平放置（点放在生平中点，文案自己声明这不是写作年份）——见 core/time.js positionedItem。
-  const items = [
-    ...data.results.items,
-    ...(data.authorPositioned?.items || []).map(positionedItem),
-  ];
+  const items = combined(data);
+  // 最近一次宽取数（窗 + 是否被 limit 截断过）。缩放/平移的查询窗十有八九落在里面，
+  // 那就本地过滤（windowItems 与服务端同规则），不再发请求——见 core/time.js viewFor。
+  let cached = { from: -1000, to: 1000, complete: isComplete(data), items };
   const lessons = new Set(data.lessonWorkIds || []);
   const firstLesson = items.find(i => i.entityType === 'WORK' && lessons.has(i.id));
   const state = { center: firstLesson?.startYear ?? 750, level: firstLesson ? 3 : 1, selected: null };
@@ -43,10 +47,16 @@ export async function timeline(app) {
     const from = Math.round(state.center - half), to = Math.round(state.center + half);
     let view = items;
     if (to - from <= MAX_QUERY_SPAN) {
-      try {
-        const fresh = await repo.timeline(Math.max(-9999, from - lv.span), Math.min(9999, to + lv.span), 100);
-        view = [...fresh.results.items, ...(fresh.authorPositioned?.items || []).map(positionedItem)];
-      } catch { /* keep what we have */ }
+      const qFrom = Math.max(-9999, from - lv.span), qTo = Math.min(9999, to + lv.span);
+      const local = viewFor(cached, qFrom, qTo);
+      if (local) view = local;                                   // 宽窗还盖得住：不发请求
+      else {
+        try {
+          const fresh = await repo.timeline(qFrom, qTo, 100);
+          cached = { from: qFrom, to: qTo, complete: isComplete(fresh), items: combined(fresh) };
+          view = cached.items;
+        } catch { /* keep what we have */ }
+      }
     }
     body.replaceChildren(app.platform.env.isNarrow() ? list(view, lv, state, lessons, onSelect) : axis(view, lv, from, to, state, lessons, onSelect));
     body.prepend(controls(state, draw));

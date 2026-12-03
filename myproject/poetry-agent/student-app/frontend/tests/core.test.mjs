@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHash, matchRoute } from '../src/core/router.js';
 import { createStore, createKv } from '../src/core/store.js';
-import { gaps, lanes, positionedItem, spanText, yearText } from '../src/core/time.js';
+import { gaps, lanes, positionedItem, spanText, viewFor, windowItems, yearText } from '../src/core/time.js';
 import { memKv } from './helpers.mjs';
 
 test('router: params, query, trailing slash, hostile segments', () => {
@@ -66,4 +66,21 @@ test('timeline C: a work placed by its author never reads as dated', () => {
   assert.match(t, /712—770/);
   // 真录入行绝不会被误标：只有 positionedBy 存在时才是放置。
   assert.equal(spanText({ startYear: 741, endYear: 741, timePrecision: 'EXACT' }), '741年');
+});
+
+test('window reuse: a complete wide fetch answers narrower windows locally, filtered like the server', () => {
+  const items = [
+    { id: 'dated', startYear: 757, endYear: 757 },
+    { id: 'placed', positionedBy: 'AUTHOR', startYear: 741, endYear: 741, authorStartYear: 712, authorEndYear: 770 },
+    { id: 'far', startYear: 900, endYear: 900 },
+  ];
+  // 服务端按重叠过滤：放置行按作者生平（不是中点）判重叠。
+  assert.deepEqual(windowItems(items, 780, 800).map(i => i.id), []);
+  assert.deepEqual(windowItems(items, 700, 715).map(i => i.id), ['placed']); // 中点不在窗内，生平在
+  // 完整（hasMore=false）且覆盖请求窗 → 用本地过滤，不发第二个请求。
+  const wide = { from: -1000, to: 1000, items, complete: true };
+  assert.deepEqual(viewFor(wide, 721, 793)?.map(i => i.id), ['dated', 'placed']);
+  assert.equal(viewFor(wide, 850, 2000), null);            // 不覆盖 → 必须重新取
+  assert.equal(viewFor({ ...wide, complete: false }, 721, 793), null);  // 截断过 → 子集不可信
+  assert.equal(viewFor(null, 1, 2), null);
 });
