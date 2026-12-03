@@ -234,6 +234,8 @@ export const ZH: Dict = {
   'err.ROOM_IN_GAME': '对局进行中',
   'err.NOT_HOST': '只有房主可以修改规则',
   'err.NOT_READY': '对方已准备，不能移出',
+  'err.RATE_LIMITED': '操作太快了，缓一缓再试',
+  'err.INTERNAL': '服务端开小差了，请稍后再试',
   'err.STALE_RULES': '房主刚修改了规则，请确认后再准备',
   'err.BAD_RULES': '规则不合法',
   'err.TARGET_NOT_FOUND': '该玩家不在房间中',
@@ -251,6 +253,9 @@ export const ZH: Dict = {
   'err.INVALID_PLACEMENT': '飞机必须完整放在棋盘内',
   'err.TICKET_DENIED': '本场门票不足',
   'err.BALANCE_LOW': '金币不足，先打一局攒点吧',
+  // QUOTA_EXCEEDED 服务端一个码覆盖两件事（门票局上限 / 广告奖励上限）。
+  // 客户端知道自己发的是哪种请求，按上下文取 *_TICKET / *_AD；拿不到上下文时落到中性这条。
+  'err.QUOTA_EXCEEDED': '今天的次数已用完',
   'err.QUOTA_EXCEEDED_TICKET': '今天门票局次数已用完',
   'err.QUOTA_EXCEEDED_AD': '今天的广告奖励次数已用完',
   'err.NOT_IN_QUEUE': '你不在排队中',

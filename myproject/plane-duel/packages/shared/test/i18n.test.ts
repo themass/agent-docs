@@ -30,10 +30,34 @@ describe('词表对账', () => {
     })
   }
 
-  it('zh 错误码词条覆盖协议词表关键码', () => {
-    for (const code of ['REPEAT_SHOT', 'ROOM_NOT_FOUND', 'NOT_YOUR_TURN', 'CAMPAIGN_LOCKED', 'BALANCE_LOW', 'AD_TOO_FAST']) {
+  it('zh 错误码词条覆盖服务端 GameErrorCode 全量（对账 2026-12-04）', () => {
+    // 与 testserverV vvv-game/.../protocol/GameErrorCode.java 逐一对应。
+    // 加/删码时同步这里——漏一条线上就落 err.generic。
+    const SERVER_CODES = [
+      'BAD_JSON', 'BAD_SHAPE', 'UNKNOWN_CMD', 'UNSUPPORTED',
+      'NOT_AUTHED', 'NOT_IN_ROOM', 'ALREADY_IN_ROOM', 'ROOM_NOT_FOUND', 'ROOM_FULL', 'ROOM_IN_GAME',
+      'NOT_HOST', 'NOT_READY', 'STALE_RULES', 'BAD_RULES', 'TARGET_NOT_FOUND', 'TARGET_READY', 'BANNED', 'SESSION_CLOSED',
+      'PHASE_LOCKED', 'WRONG_PHASE', 'PAUSED', 'NOT_YOUR_TURN',
+      'BAD_MOVE', 'OUT_OF_RANGE', 'REPEAT_SHOT', 'INVALID_PLACEMENT',
+      'TICKET_DENIED', 'BALANCE_LOW', 'QUOTA_EXCEEDED', 'NOT_IN_QUEUE',
+      'VENUE_CLOSED',
+      'ADMIN_DISABLED', 'VENUE_NOT_FOUND', 'PRESET_NOT_FOUND',
+      'CAMPAIGN_LOCKED', 'CAMPAIGN_NOT_FOUND',
+      'AD_CHALLENGE_INVALID', 'AD_TOO_FAST',
+      'RATE_LIMITED', 'INTERNAL',
+    ]
+    for (const code of SERVER_CODES) {
       expect(DICTS.zh[`err.${code}`], `缺 err.${code}`).toBeTruthy()
     }
+    // 词表不许漂移出服务端没有的码。例外（三端都要用的客户端扩展 key）：
+    // generic=兜底；QUOTA_EXCEEDED_TICKET/AD=服务端一码两用的上下文细分；
+    // NOT_YOUR_TURN_MELEE=混战模式下对 NOT_YOUR_TURN 的替换（协议没有这个码，
+    // 但四端共用同一 key 引用，放在这里免得各端重复翻译）。BAD_TOKEN 是 H5
+    // 登录层本地 key，由各端自己补，不在词表里。
+    const CLIENT_KEYS = ['generic', 'QUOTA_EXCEEDED_TICKET', 'QUOTA_EXCEEDED_AD', 'NOT_YOUR_TURN_MELEE']
+    const dictCodes = Object.keys(DICTS.zh).filter(k => k.startsWith('err.')).map(k => k.slice(4))
+    const extra = dictCodes.filter(c => !SERVER_CODES.includes(c) && !CLIENT_KEYS.includes(c))
+    expect(extra, `词表多出服务端没有的码: ${extra.join(', ')}`).toEqual([])
   })
 })
 
