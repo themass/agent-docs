@@ -74,6 +74,7 @@ export const EN: Dict = {
   'lobby.roomCode': 'Room code',
   'lobby.roomCodeRule': 'Enter the 6-digit room code',
   'lobby.zonePick': 'Choose battlefield',
+  'lobby.zoneSpec': '{size}×{size} · {planes} planes · {seconds}s',
   'lobby.zone2': '2-Player Duel',
   'lobby.zone3': '3-Player Melee',
   'lobby.zone4': '4-Player Melee',
@@ -81,6 +82,8 @@ export const EN: Dict = {
   'lobby.zone3Sub': 'Simultaneous fire · one salvo hits all',
   'lobby.zone4Sub': 'Simultaneous fire · last one flying wins',
 
+  'zone.title': '{preset} Zone',
+  'zone.queueAt': '{waiting} at the table · {needed} more needed',
   'zone.start': 'Find match',
   'zone.matching': 'Matching…',
   'zone.matchTimeout': 'Match timed out',
@@ -138,8 +141,15 @@ export const EN: Dict = {
   'conn.connecting': 'Connecting to server…',
   'conn.reconnecting': 'Disconnected — reconnecting…',
   'conn.superseded': 'You signed in elsewhere; this page stopped',
+  'flow.waiting': 'Waiting room',
+  'flow.place': 'Placement',
+  'flow.duel': 'Duel',
+  'flow.result': 'Results',
+  'room.closedByHost': 'The host closed the room',
   'room.closed': 'Room closed',
   'room.kicked': 'The host removed you from the room',
+  'room.notInRoom': 'Not in a room',
+  'waiting.rulesLine': '{size}×{size} · {planes} planes · {seconds}s/turn',
   'duel.pausedLong': 'Opponent dropped — waiting for reconnect…',
   'duel.pausedNote': 'Timer paused. No show in 30s = you win',
 
@@ -255,6 +265,7 @@ export const EN: Dict = {
   'me.recordTab': 'Record',
   'me.updatedJust': 'Just updated',
   'me.logoutConfirm': 'This device will forget your credentials.',
+  'me.logoutDo': 'Log out',
 
   'ad.loadFail': 'Ad failed to load — try later',
   'ad.timeout': 'Ad connection timed out — try again later',
@@ -423,5 +434,6 @@ export const EN: Dict = {
   'duel.inProgress': 'Game in progress…',
   'rank.lossStreakShort': '{n}-loss streak',
   'zone.peopleN': '{n}P',
+  'zone.seatsOf': '{seats}/{total} players',
   'zone.publicListHint': 'others can find and join from the lobby',
 }

@@ -74,6 +74,7 @@ export const JA: Dict = {
   'lobby.roomCode': 'ルームコード',
   'lobby.roomCodeRule': '6桁のルームコードを入力',
   'lobby.zonePick': '戦場を選ぶ',
+  'lobby.zoneSpec': '{size}×{size} · 機数{planes} · {seconds}秒',
   'lobby.zone2': '1対1 決闘',
   'lobby.zone3': '3人乱戦',
   'lobby.zone4': '4人乱戦',
@@ -81,6 +82,8 @@ export const JA: Dict = {
   'lobby.zone3Sub': '同時射撃 · 一斉射で全員に命中',
   'lobby.zone4Sub': '同時射撃 · 最後の生還者が勝つ',
 
+  'zone.title': '{preset}ゾーン',
+  'zone.queueAt': '卓に {waiting} 人 · あと {needed} 人',
   'zone.start': 'マッチ開始',
   'zone.matching': 'マッチ中…',
   'zone.matchTimeout': 'マッチタイムアウト',
@@ -138,8 +141,15 @@ export const JA: Dict = {
   'conn.connecting': 'サーバー接続中…',
   'conn.reconnecting': '切断 — 再接続中…',
   'conn.superseded': '他所でログイン済み — このページは停止',
+  'flow.waiting': '待機室',
+  'flow.place': '配置',
+  'flow.duel': 'デュエル',
+  'flow.result': '結果',
+  'room.closedByHost': 'ホストがルームを閉じました',
   'room.closed': 'ルーム閉鎖',
   'room.kicked': 'ホストにルームから追放されました',
+  'room.notInRoom': 'ルームに入っていません',
+  'waiting.rulesLine': '{size}×{size} · 機数{planes} · {seconds}秒/ターン',
   'duel.pausedLong': '敵回線切れ — 再接続待ち…',
   'duel.pausedNote': 'タイマー停止。30秒以内に戻らなければ勝利',
 
@@ -255,6 +265,7 @@ export const JA: Dict = {
   'me.recordTab': '戦績',
   'me.updatedJust': 'たった今更新',
   'me.logoutConfirm': 'この端末の認証情報を削除します。',
+  'me.logoutDo': 'ログアウト',
 
   'ad.loadFail': '広告読込失敗 — 後で再試行',
   'ad.timeout': '広告の接続がタイムアウト — 後で再試行',
@@ -423,5 +434,6 @@ export const JA: Dict = {
   'duel.inProgress': '対戦中…',
   'rank.lossStreakShort': '{n}連敗',
   'zone.peopleN': '{n}人',
+  'zone.seatsOf': '{seats}/{total} 人',
   'zone.publicListHint': 'ロビーから他の人が参加できます',
 }

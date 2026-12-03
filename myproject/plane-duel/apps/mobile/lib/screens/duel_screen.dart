@@ -130,11 +130,12 @@ class _DuelScreenState extends State<DuelScreen> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final s = app.store.state;
     final g = s.game;
-    if (g == null) return const Center(child: Text('对局未开始', style: pdCaption));
+    if (g == null) return Center(child: Text(app.tr('duel.notStarted'), style: pdCaption));
 
     final melee = g.mode == 'melee';
     final yourTurn = melee ? !g.you.submitted && g.you.alive : g.turn == s.playerId;
     final boardSize = (s.table?.rules['boardSize'] as num?)?.toInt() ?? 10;
+    final planeTotal = (s.table?.rules['planeCount'] as num?)?.toInt() ?? 1;
 
     // perf spec §C：倒计时按校准后的服务端时钟读数（手机走偏不影响读秒）
     final remaining =
@@ -145,16 +146,16 @@ class _DuelScreenState extends State<DuelScreen> with TickerProviderStateMixin {
       children: [
         Row(
           children: [
-            Expanded(child: Text(melee ? '混战 · 第 ${g.round ?? 1} 轮' : '决斗', style: pdTitle)),
+            Expanded(child: Text(melee ? app.tr('melee.roundN', {'n': g.round ?? 1}) : app.tr('duel.melee'), style: pdTitle)),
             if (g.phase == 'paused')
-              Text('已暂停 · 对手掉线中', style: pdCaption.copyWith(color: pdWarn))
+              Text(app.tr('duel.paused'), style: pdCaption.copyWith(color: pdWarn))
             else if (remaining != null && g.phase == 'playing')
               Text('${remaining}s',
                   style: pdNumber.copyWith(fontSize: 20, color: remaining <= 5 ? pdKill : pdInk, fontWeight: FontWeight.w700)),
           ],
         ),
         const SizedBox(height: pdSpace3),
-        Text('你的海空', style: pdCaption),
+        Text(app.tr('duel.yourSea'), style: pdCaption),
         BoardGrid(
           boardSize: boardSize,
           planes: [for (final p in g.you.planes) {'row': p['row'], 'col': p['col']}],
@@ -167,7 +168,7 @@ class _DuelScreenState extends State<DuelScreen> with TickerProviderStateMixin {
               : ShotFxPainter(boardSize: boardSize, bursts: _incomingBursts, repaint: _fxController),
         ),
         const SizedBox(height: pdSpace4),
-        Text(melee ? '目标棋盘（点选后用「开炮」）' : '对手海域（点一格开炮）', style: pdCaption),
+        Text(melee ? app.tr('duel.targetBoard') : app.tr('duel.enemySea'), style: pdCaption),
         BoardGrid(
           boardSize: boardSize,
           shots: [
@@ -182,9 +183,9 @@ class _DuelScreenState extends State<DuelScreen> with TickerProviderStateMixin {
         ),
         const SizedBox(height: pdSpace4),
         if (!g.you.alive)
-          Text('你已出局，可继续观看', style: pdCaption.copyWith(color: pdInkSoft))
+          Text(app.tr('duel.youOut'), style: pdCaption.copyWith(color: pdInkSoft))
         else if (melee && g.you.submitted)
-          Text('已开炮，等待其他人…', style: pdCaption.copyWith(color: pdOk))
+          Text(app.tr('duel.firedWait'), style: pdCaption.copyWith(color: pdOk))
         else if (melee)
           Row(
             children: [
@@ -193,18 +194,18 @@ class _DuelScreenState extends State<DuelScreen> with TickerProviderStateMixin {
                 child: FilledButton(
                   style: pdMainButton(),
                   onPressed: _selected == null ? null : () => _fire(_selected!),
-                  child: const Text('开炮'),
+                  child: Text(app.tr('duel.fire')),
                 ),
               ),
               const SizedBox(width: pdSpace3),
-              Text('点一格选中，再按「开炮」', style: pdCaption),
+              Text(app.tr('duel.tapThenFire'), style: pdCaption),
             ],
           )
         else if (!yourTurn)
-          Text('等待对手落子…', style: pdCaption),
+          Text(app.tr('duel.waitMove'), style: pdCaption),
         if (s.error != null) ...[
           const SizedBox(height: pdSpace3),
-          Text(s.error!, style: pdCaption.copyWith(color: pdKill)),
+          Text(app.tr(s.error!), style: pdCaption.copyWith(color: pdKill)),
         ],
         const SizedBox(height: pdSpace4),
         for (final o in g.others)
@@ -216,8 +217,8 @@ class _DuelScreenState extends State<DuelScreen> with TickerProviderStateMixin {
                 const SizedBox(width: pdSpace2),
                 Text(o.playerId, style: pdCaption),
                 const Spacer(),
-                Text('击落 ${o.planesDestroyed}', style: pdCaption),
-                if (!o.alive) Text(' · 出局', style: pdCaption.copyWith(color: pdKill)),
+                Text('${o.planesDestroyed}/$planeTotal', style: pdCaption),
+                if (!o.alive) Text(' · ${app.tr('melee.out')}', style: pdCaption.copyWith(color: pdKill)),
               ],
             ),
           ),

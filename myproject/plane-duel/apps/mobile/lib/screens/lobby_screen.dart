@@ -10,6 +10,7 @@ import '../rules/campaign.dart';
 import '../rules/ruleset.dart';
 import '../theme.dart';
 import '../widgets/coin_bar.dart';
+import '../widgets/lang_button.dart';
 import '../widgets/rank_card.dart';
 
 class LobbyScreen extends StatefulWidget {
@@ -79,21 +80,21 @@ class _LobbyScreenState extends State<LobbyScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: pdBgCard,
-        title: const Text('改名', style: pdTitle),
+        title: Text(widget.app.tr('common.rename'), style: pdTitle),
         content: TextField(
           controller: TextEditingController(text: _nickDraft),
-          decoration: const InputDecoration(labelText: '昵称（1–12 字）'),
+          decoration: InputDecoration(labelText: widget.app.tr('common.nickname')),
           onChanged: (v) => _nickDraft = v,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(widget.app.tr('common.cancel'))),
           FilledButton(
             onPressed: () {
               widget.app.send({'type': 'setNickname', 'nickname': _nickDraft.trim()});
               Navigator.pop(context);
             },
             style: pdPrimaryButton(),
-            child: const Text('保存'),
+            child: Text(widget.app.tr('common.save')),
           ),
         ],
       ),
@@ -110,9 +111,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
           children: [
             const Icon(Icons.flight_rounded, color: pdAccent, size: 28),
             const SizedBox(width: pdSpace2),
-            Text('飞行指挥部', style: pdTitle.copyWith(fontWeight: FontWeight.w800)),
+            Text(widget.app.tr('app.name'), style: pdTitle.copyWith(fontWeight: FontWeight.w800)),
             const Spacer(),
-            Text('准备起飞', style: pdCaption),
+            Text(widget.app.tr('app.tagline'), style: pdCaption),
+            const SizedBox(width: pdSpace2),
+            LangButton(app: widget.app),
           ],
         ),
         const SizedBox(height: pdSpace3),
@@ -120,6 +123,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
           children: [
             Expanded(
               child: RankCard(
+                app: widget.app,
                 tier: s.profile?.rank.tier ?? 0,
                 stars: s.profile?.rank.stars ?? 0,
                 lossStreak: s.profile?.rank.lossStreak ?? 0,
@@ -136,7 +140,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
             IconButton(
               onPressed: _showRename,
               icon: const Icon(Icons.edit_outlined, color: pdInkSoft),
-              tooltip: '改名',
+              tooltip: widget.app.tr('common.rename'),
               style: IconButton.styleFrom(backgroundColor: pdBgCard),
             ),
           ],
@@ -148,7 +152,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
           _checkinBar(_checkin!),
         ],
         const SizedBox(height: pdSpace6),
-        Text('选择战场', style: pdTitle),
+        Text(widget.app.tr('lobby.zonePick'), style: pdTitle),
         const SizedBox(height: pdSpace3),
         GridView.count(
           crossAxisCount: 2,
@@ -175,8 +179,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('闯关', style: pdTitle.copyWith(color: pdAccent)),
-                      Text('打电脑 · 一关一关解锁', style: pdCaption),
+                      Text(widget.app.tr('lobby.campaign'), style: pdTitle.copyWith(color: pdAccent)),
+                      Text(widget.app.tr('lobby.campaignSub'), style: pdCaption),
                     ],
                   ),
                 ),
@@ -186,15 +190,15 @@ class _LobbyScreenState extends State<LobbyScreen> {
           ),
         ),
         const SizedBox(height: pdSpace6),
-        Text('好友房', style: pdTitle),
+        Text(widget.app.tr('lobby.friends'), style: pdTitle),
         const SizedBox(height: pdSpace2),
-        Text('6 位房号 · 和朋友开黑', style: pdCaption),
+        Text(widget.app.tr('lobby.friendsSub'), style: pdCaption),
         const SizedBox(height: pdSpace3),
         Row(
           children: [
             Expanded(
               child: TextField(
-                decoration: const InputDecoration(labelText: '房间号'),
+                decoration: InputDecoration(labelText: widget.app.tr('lobby.roomCode')),
                 keyboardType: TextInputType.number,
                 maxLength: 6,
                 onChanged: (v) => _joinCode = v,
@@ -206,7 +210,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
               onPressed: () {
                 if (_joinCode.length == 6) widget.app.send({'type': 'joinRoom', 'roomCode': _joinCode});
               },
-              child: const Text('加入好友房'),
+              child: Text(widget.app.tr('lobby.joinRoom')),
             ),
           ],
         ),
@@ -215,20 +219,30 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 
   /// 英雄按钮：全屏唯一金 CTA，带副标题（上次档位），一拇指可达。
-  Widget _heroCta() => FilledButton(
-        style: pdMainButton(),
-        onPressed: () => widget.onZone(_lastPreset),
-        child: Column(
-          children: [
-            const Text('开始对决'),
-            Text('当前战区 · ${presetLabels[_lastPreset]}',
-                style: pdCaption.copyWith(color: pdGoldInk, fontWeight: FontWeight.w600)),
-          ],
-        ),
-      );
+  Widget _heroCta() {
+    final tr = widget.app.tr;
+    return FilledButton(
+      style: pdMainButton(),
+      onPressed: () => widget.onZone(_lastPreset),
+      child: Column(
+        children: [
+          Text(tr('lobby.heroCta')),
+          Text(tr('lobby.heroSub', {'title': tr('preset.$_lastPreset')}),
+              style: pdCaption.copyWith(color: pdGoldInk, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
 
-  /// 打卡条（ops §5.1）：扁卡片，可点时 accent 描边（文案 = shared checkinBarText 口径）
-  Widget _checkinBar(CheckinView v) => InkWell(
+  /// 打卡条（ops §5.1）：扁卡片，可点时 accent 描边（三态词条 key，与 H5/小程序同口径）
+  Widget _checkinBar(CheckinView v) {
+    final tr = widget.app.tr;
+    final text = !v.canCheckin
+        ? tr('checkin.doneBar', {'streak': v.streak, 'next': v.nextReward})
+        : v.streak <= 0
+            ? tr('checkin.firstBar', {'next': v.nextReward})
+            : tr('checkin.streakBar', {'streak': v.streak, 'next': v.nextReward});
+    return InkWell(
         borderRadius: BorderRadius.circular(pdRadiusButton),
         onTap: v.canCheckin ? _doCheckin : null,
         child: Container(
@@ -242,11 +256,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
             children: [
               Icon(v.canCheckin ? Icons.check_circle_outline : Icons.check_circle, color: v.canCheckin ? pdAccent : pdInkSoft, size: 20),
               const SizedBox(width: pdSpace2),
-              Expanded(child: Text(checkinBarText(v), style: pdBody)),
+              Expanded(child: Text(text, style: pdBody)),
             ],
           ),
         ),
       );
+  }
 
   /// 战场卡：左上角微型棋盘预览（画布上放 N 架机）——先看图再读参数。
   Widget _zoneCard(String presetId) {
@@ -268,11 +283,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
               children: [
                 SizedBox(width: 30, height: 30, child: CustomPaint(painter: _ZonePreviewPainter(size: r.boardSize, planes: r.planeCount))),
                 const SizedBox(width: pdSpace2),
-                Expanded(child: Text(presetLabels[presetId]!, style: pdTitle.copyWith(color: pdAccent))),
+                Expanded(child: Text(widget.app.tr('preset.$presetId'), style: pdTitle.copyWith(color: pdAccent))),
               ],
             ),
             // 11 号小字：窄卡上「14×14 · 3 机 · 15s」不换行不溢出
-            Text('${r.boardSize}×${r.boardSize} · ${r.planeCount} 机 · ${r.turnSeconds}s',
+            Text(widget.app.tr('lobby.zoneSpec', {'size': r.boardSize, 'planes': r.planeCount, 'seconds': r.turnSeconds}),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: pdCaption),
           ],
         ),

@@ -74,6 +74,7 @@ export const KO: Dict = {
   'lobby.roomCode': '방 번호',
   'lobby.roomCodeRule': '6자리 방 번호를 입력하세요',
   'lobby.zonePick': '전장 선택',
+  'lobby.zoneSpec': '{size}×{size} · 비행기 {planes} · {seconds}초',
   'lobby.zone2': '1:1 결투',
   'lobby.zone3': '3인 난전',
   'lobby.zone4': '4인 난전',
@@ -81,6 +82,8 @@ export const KO: Dict = {
   'lobby.zone3Sub': '동시 사격 · 한 번에 전원 공격',
   'lobby.zone4Sub': '동시 사격 · 최후 생존자 승리',
 
+  'zone.title': '{preset} 존',
+  'zone.queueAt': '테이블 {waiting}명 · {needed}명 더 필요',
   'zone.start': '매치 시작',
   'zone.matching': '매치 중…',
   'zone.matchTimeout': '매치 시간 초과',
@@ -138,8 +141,15 @@ export const KO: Dict = {
   'conn.connecting': '서버 연결 중…',
   'conn.reconnecting': '연결 끊김 — 재접속 중…',
   'conn.superseded': '다른 곳에서 로그인 — 이 페이지 정지됨',
+  'flow.waiting': '대기실',
+  'flow.place': '배치',
+  'flow.duel': '대결',
+  'flow.result': '결과',
+  'room.closedByHost': '방장이 방을 닫았습니다',
   'room.closed': '방 닫힘',
   'room.kicked': '방장이 당신을 내보냈습니다',
+  'room.notInRoom': '방에 없습니다',
+  'waiting.rulesLine': '{size}×{size} · 비행기 {planes} · {seconds}초/턴',
   'duel.pausedLong': '상대 연결 끊김 — 재접속 대기…',
   'duel.pausedNote': '타이머 정지. 30초 내 미복귀 시 승리',
 
@@ -255,6 +265,7 @@ export const KO: Dict = {
   'me.recordTab': '전적',
   'me.updatedJust': '방금 갱신',
   'me.logoutConfirm': '이 기기의 로그인 정보가 삭제됩니다.',
+  'me.logoutDo': '로그아웃',
 
   'ad.loadFail': '광고 로드 실패 — 나중에 다시',
   'ad.timeout': '광고 연결 시간 초과 — 나중에 다시 시도',
@@ -423,5 +434,6 @@ export const KO: Dict = {
   'duel.inProgress': '게임 진행 중…',
   'rank.lossStreakShort': '{n}연패',
   'zone.peopleN': '{n}인',
+  'zone.seatsOf': '인원 {seats}/{total}',
   'zone.publicListHint': '다른 플레이어가 로비에서 가입할 수 있음',
 }

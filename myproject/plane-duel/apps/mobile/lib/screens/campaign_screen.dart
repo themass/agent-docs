@@ -62,14 +62,14 @@ class _CampaignScreenState extends State<CampaignScreen> {
     final groups = campaignGroups(campaignLevels, s.campaign?.levels ?? const []);
     final cleared = groups.fold<int>(0, (n, g) => n + g.items.where((i) => i.state == CampaignLevelState.cleared).length);
     return Scaffold(
-      appBar: AppBar(title: const Text('闯关')),
+      appBar: AppBar(title: Text(app.tr('campaign.title'))),
       body: ListView(
         padding: const EdgeInsets.all(pdSpace4),
         children: [
           if (s.error != null)
             Padding(
               padding: const EdgeInsets.only(bottom: pdSpace3),
-              child: Text(s.error!, style: pdCaption.copyWith(color: pdWarn)),
+              child: Text(app.tr(s.error!), style: pdCaption.copyWith(color: pdWarn)),
             ),
           Container(
             padding: const EdgeInsets.all(pdSpace4),
@@ -78,8 +78,8 @@ class _CampaignScreenState extends State<CampaignScreen> {
               const SizedBox(width: 52, height: 52, child: CustomPaint(painter: _BadgePainter())),
               const SizedBox(width: pdSpace3),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('飞行训练', style: pdTitle),
-                Text('逐关挑战，成为王牌飞行员', style: pdCaption),
+                Text(app.tr('campaign.briefTitle'), style: pdTitle),
+                Text(app.tr('campaign.briefSub'), style: pdCaption),
               ])),
               Text('$cleared/${campaignLevels.length}', style: pdNumber.copyWith(color: pdAccent, fontSize: 18)),
             ]),
@@ -91,7 +91,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
             _levelPath(g.items),
             const SizedBox(height: pdSpace6),
           ],
-          Text('赢得上一关后解锁下一关；失败后可以重试。已通关的关卡不可重打。', style: pdCaption),
+          Text(app.tr('campaign.strictRule'), style: pdCaption),
         ],
       ),
     );
@@ -102,7 +102,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
     final won = g.items.where((i) => i.state == CampaignLevelState.cleared).length;
     return Row(
       children: [
-        Text('第 ${g.chapter} 章', style: pdTitle),
+        Text(app.tr('campaign.chapterN', {'n': g.chapter}), style: pdTitle),
         const SizedBox(width: pdSpace3),
         Expanded(
           child: LayoutBuilder(builder: (context, c) => Stack(children: [

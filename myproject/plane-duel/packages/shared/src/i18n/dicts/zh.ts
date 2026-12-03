@@ -79,6 +79,7 @@ export const ZH: Dict = {
   'lobby.roomCode': '房间号',
   'lobby.roomCodeRule': '请输入 6 位数字房间号',
   'lobby.zonePick': '选择战场',
+  'lobby.zoneSpec': '{size}×{size} · {planes} 机 · {seconds}s',
   'lobby.zone2': '2 人对决',
   'lobby.zone3': '3 人混战',
   'lobby.zone4': '4 人混战',
@@ -87,6 +88,8 @@ export const ZH: Dict = {
   'lobby.zone4Sub': '同时开炮 · 最后存活者胜',
 
   // ───────────────────────── 战区 / 匹配 ─────────────────────────
+  'zone.title': '{preset}专区',
+  'zone.queueAt': '在桌 {waiting} 人 · 还缺 {needed} 人',
   'zone.start': '开始匹配',
   'zone.matching': '正在匹配…',
   'zone.matchTimeout': '匹配超时',
@@ -149,8 +152,15 @@ export const ZH: Dict = {
   'conn.connecting': '正在连接服务器…',
   'conn.reconnecting': '连接已断开，正在重连…',
   'conn.superseded': '你已在其他页面或设备上登录，本页已停止',
+  'flow.waiting': '等候室',
+  'flow.place': '摆放',
+  'flow.duel': '对决',
+  'flow.result': '结算',
+  'room.closedByHost': '房主关闭了房间',
   'room.closed': '房间已关闭',
   'room.kicked': '你已被房主移出房间',
+  'room.notInRoom': '不在房间中',
+  'waiting.rulesLine': '{size}×{size} · {planes} 机 · {seconds}s/回合',
   'duel.pausedLong': '对手已掉线，等待重连…',
   'duel.pausedNote': '计时已暂停。30 秒未回则判你获胜',
 
@@ -277,6 +287,7 @@ export const ZH: Dict = {
   'me.recordTab': '战绩',
   'me.updatedJust': '刚刚更新',
   'me.logoutConfirm': '本机将清除登录凭证，下次进入需重新登录。',
+  'me.logoutDo': '退出',
 
   // ───────────────────────── 广告腿 ─────────────────────────
   'ad.loadFail': '广告加载失败，稍后再试',
@@ -453,5 +464,6 @@ export const ZH: Dict = {
   'duel.inProgress': '对局进行中…',
   'rank.lossStreakShort': '连败 {n}',
   'zone.peopleN': '{n}人',
+  'zone.seatsOf': '{seats}/{total} 人',
   'zone.publicListHint': '其他玩家可以在大厅看到并加入',
 }

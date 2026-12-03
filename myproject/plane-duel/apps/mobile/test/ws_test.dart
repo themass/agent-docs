@@ -97,7 +97,7 @@ void main() {
       ws.close();
     });
 
-    test('error 码收敛：QUOTA_EXCEEDED 按 message 分流、BALANCE_LOW→NOT_ENOUGH_COINS', () async {
+    test('error 码直通（i18n 2026-12-04）：不按 message 猜语义，仅 UNKNOWN_CMD 归一', () async {
       final ch = FakeChannel();
       final ws = GameSocket(baseUrl: 'wss://x/ws', token: 't', channelFor: (_) => ch.channel, scheduler: (fn, ms) => fn());
       final got = <Map<String, dynamic>>[];
@@ -105,13 +105,13 @@ void main() {
       ws.connect();
       ch.sendToClient({'v': 1, 'evt': 'error', 'data': {'code': 'QUOTA_EXCEEDED', 'message': '今日广告奖励次数已用完'}});
       await pumpEventQueue();
-      expect(got.last['code'], 'AD_LIMIT');
-      ch.sendToClient({'v': 1, 'evt': 'error', 'data': {'code': 'QUOTA_EXCEEDED', 'message': '今日门票局次数已用完'}});
-      await pumpEventQueue();
-      expect(got.last['code'], 'DAILY_TICKET_LIMIT');
+      expect(got.last['code'], 'QUOTA_EXCEEDED');
       ch.sendToClient({'v': 1, 'evt': 'error', 'data': {'code': 'BALANCE_LOW', 'message': '金币不足'}});
       await pumpEventQueue();
-      expect(got.last['code'], 'NOT_ENOUGH_COINS');
+      expect(got.last['code'], 'BALANCE_LOW');
+      ch.sendToClient({'v': 1, 'evt': 'error', 'data': {'code': 'UNKNOWN_CMD', 'message': 'x'}});
+      await pumpEventQueue();
+      expect(got.last['code'], 'UNKNOWN_TYPE');
       ws.close();
     });
   });

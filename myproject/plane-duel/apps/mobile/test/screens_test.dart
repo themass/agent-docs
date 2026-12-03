@@ -3,12 +3,15 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plane_duel/app_state.dart';
+import 'package:plane_duel/i18n/locale.dart';
 import 'package:plane_duel/main.dart';
 import 'package:plane_duel/net/auth.dart';
 import 'package:plane_duel/net/store.dart';
 import 'package:plane_duel/rules/campaign.dart';
 import 'package:plane_duel/screens/coins_screen.dart';
 import 'package:plane_duel/screens/lobby_screen.dart';
+import 'package:plane_duel/screens/login_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 离线 AuthClient：不触网、不碰 secure storage。
 class FakeAuth extends AuthClient {
@@ -20,11 +23,22 @@ class FakeAuth extends AuthClient {
 }
 
 void main() {
+  // i18n（2026-12-04）：flutter_test 的设备 locale 默认 en-US，会把界面翻成英文——
+  // 本文件的断言是中文词表值，所以钉住设备语言为 zh（LocaleState 无 prefs 时按它归一）。
+  final zhDevice = PlatformLocale.current;
+  setUpAll(() {
+    SharedPreferences.setMockInitialValues({});
+    PlatformLocale.current = () => const LocaleTag('zh', 'CN');
+  });
+  tearDownAll(() => PlatformLocale.current = zhDevice);
+
   testWidgets('登录屏 pump：出现标题与登录按钮', (tester) async {
     // 注入离线 AppState：不碰 secure storage，bootstrap 立刻回（无 token → 登录页）
     await tester.pumpWidget(PlaneDuelApp(app: AppState(auth: FakeAuth())));
-    await tester.pump(); // bootstrap future
-    await tester.pump(); // 登录页首帧
+    // bootstrap 含 locale 懒取 prefs 的多次 await 往返：泵到登录页出现（spinner 会无限动画，不能用 pumpAndSettle）
+    for (var i = 0; i < 30 && find.byType(LoginScreen).evaluate().isEmpty; i++) {
+      await tester.pump();
+    }
     expect(find.text('登录飞机对决'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '登录'), findsOneWidget);
   });
@@ -49,7 +63,7 @@ void main() {
     await tester.pump();
     // 英雄按钮：主句「开始对决」+ 副句带上次档位
     expect(find.text('开始对决'), findsOneWidget);
-    expect(find.text('当前战区 · 标准'), findsOneWidget);
+    expect(find.text('上次：标准'), findsOneWidget); // lobby.heroSub（zh 词表值）
     expect(find.text('120'), findsOneWidget);
     expect(find.text('海鸥'), findsWidgets);
     // 好友房区在折叠线下：ListView 懒构建，滚到可见再断言
@@ -73,7 +87,7 @@ void main() {
       ),
     ));
     await tester.pump(); // checkin future
-    expect(find.text('连击 2 天 · 打卡 +40'), findsOneWidget);
+    expect(find.text('连签 2 天 · 打卡 +40'), findsOneWidget); // checkin.streakBar
     // 闯关卡在折叠线下：懒构建，滚到可见再断言
     await tester.dragUntilVisible(find.text('闯关'), find.byType(ListView), const Offset(0, -120));
     expect(find.text('闯关'), findsOneWidget);

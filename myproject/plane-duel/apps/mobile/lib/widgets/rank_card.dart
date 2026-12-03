@@ -3,11 +3,13 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
 import '../rules/rank.dart';
 import '../theme.dart';
 
 class RankCard extends StatelessWidget {
-  const RankCard({super.key, required this.tier, required this.stars, required this.nickname, this.lossStreak = 0});
+  const RankCard({super.key, required this.app, required this.tier, required this.stars, required this.nickname, this.lossStreak = 0});
+  final AppState app;
   final int tier;
   final int stars;
   final String nickname;
@@ -27,7 +29,7 @@ class RankCard extends StatelessWidget {
               children: [
                 const Icon(Icons.shield_outlined, color: pdAccent, size: 20),
                 const SizedBox(width: pdSpace2),
-                Text(tierLabel(tier), style: pdBody.copyWith(fontWeight: FontWeight.w700, color: pdAccent)),
+                Text(app.tr('rank.tier.$tier'), style: pdBody.copyWith(fontWeight: FontWeight.w700, color: pdAccent)),
                 const SizedBox(width: pdSpace3),
                 // 星数用实心/空心双编码，不靠颜色承载信息
                 for (var i = 0; i < (tierLabel(tier).isEmpty ? 0 : _starSlot(tier)); i++)
@@ -36,7 +38,7 @@ class RankCard extends StatelessWidget {
             ),
             if (lossStreak > 0) ...[
               const SizedBox(height: pdSpace2),
-              Text('连败保护：已连败 $lossStreak（满 3 局保星）', style: pdCaption.copyWith(color: pdWarn)),
+              Text(app.tr('rank.lossStreak', {'n': lossStreak}), style: pdCaption.copyWith(color: pdWarn)),
             ],
           ],
         ),

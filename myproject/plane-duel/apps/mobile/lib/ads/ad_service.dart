@@ -121,7 +121,8 @@ class AdService {
   /// 订阅一次性 ad.challenge（来自 WS ad.challenge 事件）；返回退订。
   final Unsub Function(ChallengeCb cb) onChallenge;
 
-  final void Function(String message) toast;
+  /// toast 出口：收到的是词条 key（ad.*），渲染层 t()/tr() 翻译（i18n 2026-12-04，与 mini 同口径）
+  final void Function(String msgKey) toast;
   final int challengeTimeoutMs; // 服务端 TTL 5min，这里更短——用户等不了
 
   int _seq = 0;
@@ -155,10 +156,10 @@ class AdService {
           // 不发 coin.adReward：App 腿核销走平台 S2S → WS coins.now
           finish(AdOutcome.rewarded);
         case AdResult.skipped:
-          toast('完整观看才能领金币');
+          toast('ad.watchFull');
           finish(AdOutcome.notEnded);
         case AdResult.failed:
-          toast('广告加载失败，稍后再试');
+          toast('ad.loadFail');
           finish(AdOutcome.adError);
       }
     });

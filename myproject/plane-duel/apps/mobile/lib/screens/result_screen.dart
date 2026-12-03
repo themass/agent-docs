@@ -35,7 +35,7 @@ class ResultScreen extends StatelessWidget {
     final s = app.store.state;
     final result = s.table?.lastResult;
     if (result == null) {
-      return const Center(child: Text('没有结算数据', style: pdCaption));
+      return Center(child: Text(app.tr('common.none'), style: pdCaption));
     }
     final ranking = [for (final r in ((result['ranking'] as List?) ?? const []).cast<Map<String, dynamic>>()) r];
     final me = s.playerId;
@@ -45,20 +45,17 @@ class ResultScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(pdSpace4),
       children: [
-        Text(win ? '胜利' : '结算', style: pdDisplay.copyWith(color: win ? pdOk : pdInk)),
+        Text(win ? app.tr('result.win') : app.tr('result.title'), style: pdDisplay.copyWith(color: win ? pdOk : pdInk)),
         const SizedBox(height: pdSpace2),
         Text(
-          switch (result['reason']) {
-            'head' => '旗舰被击沉',
-            'destroyed' => '全部飞机被击落',
-            'timeout' => '回合耗尽，按战果判定',
-            _ => '对局结束',
-          },
+          ['head', 'destroyed', 'timeout'].contains(result['reason'])
+              ? app.tr('result.reason.${result['reason']}')
+              : app.tr('result.reason.default'),
           style: pdCaption,
         ),
         if (bots.isNotEmpty) ...[
           const SizedBox(height: pdSpace2),
-          Text('本局有电脑 🤖 · 不计段位', style: pdCaption.copyWith(color: pdWarn)),
+          Text(app.tr('result.botNote'), style: pdCaption.copyWith(color: pdWarn)),
         ],
         const SizedBox(height: pdSpace6),
         for (var i = 0; i < ranking.length && i < 8; i++)
@@ -75,11 +72,11 @@ class ResultScreen extends StatelessWidget {
                     const SizedBox(width: pdSpace3),
                     Expanded(
                       child: Text(
-                        ranking[i]['playerId'] == me ? '${s.nickname}（我）' : ranking[i]['playerId'].toString(),
+                        ranking[i]['playerId'] == me ? '${s.nickname}${app.tr('common.me')}' : ranking[i]['playerId'].toString(),
                         style: pdBody,
                       ),
                     ),
-                    Text('命中 ${ranking[i]['hits'] ?? 0}', style: pdCaption),
+                    Text(app.tr('result.hitsN', {'n': ranking[i]['hits'] ?? 0}), style: pdCaption),
                   ],
                 ),
               ),
@@ -89,7 +86,7 @@ class ResultScreen extends StatelessWidget {
           const SizedBox(height: pdSpace4),
           Center(
             child: Text(
-              '段位 ${s.rankFlash!.delta >= 0 ? '+' : ''}${s.rankFlash!.delta} ★',
+              app.tr('result.rankDelta', {'sign': s.rankFlash!.delta >= 0 ? '+' : '', 'delta': s.rankFlash!.delta.abs()}),
               style: pdTitle.copyWith(color: s.rankFlash!.delta >= 0 ? pdOk : pdKill),
             ),
           ),
@@ -98,7 +95,7 @@ class ResultScreen extends StatelessWidget {
           const SizedBox(height: pdSpace2),
           Center(
             child: Text(
-              '金币 ${s.coinFlash!.delta >= 0 ? '+' : ''}${s.coinFlash!.delta}',
+              '${app.tr('result.coinDelta', {'sign': s.coinFlash!.delta >= 0 ? '+' : '', 'delta': s.coinFlash!.delta.abs()})} · ${app.tr('coinReason.${s.coinFlash!.reason}')}',
               style: pdBody.copyWith(color: s.coinFlash!.delta >= 0 ? pdWarn : pdKill),
             ),
           ),
@@ -110,7 +107,7 @@ class ResultScreen extends StatelessWidget {
           onPressed: () {
             app.send({'type': 'queueJoin', 'capacity': 3, 'preset': 'standard'});
           },
-          child: const Text('再来一局'),
+          child: Text(app.tr('result.again')),
         ),
         const SizedBox(height: pdSpace3),
         SizedBox(
@@ -118,7 +115,7 @@ class ResultScreen extends StatelessWidget {
           child: OutlinedButton(
             style: pdGhostButton(),
             onPressed: () => _leaveToLobby(context),
-            child: const Text('返回大厅'),
+            child: Text(app.tr('result.toLobby')),
           ),
         ),
       ],

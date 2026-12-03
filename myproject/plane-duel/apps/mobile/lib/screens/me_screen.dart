@@ -6,8 +6,6 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../net/api.dart';
-import '../rules/rank.dart';
-import '../rules/ruleset.dart';
 import '../theme.dart';
 import '../widgets/rank_card.dart';
 
@@ -21,6 +19,7 @@ class MeScreen extends StatefulWidget {
 }
 
 class _MeScreenState extends State<MeScreen> {
+  AppState get app => widget.app;
   List<GameSummary>? _recent;
   bool _loadingRecent = false;
   String _recentError = '';
@@ -51,7 +50,7 @@ class _MeScreenState extends State<MeScreen> {
     }, onError: (e) {
       if (!mounted) return;
       setState(() {
-        _recentError = '战绩暂时拉不到';
+        _recentError = 'me.statsFail';
         _loadingRecent = false;
       });
     });
@@ -65,6 +64,7 @@ class _MeScreenState extends State<MeScreen> {
       padding: const EdgeInsets.all(pdSpace4),
       children: [
         RankCard(
+          app: widget.app,
           tier: p?.rank.tier ?? 0,
           stars: p?.rank.stars ?? 0,
           lossStreak: p?.rank.lossStreak ?? 0,
@@ -78,18 +78,18 @@ class _MeScreenState extends State<MeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('赛季 ${p.season}', style: pdCaption),
+                Text(app.tr('rank.seasonN', {'n': p.season}), style: pdCaption),
                 const SizedBox(height: pdSpace3),
                 Wrap(
                   spacing: pdSpace6,
                   runSpacing: pdSpace3,
                   children: [
-                    _stat('胜', p.stats.wins, pdOk),
-                    _stat('负', p.stats.losses, pdKill),
-                    _stat('命中', p.stats.totalHits, pdHit),
-                    _stat('最高段位', '${tierLabel(p.stats.bestTier)} ${p.stats.bestStars}★', pdWarn),
-                    _stat('连胜', p.stats.streak, pdAccent),
-                    _stat('计分段位局', p.stats.scoringGames, pdInk),
+                    _stat(app.tr('me.wins'), p.stats.wins, pdOk),
+                    _stat(app.tr('me.losses'), p.stats.losses, pdKill),
+                    _stat(app.tr('me.totalHits'), p.stats.totalHits, pdHit),
+                    _stat(app.tr('me.bestRank'), '${app.tr('rank.tier.${p.stats.bestTier}')} ${p.stats.bestStars}★', pdWarn),
+                    _stat(app.tr('me.streak'), p.stats.streak, pdAccent),
+                    _stat(app.tr('me.seasonGames'), p.stats.scoringGames, pdInk),
                   ],
                 ),
               ],
@@ -98,7 +98,7 @@ class _MeScreenState extends State<MeScreen> {
         const SizedBox(height: pdSpace6),
         Row(
           children: [
-            Expanded(child: Text('近期战绩', style: pdTitle)),
+            Expanded(child: Text(app.tr('me.recent'), style: pdTitle)),
             IconButton(
               onPressed: () {
                 setState(() {
@@ -109,7 +109,7 @@ class _MeScreenState extends State<MeScreen> {
                 _maybeLoad();
               },
               icon: const Icon(Icons.refresh, color: pdInkSoft),
-              tooltip: '刷新',
+              tooltip: app.tr('common.refresh'),
             ),
           ],
         ),
@@ -117,9 +117,9 @@ class _MeScreenState extends State<MeScreen> {
         if (_loadingRecent)
           const Padding(padding: EdgeInsets.all(pdSpace4), child: Center(child: CircularProgressIndicator(color: pdAccent)))
         else if (_recent == null)
-          Text(_recentError.isEmpty ? '还没有战绩' : _recentError, style: pdCaption)
+          Text(_recentError.isEmpty ? app.tr('me.noRecent') : app.tr(_recentError), style: pdCaption)
         else if (_recent!.isEmpty)
-          Text('还没有战绩，打一局就有了', style: pdCaption)
+          Text(app.tr('me.noRecentFull'), style: pdCaption)
         else
           for (final m in _recent!)
             Padding(
@@ -129,15 +129,15 @@ class _MeScreenState extends State<MeScreen> {
                 decoration: pdCard(),
                 child: Row(
                   children: [
-                    Text(m.win ? '胜' : '负', style: pdBody.copyWith(fontWeight: FontWeight.w700, color: m.win ? pdOk : pdKill)),
+                    Text(m.win ? app.tr('me.wins') : app.tr('me.losses'), style: pdBody.copyWith(fontWeight: FontWeight.w700, color: m.win ? pdOk : pdKill)),
                     const SizedBox(width: pdSpace3),
                     Expanded(
                       child: Text(
-                        '${presetLabels[m.preset] ?? m.preset} · ${switch (m.mode) { 'melee' => '混战', 'campaign' => '闯关', _ => '决斗' }}${m.withBots ? ' · 电脑' : ''}',
+                        '${app.tr('preset.${m.preset}')} · ${switch (m.mode) { 'melee' => app.tr('me.melee'), 'campaign' => app.tr('me.campaign'), _ => app.tr('duel.melee') }}${m.withBots ? ' · ${app.tr('me.botNote')}' : ''}',
                         style: pdCaption,
                       ),
                     ),
-                    Text('第 ${m.rank} 名 · ${m.delta >= 0 ? '+' : ''}${m.delta}★', style: pdCaption),
+                    Text('${app.tr('result.rankN', {'n': m.rank})} · ${m.delta >= 0 ? '+' : ''}${m.delta}★', style: pdCaption),
                   ],
                 ),
               ),
@@ -146,13 +146,13 @@ class _MeScreenState extends State<MeScreen> {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(style: pdGhostButton(), onPressed: widget.onCoins, child: const Text('金币与任务')),
+              child: OutlinedButton(style: pdGhostButton(), onPressed: widget.onCoins, child: Text(app.tr('coins.title'))),
             ),
             const SizedBox(width: pdSpace3),
             OutlinedButton(
               style: pdGhostButton().copyWith(foregroundColor: WidgetStateProperty.all(pdKill)),
               onPressed: () => _confirmLogout(context),
-              child: const Text('退出登录'),
+              child: Text(app.tr('common.logout')),
             ),
           ],
         ),
@@ -173,17 +173,17 @@ class _MeScreenState extends State<MeScreen> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: pdBgCard,
-        title: const Text('退出登录', style: pdTitle),
-        content: const Text('本机将清除登录凭证，下次进入需重新登录。', style: pdBody),
+        title: Text(app.tr('common.logout'), style: pdTitle),
+        content: Text(app.tr('me.logoutConfirm'), style: pdBody),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(app.tr('common.cancel'))),
           FilledButton(
             onPressed: () {
               Navigator.pop(context);
               widget.app.logout();
             },
             style: pdPrimaryButton().copyWith(backgroundColor: WidgetStateProperty.all(pdKill), foregroundColor: WidgetStateProperty.all(pdInk)),
-            child: const Text('退出'),
+            child: Text(app.tr('me.logoutDo')),
           ),
         ],
       ),

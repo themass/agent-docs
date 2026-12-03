@@ -29,7 +29,7 @@ class PlaneDuelApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: '飞机对决',
+        title: (app ?? AppState()).tr('app.name'),
         debugShowCheckedModeBanner: false,
         theme: pdTheme(),
         home: _Root(app: app ?? AppState()),
@@ -129,7 +129,7 @@ class _RootState extends State<_Root> {
             if (s.error != null && stage == 'waiting') // 对局屏错误在页内展示，等候室兜底
               IconButton(
                 icon: const Icon(Icons.error_outline, color: pdWarn),
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.error!))),
+                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_app.tr(s.error!)))),
               ),
           ],
         ),
@@ -141,11 +141,11 @@ class _RootState extends State<_Root> {
 
 
   String _flowTitle(String stage) => switch (stage) {
-        'waiting' => '等候室',
-        'place' => '摆放',
-        'duel' => '对决',
-        'result' => '结算',
-        _ => '房间已关闭',
+        'waiting' => _app.tr('flow.waiting'),
+        'place' => _app.tr('flow.place'),
+        'duel' => _app.tr('flow.duel'),
+        'result' => _app.tr('flow.result'),
+        _ => _app.tr('room.closed'),
       };
 
   Widget _flowBody(String stage) => switch (stage) {
@@ -157,12 +157,12 @@ class _RootState extends State<_Root> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('房主关闭了房间', style: pdTitle),
+                Text(_app.tr('room.closedByHost'), style: pdTitle),
                 const SizedBox(height: pdSpace4),
                 FilledButton(
                   style: pdPrimaryButton(),
                   onPressed: () => _app.store.resetToLobby(),
-                  child: const Text('返回大厅'),
+                  child: Text(_app.tr('result.toLobby')),
                 ),
               ],
             ),
@@ -209,10 +209,10 @@ class _ShellState extends State<_Shell> {
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.waves_outlined), selectedIcon: Icon(Icons.waves), label: '对决'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: '档案'),
-          NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: '更多'),
+        destinations: [
+          NavigationDestination(icon: Icon(Icons.waves_outlined), selectedIcon: Icon(Icons.waves), label: widget.app.tr('nav.duel')),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: widget.app.tr('nav.me')),
+          NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: widget.app.tr('nav.more')),
         ],
       ),
     );
@@ -228,24 +228,24 @@ class _MoreScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.all(pdSpace4),
         children: [
-          Text('设置', style: pdTitle),
+          Text(app.tr('more.settings'), style: pdTitle),
           const SizedBox(height: pdSpace3),
           SwitchListTile(
-            title: Text('音效', style: pdBody),
+            title: Text(app.tr('more.sound'), style: pdBody),
             value: true,
             onChanged: (_) {}, // L3：接系统音量与静音开关
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(pdRadiusCard), side: const BorderSide(color: pdStroke)),
           ),
           const SizedBox(height: pdSpace2),
           SwitchListTile(
-            title: Text('震动反馈', style: pdBody),
+            title: Text(app.tr('more.haptics'), style: pdBody),
             value: true,
             onChanged: (_) {}, // L3：HapticFeedback 总开关
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(pdRadiusCard), side: const BorderSide(color: pdStroke)),
           ),
           const SizedBox(height: pdSpace6),
-          Text('飞机对决 v1.0.0', style: pdCaption),
-          Text('摆好阵型，准备起飞', style: pdCaption),
+          Text('${app.tr('app.name')} v1.0.0', style: pdCaption),
+          Text(app.tr('app.tagline'), style: pdCaption),
         ],
       );
 }
