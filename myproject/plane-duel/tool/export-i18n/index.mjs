@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DICTS } from '../../packages/shared/src/i18n/index.ts'
+import { DICTS, SERVER_LOGIN_ERROR_KEYS } from '../../packages/shared/src/i18n/index.ts'
 
 const locales = ['zh', 'en', 'ja', 'ko']
 
@@ -27,7 +27,7 @@ for (const loc of locales) {
 const here = dirname(fileURLToPath(import.meta.url))
 const casesDir = resolve(here, '../cases')
 mkdirSync(casesDir, { recursive: true })
-const json = { locales: Object.fromEntries(locales.map((l) => [l, DICTS[l]])) }
+const json = { locales: Object.fromEntries(locales.map((l) => [l, DICTS[l]])), serverLoginErrors: SERVER_LOGIN_ERROR_KEYS }
 writeFileSync(`${casesDir}/i18n.json`, JSON.stringify(json, null, 1) + '\n')
 
 // —— Dart 生成物
@@ -45,6 +45,11 @@ for (const loc of locales) {
   for (const k of zhKeys) lines.push(`    ${dartEsc(k)}: ${dartEsc(DICTS[loc][k])},`)
   lines.push(`  },`)
 }
+lines.push(`};`)
+lines.push(``)
+lines.push(`/// 服务端 HTTP 登录接口固定中文文案 → 词条 key（与 shared i18n/legacy.ts 对表）。`)
+lines.push(`const Map<String, String> kServerLoginErrors = {`)
+for (const [k, v] of Object.entries(SERVER_LOGIN_ERROR_KEYS)) lines.push(`  ${dartEsc(k)}: ${dartEsc(v)},`)
 lines.push(`};`)
 lines.push('')
 const dartPath = resolve(here, '../../apps/mobile/lib/i18n/strings.dart')

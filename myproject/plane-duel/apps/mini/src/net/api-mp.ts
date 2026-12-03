@@ -16,6 +16,7 @@
  * 与 testserverV WxMiniClientMock 对齐；线上后端不开 mock。
  */
 
+import { serverLoginErrorKey } from '@plane-duel/shared'
 import type { Capacity, CheckinView, GameSummary, Mode, PresetId, VenueView } from '@plane-duel/shared'
 import { API_BASE, VPN_TOKEN_KEY } from '../config'
 import { setItem } from './storage-mp'
@@ -66,7 +67,8 @@ async function post(u: UniLike, path: string, payload: object, token?: string): 
 }
 
 function check<T>(body: JsonResult<unknown>, fallback: string): T {
-  if (body.errno !== 0 || body.data === null) throw new Error(body.error ?? fallback)
+  // i18n 2026-12-04（与 client/net/auth.ts 同口径）：已知服务端中文→词条 key，未知原样，渲染层 t()
+  if (body.errno !== 0 || body.data === null) throw new Error(serverLoginErrorKey(body.error ?? '') ?? body.error ?? fallback)
   return body.data as T
 }
 
@@ -87,7 +89,7 @@ export async function login(name: string, pwd: string, u: UniLike = uni): Promis
 /** 把当前微信身份绑到已登录账号（调用方须已 login 拿到 token）。 */
 export async function wxbind(token: string, code: string, u: UniLike = uni): Promise<void> {
   const body = await post(u, '/wxbind', { code }, token)
-  if (body.errno !== 0) throw new Error(body.error ?? 'login.wxBindFail')
+  if (body.errno !== 0) throw new Error(serverLoginErrorKey(body.error ?? '') ?? body.error ?? 'login.wxBindFail')
 }
 
 /** GET（带 Vpn-Token）；与 post 对称，运营层三个只读/写接口共用。 */

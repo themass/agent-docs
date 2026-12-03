@@ -4,6 +4,7 @@
 // 3) core：locale 归一、fallback 链、插值行为
 import { describe, expect, it } from 'vitest'
 import { DICTS, LOCALES, LOCALE_LABELS, interpolate, normalizeLocale, translate, mergeDicts } from '../src'
+import { SERVER_LOGIN_ERROR_KEYS, serverLoginErrorKey } from '../src/i18n/legacy'
 
 const zhKeys = Object.keys(DICTS.zh).sort()
 
@@ -91,5 +92,21 @@ describe('core 行为', () => {
 
   it('LOCALE_LABELS 母语自称齐全', () => {
     for (const loc of LOCALES) expect(LOCALE_LABELS[loc]).toBeTruthy()
+  })
+})
+
+describe('legacy：服务端 HTTP 登录中文 → 词条 key（2026-12-04）', () => {
+  it('每条映射的目标 key 都在 zh 词表里', () => {
+    for (const [, key] of Object.entries(SERVER_LOGIN_ERROR_KEYS)) {
+      expect(DICTS.zh[key], `${key} 缺词条`).toBeDefined()
+    }
+  })
+  it('zh 词表值与服务端原文逐字一致（中文显示不变的红线）', () => {
+    for (const [msg, key] of Object.entries(SERVER_LOGIN_ERROR_KEYS)) {
+      expect(DICTS.zh[key]).toBe(msg)
+    }
+  })
+  it('未知文案不映射（原样透传交 t()）', () => {
+    expect(serverLoginErrorKey('某种没见过的新文案')).toBeUndefined()
   })
 })

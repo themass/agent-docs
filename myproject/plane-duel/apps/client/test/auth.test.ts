@@ -133,12 +133,12 @@ describe('注册/找回密码接口（auth.ts）', () => {
     expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body!).email).toBe('a@b.com')
   })
 
-  it('register 失败（如"用户名已存在"）：透出服务端文案，且不再发起 login', async () => {
+  it('register 失败（如"用户名已存在"）：已知中文→词条 key，且不再发起 login', async () => {
     const fetchMock = vi.fn(
       async () => jsonRes({ errno: 1003, data: null, error: '用户名已存在' }),
     )
     vi.stubGlobal('fetch', fetchMock)
-    await expect(register('dup', 'p', 'p', '')).rejects.toThrow('用户名已存在')
+    await expect(register('dup', 'p', 'p', '')).rejects.toThrow('login.nameTaken')
     expect(fetchMock).toHaveBeenCalledTimes(1) // 注册失败即停，不尝试登录
     expect(getToken()).toBe('')
   })
@@ -175,9 +175,9 @@ describe('注册/找回密码接口（auth.ts）', () => {
     expect(JSON.parse(init!.body!)).toEqual({ email: 'a@b.com', code: '123456', pwd: 'npw', rePwd: 'npw' })
   })
 
-  it('resetpass 失败（如"验证码已过期"）：透出服务端文案', async () => {
+  it('resetpass 失败（如"验证码已过期"）：已知中文→词条 key', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonRes({ errno: 2, data: null, error: '验证码已过期，请重新获取' })))
-    await expect(resetpass('a@b.com', '123456', 'npw', 'npw')).rejects.toThrow('验证码已过期，请重新获取')
+    await expect(resetpass('a@b.com', '123456', 'npw', 'npw')).rejects.toThrow('login.codeExpired')
   })
 
   it('errno!==0 且无 error 文案：抛各自兜底词条 key', async () => {

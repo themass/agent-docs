@@ -44,7 +44,8 @@ describe('wxLogin', () => {
   it('errno!==0 抛服务端文案，不写 storage', async () => {
     store.clear()
     const u = new FakeReq(() => ({ errno: 41002, data: null, error: '微信登录失败，请重试' }))
-    await expect(wxLogin('bad', u)).rejects.toThrow('微信登录失败，请重试')
+    // i18n 2026-12-04：已知服务端中文→词条 key（渲染层 t()），未知才原样
+    await expect(wxLogin('bad', u)).rejects.toThrow('login.wxRetry')
     expect(store.size).toBe(0)
   })
 })
@@ -65,9 +66,9 @@ describe('login + wxbind（绑定兜底路径）', () => {
     await wxbind(r.token, 'mock:xyz', u)
   })
 
-  it('openid 已绑他人 → 抛服务端文案', async () => {
+  it('openid 已绑他人 → 已知服务端中文→词条 key', async () => {
     const u = new FakeReq(() => ({ errno: 41009, data: null, error: '该微信已绑定其他账号' }))
-    await expect(wxbind('tk', 'c', u)).rejects.toThrow('该微信已绑定其他账号')
+    await expect(wxbind('tk', 'c', u)).rejects.toThrow('login.wxBoundOther')
   })
 })
 

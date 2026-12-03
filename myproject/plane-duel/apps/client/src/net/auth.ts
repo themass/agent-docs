@@ -17,6 +17,7 @@
  * socket.ts；三方都只在函数体内互调，循环引用在 ESM 下安全。
  */
 
+import { serverLoginErrorKey } from '@plane-duel/shared'
 import { defaultApiBase } from './http'
 
 export const VPN_TOKEN_KEY = 'plane-duel:vpnToken'
@@ -28,7 +29,11 @@ type JsonResult = { errno: number; data: LoginResult | null; error: string | nul
 /** 非登录接口（register/findpass/resetpass）的返回：只关心 errno/error，data 不限。 */
 type EmptyResult = { errno: number; data: unknown; error: string | null }
 
-/** POST JSON 并透出服务端错误：HTTP 非 2xx 抛 HTTP <status>；errno!==0 抛 error 文案（无则抛 fallback key，Login 层 t() 渲染）。 */
+/**
+ * POST JSON 并透出服务端错误：HTTP 非 2xx 抛 HTTP <status>；errno!==0 抛
+ * serverLoginErrorKey(error)（已知中文→词条 key，i18n 2026-12-04）；未知文案原样，
+ * 无文案抛 fallback key——都交给 Login 层 t()（中文下原样，其它语言出译文）。
+ */
 async function postJson(url: string, payload: object, fallback: string): Promise<EmptyResult> {
   const res = await fetch(url, {
     method: 'POST',
@@ -37,7 +42,7 @@ async function postJson(url: string, payload: object, fallback: string): Promise
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const body = (await res.json()) as EmptyResult
-  if (body.errno !== 0) throw new Error(body.error ?? fallback)
+  if (body.errno !== 0) throw new Error(serverLoginErrorKey(body.error ?? '') ?? body.error ?? fallback)
   return body
 }
 
@@ -60,7 +65,7 @@ export async function login(name: string, pwd: string): Promise<LoginResult> {
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const body = (await res.json()) as JsonResult
-  if (body.errno !== 0 || body.data === null) throw new Error(body.error ?? 'login.fail')
+  if (body.errno !== 0 || body.data === null) throw new Error(serverLoginErrorKey(body.error ?? '') ?? body.error ?? 'login.fail')
   localStorage.setItem(VPN_TOKEN_KEY, body.data.token)
   return body.data
 }

@@ -35,6 +35,21 @@ void main() {
     expect(zh.containsKey('err.QUOTA_EXCEEDED'), isTrue);
   });
 
+  test('服务端 HTTP 登录中文映射对表（kServerLoginErrors ↔ 导出表）', () {
+    final want = (table['serverLoginErrors'] as Map).cast<String, String>();
+    expect(kServerLoginErrors, want);
+    // 每条目标 key 都必须在四语言词表里，否则 tr() 会退回中文原文
+    for (final key in want.values) {
+      for (final loc in ['zh', 'en', 'ja', 'ko']) {
+        expect(kDicts[loc]!.containsKey(key), isTrue, reason: '$loc 缺 $key');
+      }
+    }
+    // zh 侧逐字回原文：中文用户看到的服务端文案一字不变
+    for (final entry in want.entries) {
+      expect(kDicts['zh']![entry.value], entry.key);
+    }
+  });
+
   test('translate：目标语言 → zh 回退 → 原样 key；{x} 插值', () {
     expect(translate('en', 'lobby.heroCta'), (locales['en'] as Map)['lobby.heroCta']);
     // en 缺 key（构造）→ zh 值；zh 也缺 → key 原样
