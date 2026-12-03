@@ -273,6 +273,74 @@ async def test_a_steering_word_in_the_candidates_turn_closes_the_interview(db, m
         assert row.status == MockSessionStatus.COMPLETED.value
 
 
+# --- a warm-up with no job (defect B, fixed 2026-12-03) -----------------------
+# `_bank` used to answer [] whenever the session had no job, so a warm-up ended on
+# NO_QUESTIONS_TEXT with nothing asked even though the profile carried questions.
+
+
+@pytest.fixture
+async def warmup_db(tmp_path):
+    """A practice session with no job at all: the profile's whole bank is the pool."""
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/warmup.sqlite")
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False)
+    async with maker() as session:
+        session.add(User(id="u1", email="u1@example.test", password_hash="x", role="user"))
+        await session.flush()
+        session.add(Profile(id="p1", user_id="u1", owner_kind="user",
+                            payload={"experience": "结算"}, version=1))
+        session.add(InterviewQuestion(id="free1", profile_id="p1", stem="讲讲你做过的缓存设计",
+                                      question_type="behavioral"))
+        session.add(InterviewQuestion(id="free2", profile_id="p1", stem="你怎么排查线上问题",
+                                      question_type="behavioral"))
+        # A question filed under another job: a warm-up may borrow it, but after its own.
+        session.add(InterviewQuestion(id="job9q", profile_id="p1", job_id="j9",
+                                      stem="你如何做增长实验的样本量设计",
+                                      question_type="behavioral"))
+        session.add(MockSession(
+            id="msw", profile_id="p1", user_id="u1", mode="warmup", job_id=None,
+            question_ids=[], bank_draw_count=0, generated_count=0, status="active",
+            started_at=datetime.now(UTC), style="gentle", quota_counted=False,
+        ))
+        await session.commit()
+    yield maker
+    await engine.dispose()
+
+
+async def _warm_turn(maker, text: str) -> str | None:
+    async with maker() as db:
+        answered = await record_mock_answer(
+            db, profile_id="p1", mock_session_id="msw", text=text,
+        )
+        return await flow.run_turn(
+            db, user_id="u1", profile_id="p1", mock_session_id="msw",
+            text=text, answered=answered is not None,
+        )
+
+
+async def _warm_coverage(maker) -> dict:
+    async with maker() as db:
+        return dict((await InterviewStore(db).get_mock_session("msw")).coverage or {})
+
+
+async def test_a_warmup_without_a_job_asks_the_profiles_own_questions(warmup_db, model):
+    await _warm_turn(warmup_db, "你好")
+    reply = await _warm_turn(warmup_db, "我叫张三，做了六年后端。")
+    assert not reply.endswith(flow.NO_QUESTIONS_TEXT), "the warm-up must go on, not end here"
+    state = await _warm_coverage(warmup_db)
+    asked = [a["question_id"] for a in state["asked"]]
+    assert asked and set(asked) <= {"free1", "free2"}, \
+        f"the warm-up asks the profile's own unscoped questions, got {asked}"
+    # The store orders the pool by recency, so the two unscoped questions may swap. A job's
+    # question is still borrowed only after both of them.
+    async with warmup_db() as session:
+        store = InterviewStore(session)
+        pool = [c.question_id for c in await flow._bank(store, "p1", None)]
+        assert pool == ["free1", "free2", "job9q"] or pool == ["free2", "free1", "job9q"], pool
+        assert (await store.get_mock_session("msw")).status == "active"
+
+
 def test_back_references_are_recognised_however_they_open():
     from jc.services.interview_reply import refers_to_earlier_talk
 

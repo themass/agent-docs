@@ -70,11 +70,21 @@ async def _save(db: AsyncSession, row: Any, **updates: Any) -> None:
 
 
 async def _bank(store: InterviewStore, profile_id: str, job_id: str | None) -> list[Candidate]:
-    """The questions this job can be asked: its own bank only. Another job's questions are never
-    put to this candidate, so an empty pool is filled by `_fill_pool`, not borrowed."""
-    if not job_id:
-        return []
-    questions = await store.search_questions(profile_id, job_id=job_id, limit=200)
+    """The questions this session can be asked.
+
+    A run aimed at a job uses that job's bank only: another job's questions are never put to this
+    candidate, and an empty pool is filled by `_fill_pool`, not borrowed. A practice session with
+    no job has no JD to fill from, so its pool is the profile's own bank: questions written
+    without a job first (the warm-up's own, and anything the candidate logged), then the bank's
+    job-scoped questions to make up the number.
+    """
+    if job_id:
+        questions = await store.search_questions(profile_id, job_id=job_id, limit=200)
+    else:
+        questions = await store.search_questions(profile_id, limit=200)
+        # Unscoped first: a job's question is borrowed here only when the profile has too few of
+        # its own, and borrowing one ahead of those would put another role's topic first.
+        questions.sort(key=lambda q: q.job_id is not None)
     # A bank question that points back at an earlier answer cannot stand as a main question. It is
     # never offered: the guard would refuse it, and the interview would stall on it.
     return [
