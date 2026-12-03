@@ -1,32 +1,34 @@
 # OpenCode 架构与源码精读（合并主文档）
 
-> **目标**：读完后能解释 admit / Drain / Provider Turn、Context Epoch、工具 settle 与 SQLite 投影，并能定位 `opencode/packages/core/src`。  
+> **源码基线**：opencode `b6eedbdcc2`（`vscode-v1.0.1-19`，核查 2026-12-03）  
+> **目标**：读完后能解释 admit → Drain → Step、instruction baseline、工具 settle 与 SQLite 投影，并能定位 `opencode/packages/core/src`。  
 > **目录索引**：[README.md](./README.md)（推荐阅读顺序、分卷说明）  
 > **专题（已拆出，避免与本文件重复）**：[AGENT_AND_MULTI_AGENT.md](./AGENT_AND_MULTI_AGENT.md) · [PLUGINS.md](./PLUGINS.md)  
-> **图解**：[diagrams/](./diagrams/README.md)
+> **图解**：[diagrams/](./diagrams/README.md)  
+> **锚点体例**：以 `文件路径::符号`（相对 `opencode/`）为主锚；确需落到具体行为时才给行号，且都是基线 `b6eedbdcc2` 上的实测值。上游漂移后**以符号为准**，行号只作定位辅助。
 
 ---
 
 ## 如何用这个文档弄懂设计和源码
 
-**优先只读下文「总控篇」§0–§16（到 `# 分卷原文` 之前）**；`# 分卷原文：…` 起为历史合并存档，与 §0–§16 大量重复。
+**优先只读下文「总控篇」§0–§16（到 `# 分卷原文` 之前）**；`# 分卷原文：…` 起为历史合并存档，与 §0–§16 大量重复，**其中的符号名已整体失效**（逐项见 [CHANGES_2026-12.md](./CHANGES_2026-12.md) §3）。
 
 | 阶段 | 做什么 | 读哪里 |
 |------|--------|--------|
 | **0** | 分层心智模型、steer/queue、settle | **§0.5** |
 | 1 | Session / Turn / 持久化 | §1、§5 |
 | 2 | 双 Loop | §6 |
-| 3 | Epoch / Compaction | §7 |
+| 3 | 系统上下文 / Compaction | §7 |
 | 4 | Tool / Permission | §8 |
 | 5 | E2E | §14 |
-| 6 | **Agent / plan / task** | **[AGENT_AND_MULTI_AGENT.md](./AGENT_AND_MULTI_AGENT.md)**（勿读已删除的 multi-agent 分卷） |
+| 6 | **Agent / plan / 子 Agent** | **[AGENT_AND_MULTI_AGENT.md](./AGENT_AND_MULTI_AGENT.md)**（勿读已删除的 multi-agent 分卷） |
 | 7 | **插件生态** | **[PLUGINS.md](./PLUGINS.md)** |
 | 8 | 深潜模块表 | §17–§26；全维度矩阵见分卷 ATLAS |
 
-IDE 并排：`session/input.ts` → `run-coordinator.ts` → `runner/llm.ts` → `context-epoch.ts` → `tool/registry.ts`。
+IDE 并排：`session/session.ts` → `session/inbox.ts` → `session/run-coordinator.ts` → `session/runner/llm.ts` → `session/runner/step.ts` → `session/context.ts` → `tool.ts`（均在 `packages/core/src/`）。
 
+术语对照（旧词 → 现行词）集中在 [README.md](./README.md) 的「术语对照」一节；逐条失效点与失效时点见 [CHANGES_2026-12.md](./CHANGES_2026-12.md) §3。本文件正文一律使用现行名。
 ---
-
 
 
 
@@ -38,7 +40,7 @@ IDE 并排：`session/input.ts` → `run-coordinator.ts` → `runner/llm.ts` →
 # OpenCode 完整架构总文档（总控篇）
 
 > **体例参照**: [maf-agent/docs/ARCHITECTURE_PART1.md](../maf-agent/docs/ARCHITECTURE_PART1.md) · [MetaGPT 架构](../metagpt-architecture/ARCHITECTURE.md)  
-> **唯一主入口**：整体架构、源码包、Session、双层循环、Context Epoch、Tool、持久化、客户端边界；专题细节见分卷（不删原文）。  
+> **唯一主入口**：整体架构、源码包、Session、双层循环、系统上下文、Tool、持久化、客户端边界；专题细节见分卷（不删原文）。  
 > **源码范围**：本仓库 `opencode/` → `opencode/packages/core/src/`（下文路径均相对 `packages/core/src/` 除非注明 package）。
 
 **阅读顺序（推荐）**: §0 → §1–§6（运行时主线）→ **§17–§26（分模块）** → §27 编排对照 → §28 概念索引 → 按需打开专题 MD
@@ -50,21 +52,22 @@ IDE 并排：`session/input.ts` → `run-coordinator.ts` → `runner/llm.ts` →
 ### 0.1 一句话心智模型
 
 ```text
-用户 (CLI / TUI / Web / SDK)
-  → Server API (sessions.prompt / steer / queue / abort)
-  → SessionInput.admit          # 持久化签收，不丢任务
+用户 (CLI / TUI / Web / Desktop / Rust CLI)
+  → Server API (session.prompt / session.inbox.update / session.interrupt)
+  → Session.prompt → SessionInbox.admit     # 持久化签收，不丢任务
   → SessionExecution.wake
-  → RunCoordinator / Session Drain     # 外层：消费 inbox、推进 turn
-       → Provider Turn (runner/llm.ts) # 内层：stream + tool settle + 续跑
-       → Context Epoch + History + Compaction
-       → ToolRegistry + Permission + Snapshot
-  → EventV2 → Projector → SQLite (message/part)
+  → RunCoordinator / SessionRunner.drain    # 外层：边界规划、推进 turn
+       → SessionContext.select / load       # agent + instruction baseline + 工具快照 + 历史
+       → runStep → SessionStep.attempt      # 内层：stream + tool settle + 续跑
+       → SessionCompaction（due / precompute / summarize|native / publish）
+       → Tool.snapshot + Permission + Snapshot
+  → SessionEvent → Projector → SQLite (session_message / session_part)
   → 事件流回 UI
 ```
 
-与 **MetaGPT** 对照：OpenCode 无 `Team.env.run` 多 Role 并行 tick；**单 Session Drain** + **Agent Profile** 切换；协作靠 **子 Session / task 工具**，不是 `cause_by` 总线。
+与 **MetaGPT** 对照：OpenCode 无 `Team.env.run` 多 Role 并行 tick；**单 Session Drain** + **Agent Profile** 切换；协作靠 **子 Session / `subagent` 工具**，不是 `cause_by` 总线。
 
-与 **MAF** 对照：`agent.run` ≈ **一次 Provider Turn 链**（可含多轮 tool）；`workflow superstep` ≈ **Drain 消费一条 promoted 输入**；ContextProvider 管道 ≈ **Context Epoch + system-context + reference + skill 注入**。
+与 **MAF** 对照：`agent.run` ≈ **一次 Provider Turn 链**（可含多轮 tool）；`workflow superstep` ≈ **Drain 消费一条 promoted 输入**；ContextProvider 管道 ≈ **instruction baseline（`instructions/` + `reference/` + `skill/` 折叠）**。
 
 ### 0.2 章节索引（本章 + 专题）
 
@@ -74,71 +77,71 @@ IDE 并排：`session/input.ts` → `run-coordinator.ts` → `runner/llm.ts` →
 | §2 | Workspace 包分层 | `packages/*` |
 | §3 | Core 目录地图 | `core/src/` |
 | §4 | Project / Location / Snapshot | `project/`, `snapshot.ts`, `git.ts` |
-| §5 | Session、admit、三种消息形态 | `session/input.ts`, `event/` |
-| §6 | Drain + Provider Turn 双层循环 | `run-coordinator.ts`, `runner/llm.ts` |
-| §7 | Context Epoch、Compaction | `context-epoch.ts`, `compaction.ts` |
-| §8 | Tool、Permission、代码执行 | `tool/`, `permission/` |
-| §9 | Skill、Plugin、MCP | `skill/`, `plugin/`, MCP 客户端 |
-| §10 | steer / queue / abort | `session/input.ts` |
-| §11 | Agent Profile、Plan、多 Agent | `config/agent.ts`, `agent.ts` |
+| §5 | Session、admit、三种消息形态 | `session/inbox.ts`, `session/sql.ts`, `event/` |
+| §6 | Drain + Step 双层循环 | `run-coordinator.ts`, `runner/llm.ts`, `runner/step.ts` |
+| §7 | 系统上下文、Compaction | `context.ts`, `instruction-state.ts`, `compaction.ts` |
+| §8 | Tool、Permission、代码执行 | `tool.ts`, `tool/plugin/`, `permission/` |
+| §9 | Skill、Plugin、MCP | `skill/`, `plugin/`, `mcp/` |
+| §10 | steer / queue / interrupt | `session/inbox.ts`, `session/execution.ts` |
+| §11 | Agent Profile、Plan、多 Agent | `agent.ts`, `plugin/agent.ts`, `plugin/plan.ts` |
 | §12 | Event、投影、恢复 | `projector.ts`, `database/` |
-| §13 | Server、Client、SDK、UI 边界 | `packages/server`, `client`, `sdk` |
+| §13 | Server、Client、SDK、UI 边界 | `packages/server`, `client`, `sdk`, `cli-rs` |
 | §14–§15 | E2E 流程、错误语义 | — |
 | §16 | 源码阅读顺序、文档归并 | — |
-| **§17** | **API / Client / Server** | `server/src/api.ts` |
-| **§18** | **Input Admission** | `session/input.ts` |
-| **§19** | **Session / Drain / Coordinator** | `run-coordinator.ts` |
-| **§20** | **Provider Turn / LLM 包** | `runner/llm.ts`, `packages/llm` |
-| **§21** | **Context / History / Compaction** | `history.ts`, `compaction.ts` |
-| **§22** | **Tool / Permission / Snapshot** | `tool/registry.ts`, `permission.ts` |
-| **§23** | **Event / Projector / SQLite** | `event/`, `projector.ts` |
+| **§17** | **API / Client / Server** | `packages/server/src/api.ts`, `handlers/` |
+| **§18** | **Input Admission** | `session/inbox.ts` |
+| **§19** | **Session / Drain / Coordinator** | `session/run-coordinator.ts`, `session/execution.ts` |
+| **§20** | **Provider Turn / LLM 包** | `runner/llm.ts`, `runner/step.ts`, `packages/ai` |
+| **§21** | **Context / History / Compaction** | `history.ts`, `instruction-state.ts`, `compaction.ts` |
+| **§22** | **Tool / Permission / Snapshot** | `tool.ts`, `permission.ts`, `snapshot.ts` |
+| **§23** | **Event / Projector / SQLite** | `event/sql.ts`, `projector.ts` |
 | **§24** | **Skill / Plugin / MCP** | 见 §9 + §24 表 |
-| **§25** | **Config / Agent Profile** | `config/` |
+| **§25** | **Config / Agent Profile** | `config/`, `plugin/agent.ts` |
 | **§26** | **Project / Location / Git** | 见 §4 + §26 表 |
 | **§27** | **编排模型对照** | Profile vs Subagent vs Plan |
 | §28 | 概念交叉索引 | — |
 | §29 | 专题文档映射 | Part1/2、ATLAS… |
 | §30 | Archify 图解索引 | `diagrams/` |
-| **§0.5** | **Agent Loop 分层、steer/queue、settle、内存快照** | 本文 §0.5 |
+| **§0.5** | **Agent Loop 分层、steer/queue、settle、快照重读** | 本文 §0.5 |
 | 附录 A | OMO 插件扩展 | 本文附录 B |
 
 | 专题（深潜） | 文件 |
 |--------------|------|
-| 包级地图 | 「PACKAGE_MAP.md」（见下文同卷分节） |
+| 包级地图 | 「PACKAGE_MAP.md」（见下文同卷分节；**其包名已过期**，以本文 §2 为准） |
 | 模块交互 | 「MODULES_AND_INTERACTIONS.md」（见下文同卷分节） |
 | 运行时流程 | 「RUNTIME_FLOWS.md」（见下文同卷分节） |
 | steer/queue | 「SESSION_AND_CONTEXT.md」（见下文同卷分节） |
-| 类图/Compaction 算法 | 「ARCHITECTURE_PART1.md」（见下文同卷分节） |
+| 类图/Compaction 算法 | 「ARCHITECTURE_PART1.md」（见下文同卷分节；**其 Phase1 Prune 说法从未存在于代码**） |
 | 全维度矩阵 | 「ARCHITECTURE_ATLAS.md」（见下文同卷分节） |
-| 多 Agent / Plan / task | **[AGENT_AND_MULTI_AGENT.md](./AGENT_AND_MULTI_AGENT.md)**（分卷 multi-agent 已移除） |
+| 多 Agent / Plan / 子 Session | **[AGENT_AND_MULTI_AGENT.md](./AGENT_AND_MULTI_AGENT.md)**（分卷 multi-agent 已移除） |
 | 插件列表 | **[PLUGINS.md](./PLUGINS.md)** |
 
 ### 0.3 三层原语与双 Loop（最易混淆）
 
-| | **admit** | **Drain（外层）** | **Provider Turn（内层）** |
-|--|-----------|-------------------|---------------------------|
-| 含义 | 输入落库签收 | 推进 Session 工作队列 | 一次 `llm.stream` + tool settle 周期 |
-| 持久化 | ✅ `session_input` / Event | ❌ 内存协调态 | ✅ message/part（settle 后） |
-| 触发 | `sessions.prompt` | `SessionExecution.wake` | Drain 内调度 |
-| 崩溃 | 任务不丢 | at-least-once 重跑 | settle 前可能重复执行工具 |
-| 源码 | `session/input.ts` | `run-coordinator.ts` | `runner/llm.ts` |
+| | **admit** | **Drain（外层）** | **Step（内层）** |
+|--|-----------|-------------------|------------------|
+| 含义 | 输入落库签收 | 按边界推进 Session 工作队列 | 一次 `llm.stream` + tool settle + 续跑判定 |
+| 持久化 | ✅ `session_inbox` 行 / `session.inbox.enqueued` | ❌ 内存协调态（`Position`、`DrainResult`） | ✅ `session_message` / `session_part`（settle 后） |
+| 触发 | `session.prompt`（Server） | `SessionExecution.wake` | Drain 内 `advanceToStep` → `runStep` |
+| 崩溃 | 任务不丢（重启可继续） | at-least-once 重跑 | settle 前可能重复执行工具 |
+| 源码 | `session/inbox.ts::admit` | `session/run-coordinator.ts::make`、`session/runner/llm.ts::drain` | `session/runner/llm.ts::runStep`、`session/runner/step.ts` |
 
 ```text
-admit ≠ drain ≠ provider turn
+admit ≠ drain ≠ step
 Session ≠ SessionExecution ≠ Provider Turn   （见 §1.2）
 ```
 
 | Loop | 单位 | 上限 / 停止 |
 |------|------|-------------|
-| **Session Drain** | 推广输入 → 启动/续跑 Turn | idle、abort、无 pending |
-| **Provider Turn** | stream → tools → 续跑 | 模型结束、compaction 插入、错误 |
-| **Tool settle** | 并行/串行执行 tool calls | permission、timeout |
+| **Session Drain** | 边界规划 → promote / control / idle | idle、interrupt、`Parked`/`Empty` 边界 |
+| **Provider Turn** | stream → tools → 续跑（`Position.Continue`） | 模型结束、compaction 插入、错误、`endsTurnTool` |
+| **Tool settle** | 并行/串行执行 tool calls | permission、timeout、interrupt |
 
 → 图解 [opencode-dual-loop.workflow.html](./diagrams/opencode-dual-loop.workflow.html)
 
 ### 0.5 Agent Loop 分层心智模型（精读）
 
-本节把 **Agent Loop 全流程**、**各层概念**、**steer / queue / settle**、**DB 与内存快照** 收成一份导读，并与 **Pi step**、**OpenHands `step()`** 对照。细节仍见 §6、§10 与分卷 `SESSION_AND_CONTEXT`。
+本节把 **Agent Loop 全流程**、**各层概念**、**steer / queue / settle**、**DB 与快照重读** 收成一份导读，并与 **Pi step**、**OpenHands `step()`** 对照。细节仍见 §6、§10 与分卷 `SESSION_AND_CONTEXT`。
 
 #### 0.5.1 抽象全流程（L0–L4）
 
@@ -148,28 +151,28 @@ flowchart TB
     IN["用户 / API / TUI"]
   end
   subgraph L1["L1 控制面"]
-    ADMIT["admit → session_input inbox"]
+    ADMIT["admit → session_inbox"]
     WAKE["wake"]
-    PROMOTE["promote → History"]
+    PLAN["plan(reach) → promote → History"]
   end
   subgraph L2["L2 外层 Session Drain"]
-    DRAIN["while shouldRun"]
-    PREP["ContextEpoch.prepare 从 DB 备课"]
+    DRAIN["Position: Fresh / Continue / BetweenTurns"]
+    PREP["prepareContext + context.load 备课"]
     COMPACT["compaction 可选"]
   end
   subgraph L3["L3 内层 Provider Turn"]
-    ATT["runTurnAttempt"]
+    ATT["runStep → SessionStep.attempt"]
     STREAM["LLM stream"]
     TOOLS["tool batch 执行"]
     ROUND["round settle 写 DB"]
-    CONT{"continuation?"}
+    CONT{"needsContinuation?"}
   end
   subgraph L4["L4 持久化"]
-    DB["SQLite message/part/event"]
+    DB["SQLite session_message / session_part / event"]
   end
   IN --> ADMIT --> DB
   ADMIT --> WAKE --> DRAIN
-  DRAIN --> PROMOTE --> PREP --> ATT
+  DRAIN --> PLAN --> PREP --> ATT
   ATT --> STREAM --> TOOLS --> ROUND --> DB
   ROUND --> CONT
   CONT -->|是| ATT
@@ -178,11 +181,11 @@ flowchart TB
 
 | 层 | 人话 | OpenCode 典型名 |
 |----|------|-----------------|
-| **L0** | 谁发话 | `sessions.prompt` |
-| **L1** | 签收、送货方式、推广进聊天史 | `admit`、`delivery` steer/queue、`promote*` |
-| **L2** | 会话总调度、从 DB 拼快照、idle | **Session Drain**、`prepare()` |
-| **L3** | 一次作业：可多轮问模型+工具 | **Provider Turn**、**`runTurnAttempt`** |
-| **L4** | 真相在库；UI 看投影 | `session_input`、`message`/`part`、EventV2 |
+| **L0** | 谁发话 | `session.prompt`（`packages/server/src/handlers/session.ts`） |
+| **L1** | 签收、送货方式、推广进聊天史 | `admit`、`delivery` steer/queue、`plan` + `promote` |
+| **L2** | 会话总调度、每圈备课、idle 钩子 | **Session Drain**（`SessionRunner.drain`）、`Position`、`reach()`、`experimental.idle` |
+| **L3** | 一次作业：可多轮问模型+工具 | **Provider Turn**、**`runStep`**、`SessionStep.Outcome` |
+| **L4** | 真相在库；UI 看投影 | `session_inbox`、`session_message`/`session_part`、`SessionEvent` |
 
 **三个原语挂在哪一层**
 
@@ -191,24 +194,26 @@ flowchart TB
 | **admit** | L1 | inbox 签收，模型还看不见 |
 | **drain** | L2 | 外层调度（协调态内存，不持久化） |
 | **settle** | L3→L4 | 见 §0.5.3（有两层粒度） |
-| **Provider Turn** | L3 | 内层容器，可含多个 `runTurnAttempt` |
+| **Provider Turn** | L3 | 内层容器，由 `Position.Continue{step}` 表示续跑到第几步 |
 
 #### 0.5.2 `runTurnAttempt` 是什么？
 
-**`runTurnAttempt`** = 内层 **「又要去问大模型一次」** 的一圈，不是整个 Provider Turn，也不是外层 Drain 一圈。
+> 标题词是旧稿名，**该符号已不存在**（tip 与基线 0 命中）。现行同位符号是 **`runStep`** / `SessionStep.attempt`。下文用现行名。
+
+**`runStep`** = 内层 **「又要去问大模型一次」** 的一圈（其网络与工具部分在 `SessionStep.attempt`），不是整个 Provider Turn，也不是外层 Drain 一圈。
 
 ```text
 L2 Drain 一圈
-  ├─ prepare()                    # 从 DB 读 message+part → ContextEpoch 快照（内存）
-  └─ Provider Turn
-        ├─ runTurnAttempt #1      # 第 1 次 LLM + 本响应触发的 tool batch + round settle
-        ├─ runTurnAttempt #2      # continuation
-        └─ …
-  └─ 回到 L2（可再 prepare、压缩、处理 inbox）
+  ├─ advanceToStep()            # 边界规划 + prepareContext + context.load（从 DB 备课）
+  └─ runStep(context, step)
+        └─ SessionStep.attempt  # 1 次 LLM stream + 本响应触发的 tool batch + round settle
+              ↓ Outcome: Completed / OutputLimit / Compacted / Retry / RecoverFull
+  └─ 回到 L2：at = Continue{step} 或 BetweenTurns
 ```
 
-- **与 Pi 对照**：**`runTurnAttempt` ≈ Pi 的 step**（一次 model 回合 + 这批 tool 收尾）；Pi 外环 + steering 队列 ≈ L1/L2。
-- **与 OpenHands 对照**：**一个 `runTurnAttempt` ≈ 一次 `Agent.step()`**；OpenCode 常把 **多个 attempt 捆在同一 Provider Turn** 里 `needsContinuation`，OpenHands 则 **每 step 返回一次**。
+- **与 Pi 对照**：**`runStep` ≈ Pi 的 step**（一次 model 回合 + 这批 tool 收尾）；Pi 外环 + steering 队列 ≈ L1/L2。
+- **与 OpenHands 对照**：**一个 `runStep` ≈ 一次 `Agent.step()`**；OpenCode 常把 **多个 Step 捆在同一 Provider Turn** 里（`needsContinuation` → `Position.Continue`），OpenHands 则 **每 step 返回一次**。
+- `agent.info.steps` 上限到达时不会硬断：注入 `MAX_STEPS_PROMPT` 并把 `toolChoice` 置 `"none"`（`session/runner/max-steps.ts`，触发点 `runner/llm.ts:263,278,282`）。
 
 #### 0.5.3 settle：两层粒度（易混）
 
@@ -219,51 +224,59 @@ L2 Drain 一圈
 
 **steer 安全边界**常落在 **A/B 之后**（不在 tool 半道 promote），不是取消当前 token 流。
 
-原语表里较粗的 **settle = 一轮 ProviderTurn 固化** 指崩溃语义上的「本轮 AI 输出写稳」；内层可有多圈 attempt，每圈各有一次 **round settle（B）**。
+原语表里较粗的 **settle = 一轮 ProviderTurn 固化** 指崩溃语义上的「本轮 AI 输出写稳」；内层可有多圈 Step，每圈各有一次 **round settle（B）**。
 
 #### 0.5.4 同一 Turn 内多次 `runTurnAttempt`：会重读 DB 吗？
 
-| 时机 | 是否全量从 DB `prepare()` 重建 message |
-|------|--------------------------------------|
-| **外层 Drain 每圈开头** | ✅ `ContextEpoch.prepare()` |
-| **同一 Provider Turn 内 attempt #2、#3…** | ❌ **不**再完整 prepare；沿用 **本圈开始的 Epoch 快照** |
-| **tool 结果给下一次 LLM** | **continuation 内存路径**接上轮输出，非每 attempt 全库 JOIN |
-| **round settle 写 DB** | ✅ 写入，但 **不刷新当前 Turn 正在用的 Epoch 快照** |
+> 标题词换成现行名即：**同一 Turn 内多次 `runStep`**。
 
-因此：**没有「只靠内存、零 DB」**——真相在 SQLite；**一轮内层 Turn 缓存一本快照**，避免每问一次模型就全量重读。
+会。**基线稿说的「内层复用快照、不重读 DB」不成立**（现行代码与基线代码都不是这样）。
 
-**steer promote 后**：History（DB）已有新 user，若仍在 **同一 Turn 的旧快照** 里，模型 **往往还看不到**；需 **外层再 `prepare()`**（或新 Turn/新快照）后 **下一次 LLM** 才稳定带上（promote ≠ 立刻刷新内存列表）。给 Provider 的仍是普通 **`role: user`**，`delivery: steer` 多在 metadata，不是 LLM 协议里的单独 role。
+| 时机 | 是否重新 select/load |
+|------|----------------------|
+| **每个 Step 之前**（`advanceToStep` 返回 `Ready`） | ✅ `prepareContext`（`context.select` + `InstructionState.prepare`）+ `context.load`（读历史） |
+| **同一 Step 内的 retry**（`Outcome.Retry`） | ✅ 重新 `prepareContext`+`load`，但**不再 promote**（`runner/llm.ts:251-253` 注释：复用边界准备，重试只刷新上下文） |
+| **tool 结果给下一次 LLM** | 走 **DB**：round settle 写 `session_message`/`session_part`，下一圈 `load` 读回来 |
+| **插件改了 agents/model/skill** | 下一圈自动读到：`prepareContext` 先 `plugins.awaitActivation`（`runner/llm.ts:231`） |
+
+结论：**没有「只靠内存、零 DB」**——真相在 SQLite，每圈 Step 都重新装配一次上下文；省掉的是**重复 promote**（promote 只在边界发生一次）。
+
+**steer promote 后**：History（DB）已有新 user，下一圈 `load` 就会带上它；给 Provider 的仍是普通 **`role: user`**，`delivery: steer` 只存在于 inbox 行，不是 LLM 协议里的单独 role。
 
 #### 0.5.5 steer 与 queue：在哪一层？
 
-两者 **语义在 L1**（`session_input.delivery`），**存 L4**（无独立内存消息队列；`wake` 仅为调度）。
+两者 **语义在 L1**（`session_inbox.delivery`），**存 L4**（无独立内存消息队列；`wake` 仅为调度）。
 
 | | **steer** | **queue** |
 |--|-----------|-----------|
-| **含义** | 运行中改道 | 当前大段活后再处理，每次一条 |
-| **promote 时机** | **L2 Drain 每圈开头** `promote steer` **+** **L3 `runTurnAttempt` 边界**（`promotion === "steer"` → `promoteSteers(cutoff)`） | **主要在 L2**（Turn 收尾、将 idle → `promoteNextQueued()`） |
-| **优先级** | **steer > queue** | 无 pending steer 才推广 |
-| **模型可见** | promote 后，**下次 prepare → 下次 LLM** | 更晚，偏 idle 前一条 |
+| **含义** | 运行中改道（"delivers before the agent's next model call, even mid-work"） | 当前大段活后再处理，每次一条 |
+| **谁决定取用** | 纯函数 `plan(pending, reach)`（`session/inbox.ts:522`） | 同一函数 |
+| **reach 由谁定** | `reach(Position, entering, promotable)`（`runner/index.ts:42`）：`Continue`（turn 内）→ 只看 steer；入口/idle 边界 → `control` 或 `input` | 同左 |
+| **优先级** | **steer > queue** | 无 pending steer 才轮到队列头一条 |
+| **模型可见** | promote（发 `session.inbox.delivered`）后，下一圈 `load` 带上 | 更晚，偏 idle 前一条 |
 
 ```text
 delivery=steer|queue  →  L1 admit + wake
-                      →  L2 开头 promoteSteers（steer 优先）
-                      →  L3 边界 promoteSteers(cutoff)（补 mid-flight steer）
-                      →  L4 History（user message）
-                      →  L2 prepare → L3 runTurnAttempt → LLM
+                      →  L2 边界 plan(pending, reach)
+                           ├─ Control（compaction / move）→ 先处理控制项
+                           ├─ Promote → promote(scope) 写 delivered 事件
+                           ├─ Parked  → queue 项留在队列（turn 内不取）
+                           └─ Empty   → idle（BetweenTurns 时先跑 idle 钩子）
+                      →  L2 prepare/load → L3 runStep → LLM
 ```
 
-**queue** 可理解为：**外层 Drain 在「要收工 / 将 idle」时** 判断并 **每次 promote 一条**。**steer** 不是「只在外层」：外层先 promote，内层在 **安全边界**（常见：本批 tool round settle 后、下一 attempt 前）再 promote。
+**queue** 可理解为：**外层 Drain 在「要收工 / 将 idle」的边界**（`reach = input`）才取一条。**steer** 不需要等边界：turn 内的每个 Step 边界（`reach = steer`）都会把它取走。
 
 #### 0.5.6 常见误解对照
 
 | 误解 | 更正 |
 |------|------|
-| Provider Turn = 用户一问的完整答复、且只调一次 LLM | Turn 内可 **多次** `runTurnAttempt`（continuation）；用户眼里「答完」可能跨 **多圈 Drain / 多个 Turn** |
-| settle = 一整步 LLM+tool | **round settle** = 一圈 attempt 的 **整批** part 写库；另有 **per-tool settled** |
-| steer = 每 step 开头硬插 user | 在 **L2 开头 + L3 attempt 边界** promote，**不等** tool 半道 |
-| steer/queue 用内存队列 | **仅 DB `session_input`**，公平锁式排队在 admit 路径 |
-| promote 后模型立刻看见 | 常需 **外层再 prepare** 才进 Epoch 快照 |
+| Provider Turn = 用户一问的完整答复、且只调一次 LLM | Turn 内可 **多次** `runStep`（continuation）；用户眼里「答完」可能跨 **多圈 Drain / 多个 Turn** |
+| settle = 一整步 LLM+tool | **round settle** = 一圈 Step 的 **整批** part 写库；另有 **per-tool settled** |
+| steer = 每 step 开头硬插 user | 由 `plan/reach` 在 **边界**决定取用，**不等** tool 半道 |
+| steer/queue 用内存队列 | **仅 DB `session_inbox`**，`delivery` 是列不是队列对象 |
+| promote 后模型立刻看见 | 需下一圈 `context.load` 把历史读进来（promote 只写事件与 `session_message`） |
+| 内层复用一份快照不重读 DB | **每个 Step 都 select/load**；retry 也重读，只是不再 promote |
 
 → 图解：[opencode-queue-steer.workflow.html](./diagrams/opencode-queue-steer.workflow.html) · [opencode-dual-loop.workflow.html](./diagrams/opencode-dual-loop.workflow.html)
 
@@ -275,18 +288,20 @@ delivery=steer|queue  →  L1 admit + wake
 sequenceDiagram
     participant C as Client
     participant S as Server API
-    participant A as SessionInput.admit
+    participant A as SessionInbox.admit
     participant D as Drain
-    participant L as runner/llm
-    participant T as ToolRegistry
+    participant X as SessionContext
+    participant L as runStep / llm.stream
+    participant T as Tool.snapshot
 
-    C->>S: sessions.prompt
-    S->>A: admit + Event
+    C->>S: session.prompt
+    S->>A: admit → session.inbox.enqueued
     A->>D: wake
-    D->>L: Provider Turn
+    D->>X: select + load
+    D->>L: runStep
     L->>T: tool calls
     T-->>L: outputs settle
-    L-->>D: turn complete
+    L-->>D: Outcome
     D-->>C: events / messages
 ```
 
@@ -323,7 +338,7 @@ sequenceDiagram
 OpenCode 不是简单的：
 
 ```text
-聊天窗口 + LLM + bash
+聊天窗口 + LLM + shell
 ```
 
 更准确的模型是：
@@ -331,12 +346,12 @@ OpenCode 不是简单的：
 ```text
 Project / Location / Repository / Worktree
   + Durable Session / Event / Projection
-  + Context Epoch / Compaction
-  + Code-native Tools
+  + instruction baseline / Compaction
+  + Code-native Tools（+ Code Mode）
   + Permission / Snapshot / Revert
   + Plugin / Skill / MCP
   + 多 Provider LLM
-  + CLI / TUI / Web / Desktop / SDK
+  + CLI / TUI / Web / Desktop / SDK / Rust CLI
 ```
 
 它的核心产品本质是：
@@ -360,17 +375,17 @@ Project / Location / Repository / Worktree
 ```mermaid
 flowchart TB
     USER["用户 / IDE / CLI"] --> API["Server / Client / SDK"]
-    API --> ADMIT["SessionInput.admit\n持久化准入"]
-    ADMIT --> DB["SQLite\nEvent + Message + Part"]
+    API --> ADMIT["Session.prompt → SessionInbox.admit\n持久化准入"]
+    ADMIT --> DB["SQLite\nEvent + session_message + session_part"]
     ADMIT --> WAKE["SessionExecution.wake"]
-    WAKE --> DRAIN["RunCoordinator / Session Drain"]
-    DRAIN --> EPOCH["Context Epoch + History"]
-    EPOCH --> LLM["@opencode-ai/llm.stream"]
-    LLM --> TOOLS["ToolRegistry"]
+    WAKE --> DRAIN["RunCoordinator / SessionRunner.drain"]
+    DRAIN --> CTX["SessionContext.select/load\ninstruction baseline + 历史"]
+    CTX --> LLM["@opencode/ai stream"]
+    LLM --> TOOLS["Tool.snapshot"]
     TOOLS --> FILE["read/edit/patch/grep/glob"]
-    TOOLS --> PROC["bash / process / PTY"]
+    TOOLS --> PROC["shell / PTY"]
     TOOLS --> GIT["Git / Snapshot / Revert"]
-    TOOLS --> EXT["Plugin / MCP / Skill"]
+    TOOLS --> EXT["Plugin / MCP / Skill / Code Mode"]
     FILE & PROC & GIT & EXT --> PART["Tool Part / Event"]
     PART --> DB
     DB --> UI["Event stream / UI projection"]
@@ -381,7 +396,7 @@ flowchart TB
 | 概念 | 含义 |
 |---|---|
 | `Session` | 持久化的会话身份、历史和代码工作区关系 |
-| `SessionExecution` | 当前进程内负责唤醒、运行 Drain 的执行句柄 |
+| `SessionExecution` | 当前进程内负责唤醒、运行 Drain 的执行句柄（`@opencode/SessionExecution`） |
 | `Provider Turn` | 一次模型流式输出及其工具调用/续跑过程 |
 
 因此：
@@ -401,75 +416,96 @@ Provider Turn 不是一次用户输入
 ```mermaid
 flowchart TB
     subgraph PRODUCT[产品入口]
-        CLI["cli"]
+        CLI["cli（bin: opencode）"]
+        CLIRS["cli-rs（Rust，bin: opencode-native，未发布）"]
         TUI["tui"]
         APP["app / session-ui / ui"]
         DESKTOP["desktop"]
-        WEB["web"]
-        SLACK["slack"]
     end
     subgraph API[API与协议]
         SERVER["server"]
         CLIENT["client"]
-        SDK["sdk / sdk-next"]
+        SDK["sdk"]
         PROTOCOL["protocol"]
         GEN["httpapi-codegen"]
     end
     subgraph RUNTIME[Agent Runtime]
         CORE["core"]
-        LLM["llm"]
+        AI["ai（原 llm）"]
         PLUGIN["plugin"]
         CODEMODE["codemode"]
     end
     subgraph FOUNDATION[基础设施]
         SCHEMA["schema"]
-        DB["effect-drizzle-sqlite / effect-sqlite-node"]
+        DB["effect-drizzle-sqlite"]
         REC["http-recorder"]
-        FUNC["function"]
+        UTIL["util"]
     end
     PRODUCT --> SDK --> CLIENT --> SERVER --> CORE
     CLIENT --> PROTOCOL & GEN
-    CORE --> LLM & PLUGIN & CODEMODE
+    CLIRS -->|"HTTP"| SERVER
+    CORE --> AI & PLUGIN & CODEMODE
     CORE --> SCHEMA & DB & REC
 ```
 
+`packages/*`、`packages/plugins/*`、`services/*`、`packages/data/*` 都在 workspace 内（`package.json` 的 `workspaces.packages`）。npm scope 已是 **`@opencode/*`**（旧 scope 已废，见 CHANGES §1.3）。
+
 ### 2.2 Workspace package 职责表
+
+**Runtime 核心**
 
 | Package | 封装功能 | 关键边界 |
 |---|---|---|
-| `@opencode-ai/core` | Session、Drain、Provider Turn、Context、Tool、Permission、Project、Git、PTY、Plugin、MCP、SQLite 投影 | Agent Runtime 真相所在 |
-| `@opencode-ai/llm` | Provider 无关的模型消息、stream、tool call、usage、route、错误 | 不决定项目路径和工具权限 |
-| `@opencode-ai/plugin` | Plugin API、Hook、Provider/Tool/Command/Skill 扩展 | 面向插件作者的 SDK |
-| `@opencode-ai/codemode` | 受 schema 描述的程序化工具编排/执行模式 | 不等同于普通 bash |
-| `@opencode-ai/server` | HTTP API、路由、handler、认证、Session/Project/PTY API | 不复制 Core Loop |
-| `@opencode-ai/client` | 生成的 API Client、Effect Client、请求契约 | 不保存数据库真相 |
-| `@opencode-ai/sdk` / `sdk-next` | 对外 SDK 和高层调用入口 | 给 CLI、TUI、插件、应用使用 |
-| `@opencode-ai/protocol` | API middleware、授权、错误和请求分组 | 协议层，不是执行器 |
-| `@opencode-ai/httpapi-codegen` | 从 API 定义生成 client/types | 防止 API 契约漂移 |
-| `@opencode-ai/cli` | CLI 命令、daemon/server 启动、TUI 启动 | 产品入口 |
-| `@opencode-ai/tui` | 终端 UI、prompt、diff、权限确认 | 不持有持久化真相 |
-| `@opencode-ai/app` | Web/Desktop 共用 UI、Session 页面、设置、文件浏览 | 不实现 Session Runner |
-| `@opencode-ai/session-ui` | Session 消息、diff、虚拟列表、文件选择和代码展示 | UI 子系统 |
-| `@opencode-ai/ui` | 通用组件、主题、Markdown、代码渲染、hooks、i18n | 不执行工具 |
-| `@opencode-ai/desktop` | 桌面主进程、renderer、preload 和资源 | 桌面壳，不替代 Core |
-| `@opencode-ai/web` | 网站和文档页面 | 不属于 Agent Runtime |
-| `@opencode-ai/slack` | Slack 事件到 SDK/Server 的适配 | 不直接调用 LLM |
-| `@opencode-ai/schema` | 跨包 Schema/领域类型 | 类型契约，不是数据库 |
-| `@opencode-ai/effect-drizzle-sqlite` | Drizzle + Effect SQLite 适配、迁移 | 持久化基础设施 |
-| `@opencode-ai/effect-sqlite-node` | Node SQLite 平台实现 | 平台适配 |
-| `@opencode-ai/http-recorder` | HTTP 录制、回放、deterministic cassette | 测试/调试基础设施 |
-| `@opencode-ai/function` | 小型 API/GitHub/function helper | 通用基础库 |
-| `enterprise` / `identity` / `console` / `containers` / `stats` | 企业、身份、控制台、部署、统计产品功能 | 不属于 Core 基础循环 |
-| `script` / `storybook` | 构建、发布、组件开发环境 | 不属于生产 Agent Runtime |
+| `@opencode/core` | Session、Drain、Step、Context、Tool、Permission、Project、Git、PTY、Plugin、MCP、SQLite 投影 | Agent Runtime 真相所在 |
+| `@opencode/ai`（原 `llm`） | Provider 无关的模型消息、stream、tool call、usage、route、错误；入口 `@opencode/ai` 与 `@opencode/ai/effect` | 不决定项目路径和工具权限 |
+| `@opencode/plugin` | Plugin API 与 Hook：`effect` / `promise` / `tui` / `gui` 四种形状 | 面向插件作者的 SDK |
+| `@opencode/codemode` | 受 schema 描述的受限代码执行（`execute` 工具）；解释器已外置为依赖 `psychoscript` | 不等同于普通 shell |
+| `@opencode/schema` | 跨包 Schema/领域类型（`Agent.Info`、`SessionEvent`、`SessionInbox`…） | 类型契约，不是数据库 |
+
+**API 与协议**
+
+| Package | 封装功能 |
+|---|---|
+| `@opencode/server` | HTTP API、路由、handler（`handlers/session.ts` 等）；不复制 Core Loop |
+| `@opencode/client` / `@opencode/sdk` | 生成的 API Client / 高层调用入口 |
+| `@opencode/protocol` | API middleware、授权、错误与请求分组（`protocol/src/groups/*`） |
+| `@opencode/httpapi-codegen` | 从 API 定义生成 client/types |
+
+**产品端**
+
+| Package | 封装功能 |
+|---|---|
+| `@opencode/cli` | CLI 命令（含 `plugin list/add/check/update/remove`）、daemon/server 启动；发布 bin `opencode` |
+| `@opencode/cli-rs` | Rust 原生 CLI/TUI，bin `opencode-native`；TS server 的 HTTP 客户端；**尚未随包发布**；`upgrade/uninstall/plugin/serve` 仍 shell out 到 TS CLI（`crates/cli/src/args.rs:679`） |
+| `@opencode/tui` | 终端 UI、prompt、diff、权限确认 |
+| `@opencode/app` / `@opencode/session-ui` / `@opencode/ui` | Web/Desktop 共用 UI、Session 时间线、通用组件 |
+| `@opencode/desktop` | 桌面主进程、renderer、preload |
+
+**扩展与基础设施**
+
+| Package | 封装功能 |
+|---|---|
+| `@opencode/gui-plugins` | 内建 GUI 插件（browser/btw/context/debug/details/file/goal/microsoft-office/pairing/review/ssh/terminal/updater/wsl），取代被删的 `gui-extensions` |
+| `@opencode/plugin-browser` | 桌面浏览器插件 |
+| 一方生态插件仓 `packages/plugins`（自身不是包；内含 `@opencode/plugin-figma`），**目前只有 `figma`**；走 Git URL 安装、**不随 OpenCode 打包**（`packages/plugins/README.md`） |
+| `@opencode/process-daemon` | PTY/终端守护进程（`portable-pty`），原 `opencode-pty` 并入 |
+| `@opencode/effect-drizzle-sqlite` | Drizzle + Effect SQLite 适配与迁移 |
+| `@opencode/http-recorder` | HTTP/WebSocket 录制回放（deterministic cassette） |
+| `@opencode/util` | 跨包通用 Effect 工具 |
+| `@opencode/data-app` / `data-core` / `data-server`（`packages/data/*`）与 `@opencode/data|files|legacy|site|update`（`services/*`） | 数据 / share / 站点 / 更新服务 |
+| `@opencode/lab` / `locale` / `nav-menus` / `patchmark` / `latex` / `merman` / `theme` / `simulation` / `script` | 组件实验台、i18n、导航、patch 渲染、公式、图、主题、仿真、构建发布。**注**：这些包 `package.json` 里 **都没有 `description` 字段**，上述用途是从包名与目录内容推断的，**未验证** |
+| `packages/identity` | **不是包**（无 `package.json`，只有 `mark-*.png/svg` 品牌资产）；旧文档若把它当 `@opencode/identity` 即为错 |
+
+**已不存在的包**（旧文档若出现即为错）：`llm`（改名 `ai`）、`opencode`（V1 App 包，`44b6938b2a` 2026-07-20 删除）、`web`、`function`、`console`、`containers`、`enterprise`、`stats`、`storybook`、`gui-extensions`、`posts`、`slack`、`sdk-next`、`effect-sqlite-node`。
 
 ### 2.3 依赖方向
 
 ```text
-产品入口
-  → SDK / Client / Protocol
+产品入口（TS + Rust）
+  → SDK / Client / Protocol（Rust 客户端只走 HTTP）
   → Server
   → Core
-  → LLM / Plugin / CodeMode / Database
+  → ai / Plugin / CodeMode / Database
   → Schema / Effect / SQLite
 ```
 
@@ -477,9 +513,9 @@ flowchart TB
 
 ```text
 UI 不能直接写 session_message
-LLM 包不决定文件路径
+ai 包不决定文件路径
 MCP Server 不在 Core 进程执行
-Plugin 不应绕过 ToolRegistry
+Plugin 不应绕过 Tool（用 ctx.tool.transform → editor.add）
 Server 不复制 SessionRunner
 Schema 不承担业务副作用
 ```
@@ -494,67 +530,112 @@ Schema 不承担业务副作用
 opencode/packages/core/src/
 ```
 
+tip 共 45 个目录（★ = 基线之后新增，见 CHANGES §1.3）：
+
 | 目录/文件组 | 封装功能 |
 |---|---|
 | `account/` | 账户信息和持久化 |
-| `config/` | Provider、Agent、Tool、MCP、Plugin、Compaction、LSP 等配置 |
-| `control-plane/` | Workspace/Session 移动和控制面操作 |
-| `credential/` | API Key、Provider credential 的读取和 SQL 持久化 |
-| `database/` | SQLite 连接、schema、migration、平台实现 |
-| `effect/` | Effect Runtime、Layer、Fiber、Mutex、Memo 和依赖注入 |
-| `event/` | EventV2 定义、SQL 存储、广播和订阅 |
+| `automation/` ★ | 定时/事件触发的自动化（由 `schedule` 改写，`DROP TABLE schedule`） |
+| `blob-store/` ★ | 内容寻址 blob 存储（`blob_v2`），媒体去重 |
+| `codemode/` | Code Mode：`execute` 工具、`agent()`/`llm()` durable 原语、指令注入 |
+| `config/` | 配置发现/规范化（`normalize.ts`）+ config 插件（`config/plugin/`） |
+| `credential/` | API Key、Provider credential 读取与 SQL 持久化 |
+| `database/` | SQLite 连接、schema、migration（含 `v1-migration.bun.ts`） |
+| `effect/` | Effect Runtime、Layer、Fiber、Mutex、Memo、依赖注入 |
+| `environment/` | 执行环境（本地 / worker / machine）与 cwd |
+| `event/` | **只剩 `sql.ts`**：`event` + `event_sequence`；事件定义在 `packages/schema/src/session-event.ts` |
+| `experimental/` ★ | 实验面（供 API/UI 探测的开关聚合） |
 | `filesystem/` | 文件访问、ignore、protected path、watcher、search |
-| `flag/` | Feature flag 和运行时开关 |
+| `flag/` ★ | feature flag 解析（配 `packages/schema/src/config/flag.ts` 的注册表） |
+| `formatter/` | 格式化器（config 驱动的 formatter 运行） |
 | `github-copilot/` | Copilot provider/Responses 兼容适配 |
-| `id/` | Session、Message、Part 等 ID 生成 |
 | `image/` | 图片读取、转换和模型输入 |
-| `installation/` | 版本、安装和升级信息 |
-| `integration/` | 外部集成连接和生命周期 |
+| `instance/` | 实例/Location 服务容器与 late-bind 注册 |
+| `instructions/` | instruction source（AGENTS.md 等）的注册、`diff`、`Admission`、`Rendered` |
+| `integration/` | 外部集成连接与生命周期 |
+| `job/` ★ | 后台任务（subagent、shell 后台、automation 触发），含 `SubagentOutboxReport` |
+| `kv/` | 键值存储 |
+| `machine/` ★ | 配对机器（iroh）与 `machine:/path` 工具路径 |
+| `mcp/` | MCP 客户端、连接池、**韧性（`resilience.ts`）**、事件流、instructions |
+| `modal/` ★ | 模态资源（上传/附件等） |
+| `models-dev/` | models.dev 目录快照与拉取 |
 | `oauth/` | OAuth 页面和授权流程 |
-| `observability/` | logging、OTLP 和观测上下文 |
-| `permission/` | allow/deny/ask、保存决定、权限 SQL |
-| `plugin/` | Plugin Host、加载、Hook、Plugin Tool/Provider/Command/Skill |
-| `project/` | Project 元数据、目录、复制和 SQL |
-| `pty/` | 交互式终端、PTY ticket、协议和 Bun/Node 实现 |
-| `reference/` | 项目 reference/instruction 的发现和注入 |
+| `permission/` | allow/deny/ask、保存决定、权限 SQL、policy 计算 |
+| `persistent-pty/` | 常驻 PTY daemon（跨进程交接） |
+| `plugin/` | Plugin Host、加载、Hook、内置插件（`agent.ts`、`plan.ts`、`provider/*`…） |
+| `project/` | Project 元数据、目录、SQL |
+| `pty/` | 交互式终端、PTY ticket、Bun/Node/workerd 实现 |
+| `push/` ★ | 手机推送通知 |
+| `reference/` | 项目 reference 文档的发现与注入 |
 | `ripgrep/` | 高性能文件和内容搜索 |
-| `session/` | Session、输入 inbox、History、Runner、Compaction、Revert、Todo、Projection |
-| `share/` | Session 分享持久化 |
+| `session/` | Session、inbox、History、Runner、Compaction、Revert、Search、Projection（见 §3.1） |
+| `shell/` | shell 命令捕获/解析/权限/结果（`shell.ts` + `shell/`） |
 | `skill/` | Skill discovery、元数据和 guidance |
-| `system-context/` | 系统上下文 baseline、内置 context source、registry |
-| `tool/` | Tool schema、Registry、原生工具和工具输出 |
+| `space/` ★ | 带 revision 的 KV 空间 |
+| `tool/` | Tool runtime（`../tool.ts` 为主）+ `tool/plugin/*` 内置工具插件 + `tool/mcp.ts` |
 | `util/` | path、retry、hash、glob、token、lazy 等基础函数 |
 | `v1/` | V1 schema/config/session/permission 兼容和迁移 |
+| `vcs/` | Git / Mercurial 抽象（`opencode.vcs.git` / `opencode.vcs.hg`） |
+| `wellknown/` | well-known 端点发现 |
+| `workspace/` / `worktree/` | Workspace 归属与 worktree 生命周期 |
+
+**旧稿里存在、tip 与基线都没有**：`control-plane/`、`id/`、`installation/`、`observability/`、`share/`、`system-context/`。
 
 ### 3.1 Session 子系统文件职责
 
+`packages/core/src/session/`（tip 下 `session/` 本体 54 个文件，含 `runner/`、`execution/` 共 66 个）：
+
 | 文件 | 作用 |
 |---|---|
-| `session/input.ts` | 持久化 inbox，区分 steer/queue |
-| `session/run-coordinator.ts` | 一个 Session 的本地 Drain 所有权和 wake 合并 |
-| `session/runner/llm.ts` | 组装上下文、调用 stream、settle 工具和决定续跑 |
-| `session/runner/to-llm-message.ts` | 内部 Message/Part 转 Provider 消息 |
-| `session/history.ts` | 从投影历史建立模型上下文 |
-| `session/context-epoch.ts` | 系统上下文 baseline 和 epoch 边界 |
-| `session/compaction.ts` | prune + summary，限制上下文大小 |
-| `session/projector.ts` | Event/Message/Part 的幂等投影 |
-| `session/revert.ts` | 历史和文件变更回滚 |
-| `session/todo.ts` | todowrite 任务状态 |
-| `session/store.ts` / `sql.ts` | Session 数据访问和持久化 |
+| `session.ts` | Session 门面：`prompt` / `interrupt` / `switchAgent` / `switchModel` / `compact` / `fork` / `revert` / inbox 操作 |
+| `inbox.ts` | 持久化 inbox：`admit` / `plan` / `boundary` / `promote` / `steer` / `queue` / `retireWakes`；区分 steer/queue |
+| `run-coordinator.ts` | 单 Session 本地 Drain 所有权、wake 合并、interrupt 与 interruption 原因 |
+| `execution.ts` | 进程内执行句柄：`wake` / `interrupt` / `awaitIdle`；崩溃后 restart |
+| `execution/restart.ts` | 重启恢复（明确 **at-least-once**） |
+| `execution/subagent-report.ts` | 子 Session 完成后把 `<background-result kind="subagent">` 回投父 inbox |
+| `runner/index.ts` | `Position`（Fresh/Continue/BetweenTurns）、`DrainResult`、`reach()` |
+| `runner/llm.ts` | `SessionRunner.drain` / `advanceToStep` / `prepareContext` / `runStep` / `settleStale*` / `continueOutputLimit` |
+| `runner/step.ts` | `SessionStep.attempt`：一次 provider 流 + tool batch + `Outcome` |
+| `runner/publish-stream-event.ts` | 把 provider 流事件发布成 `SessionEvent`（原 `publish-llm-event.ts`） |
+| `runner/live-tool-metadata.ts` | 工具流式期间的 metadata 增量 |
+| `runner/to-llm-message.ts` | 内部 Message/Part → Provider 消息（`toLLMMessages`） |
+| `runner/max-steps.ts` | `MAX_STEPS_PROMPT`（`agent.info.steps` 用满时注入） |
+| `runner/model.ts` | 模型解析（`SessionRunnerModel.Resolved`） |
+| `context.ts` | `SessionContext.select/load`：session + agent + instructions + **工具快照** + 模型 + 历史 |
+| `history.ts` | 从投影历史建立模型上下文（`entriesForRunner` / `preview`） |
+| `instruction-state.ts` | instruction baseline：`prepare` / `epochStart` / `advanceEpoch` / `rewind` |
+| `instruction-entry.ts` | 会话级 instruction 条目（`instruction_entry`） |
+| `cwd-instructions.ts` | 按 cwd 加载的指令（新） |
+| `system-prompt.ts` | 默认 system prompt 组装（按可见工具名） |
+| `compaction.ts` | `due` / `calculateCeiling` / `splitConversation` / `summarize` / `compactNatively` / `publish` / `precompute` |
+| `compaction-background.ts` / `compaction-subagents.ts` | 压缩检查点里的后台任务与子 Agent（flag `compaction_jobs`） |
+| `recent-text.ts` | 由 `metadata.keepID` 重建「保留尾部」的文本 |
+| `projector.ts` | `SessionEvent` → `session_message`/`session_part` 的幂等投影 |
+| `search-index.ts` / `search-build.ts` / `search.ts` | Session 全文检索（FTS5，运行时建索引，flag `sqlite_fts`） |
+| `subagent-depth.ts` | 子 Agent 深度校验（默认 1） |
+| `subagent-job.ts` / `subagent-completion.ts` | 子 Session 任务与完成文本 |
+| `background.ts` / `background-result.ts` | 后台在办工作清单；`<background-result …>` 渲染 |
+| `revert.ts` | 历史和文件变更回滚（stage/commit/clear） |
+| `store.ts` / `sql.ts` / `stored.ts` | Session 数据访问与持久化 |
+| `message.ts` / `model-request.ts` / `model-transport.ts` | 消息模型、请求装配（`baseTranscript`）、provider 连接 |
+
+**旧稿里的 `session/input.ts`、`session/context-epoch.ts`、`session/todo.ts` 都不存在**（对应现物：`inbox.ts`、`context.ts`+`instruction-state.ts`、`tool/plugin/todo.ts`）。
 
 ### 3.2 代码 Agent 专用模块
 
 ```text
-定位文件      → ripgrep/ + glob.ts + grep.ts
-读取代码      → filesystem/ + read.ts
-修改代码      → edit.ts + apply-patch.ts + file-mutation.ts
-运行测试      → bash.ts + process.ts + pty/
-Git 操作      → git.ts + repository.ts
+定位文件      → ripgrep/ + tool/plugin/glob.ts + tool/plugin/grep.ts
+读取代码      → filesystem/ + tool/plugin/read.ts
+修改代码      → tool/plugin/edit.ts + tool/plugin/patch.ts + file-mutation.ts
+运行命令      → tool/plugin/shell.ts + shell/ + pty/ + persistent-pty/
+Git 操作      → git.ts + repository.ts + vcs/
 回滚修改      → snapshot.ts + session/revert.ts
-大日志治理    → tool-output-store.ts + config/tool-output.ts
-项目规则      → system-context/ + reference/ + skill/
-危险操作控制  → permission/ + policy.ts
+大日志治理    → tool-output.ts + packages/schema/src/config/tool-output.ts
+项目规则      → instructions/ + reference/ + skill/ + session/cwd-instructions.ts
+危险操作控制  → permission/ + permission/policy.ts
+受限代码执行  → codemode/ + tool.ts（Code Mode 表示）
 ```
+
 
 ---
 
@@ -576,35 +657,41 @@ flowchart LR
 
 ```text
 core/src/location.ts
-core/src/location-services.ts
+core/src/location-services.ts     # Location 级服务容器（late-bind）
 core/src/project.ts
-core/src/project/
+core/src/project/                 # schema.ts / sql.ts / icon.ts
 core/src/repository.ts
+core/src/repository-cache.ts
 core/src/git.ts
+core/src/vcs/                     # opencode.vcs.git / opencode.vcs.hg
+core/src/worktree/
+core/src/machine/                 # ★ 配对机器：`machine:/path` 形式的路径
 ```
 
-普通 Agent 把 cwd 当作字符串；OpenCode 把代码位置作为可持久化、可检查和可变更的运行时状态。
+普通 Agent 把 cwd 当作字符串；OpenCode 把代码位置作为可持久化、可检查和可变更的运行时状态。Session 绑定的 Location 变化要经 **`move`** 这一控制项（inbox 里 `type: "move"`，见 §10），Drain 会在边界返回 `DrainResult.Moved{at}` 换实例继续。
 
 ### 4.2 Snapshot、Mutation 和 Revert
 
 ```text
-snapshot.capture()
-  → edit / write / apply_patch / bash
-  → file-mutation / location-mutation
-  → Event + Message Part
+snapshot.capture()（Step 开始时 fork）
+  → edit / write / patch / shell
+  → FileMutation（core/src/file-mutation.ts）+ FileWrite（core/src/file-write.ts）
+  → Event + session_message 的 tool part
   → 用户验证
-  → revert / checkout snapshot
+  → session.revert.stage / commit / clear（SessionRevert）
 ```
 
 源码：
 
 ```text
-core/src/snapshot.ts
+core/src/snapshot.ts              # Snapshot.Service.capture
 core/src/file-mutation.ts
-core/src/location-mutation.ts
-core/src/session/revert.ts
+core/src/file-write.ts
+core/src/session/revert.ts        # stage / commit / clear / plan
 core/src/git.ts
 ```
+
+（旧稿写的 `core/src/location-mutation.ts` 不存在。）
 
 代码变更的关键语义：
 
@@ -612,7 +699,7 @@ core/src/git.ts
 模型说“改了什么” ≠ 磁盘实际上变成什么
 ```
 
-Snapshot 和 Git 状态以文件树为准，支持比较和恢复。
+Snapshot 和 Git 状态以文件树为准，支持比较和恢复。`session_v2.revert` 列存 staged 边界（`session/sql.ts::SessionTable.revert`），`prompt` 在准入前才 commit（`session/session.ts::prompt`）。
 
 ---
 
@@ -621,69 +708,77 @@ Snapshot 和 Git 状态以文件树为准，支持比较和恢复。
 ### 5.1 三种消息形态
 
 ```text
-EventV2
-  ≠ session_message / message + part 投影
+SessionEvent
+  ≠ session_message / session_part 投影
   ≠ Provider / LLM messages
 ```
 
 | 形态 | 作用 | 典型位置 |
 |---|---|---|
-| `EventV2` | 记录已发生事实，用于广播、审计和投影 | `event/`、SQLite |
-| `session_input` | 已接收但尚未推广的 durable inbox | `session/input.ts`、SQLite |
-| `session_message` / parts | Session History 查询投影 | `session/`、SQLite |
-| Provider messages | 发送给模型的规范化请求 | `@opencode-ai/llm` |
+| `SessionEvent` | 记录已发生事实，用于广播、审计和投影（`Event.durable` / `Event.ephemeral`） | `packages/schema/src/session-event.ts`、`core/src/event/sql.ts` |
+| `session_inbox` 行 | 已接收但尚未推广的 durable inbox（`user` / `synthetic` / `compaction` / `move`，带 `delivery`） | `packages/schema/src/session-inbox.ts::Item`、`session/sql.ts::SessionInboxTable` |
+| `session_message` + `session_part` | Session History 查询投影 | `session/sql.ts::SessionMessageTable` / `::SessionPartTable`、`session/projector.ts` |
+| Provider messages | 发送给模型的规范化请求 | `@opencode/ai`、`session/model-request.ts::baseTranscript`、`runner/to-llm-message.ts::toLLMMessages` |
+
+> inbox 条目类型只有 **四种**；旧稿的「`input` / `notification` 条目」在 tip 与基线都不存在（`notification_id` 属 `job` 表，另一子系统）。
 
 ### 5.2 用户输入的完整链路
 
 ```text
-sessions.prompt
-  → SessionInput.admit()
-  → PromptAdmitted Event
-  → session_input
-  → promoteSteers() / promoteNextQueued()
-  → Prompted Event
-  → session_message + parts
-  → SessionHistory
+session.prompt (Server handler)
+  → Session.prompt
+  → SessionPrompt.prepare（附件/blob 落地、消息体装配）
+  → SessionInbox.admit
+  → session.inbox.enqueued 事件 → INSERT session_inbox
+  → SessionExecution.wake
+  → Drain 边界：plan(pending, reach)
+  → SessionInbox.promote(scope)
+  → session.inbox.delivered 事件
+  → Projector: projectDelivered（同一事务内删 inbox 行 + 插 session_message）
+  → session_message / session_part
+  → SessionHistory.entriesForRunner
   → toLLMMessages()
   → Provider request
 ```
 
-`session_input` 不是普通内存队列；正常消费不是删除，而是更新 `promoted_seq`：
+**消费语义已变**：正常消费 **就是删除** inbox 行——`projectDelivered` 在投影 `session.inbox.delivered` 时删行并在同一事件事务里插入消息行（`session/inbox.ts::projectDelivered`）。旧稿的「不删除、只把 `promoted_seq` 置为 N」两件事都已失效：`promoted_seq` 列在 tip 只出现在历史 migration 里，当前表用 `enqueued_seq` + `delivery` + `wake_on_restart`（`session/sql.ts::SessionInboxTable`）。
 
 ```text
-INSERT promoted_seq = NULL
-  → 推广到 History
-  → UPDATE promoted_seq = N
+INSERT session_inbox(delivery, enqueued_seq)
+  → 边界规划命中 → publish session.inbox.delivered
+  → DELETE 该行 + INSERT session_message（同事务）
 ```
 
-删除主要发生在回滚或 Session 级联删除，而不是正常消费。
+取消投递走 `session.inbox.cancelled` → `projectCancelled`（同样删行，并释放 blob 引用）。
 
 ### 5.3 内存态、持久化态、LLM 投影态
 
 运行时至少存在三份不同形态：
 
 ```text
-持久化：SQLite session_input / message / part / event
-内存态：Runner 正在累积的 text/reasoning/tool part
+持久化：SQLite session_inbox / session_message / session_part / event
+内存态：Runner 正在累积的 text/reasoning/tool part（Step 流式期间）
 LLM 投影：toLLMMessages() 生成的 user/assistant/tool 消息
 ```
 
-例如一个工具调用：
+例如一个工具调用在 `session_message`（assistant 的 content）里长这样（`packages/schema/src/session-message.ts::AssistantTool`）：
 
 ```json
 {
   "type": "tool",
-  "tool": "bash",
-  "callID": "call_001",
+  "id": "call_001",
+  "name": "shell",
+  "executed": true,
   "state": {
     "status": "completed",
     "input": {"command": "pnpm test login"},
-    "output": "2 tests failed"
-  }
+    "content": [{"type": "text", "text": "2 tests failed"}]
+  },
+  "time": {"created": 1764000000000, "ran": 1764000001000, "completed": 1764000009000}
 }
 ```
 
-投影给模型时变成：
+投影给模型时变成（`@opencode/ai` 的消息形状）：
 
 ```json
 {
@@ -691,7 +786,7 @@ LLM 投影：toLLMMessages() 生成的 user/assistant/tool 消息
   "content": [{
     "type": "tool-call",
     "toolCallId": "call_001",
-    "toolName": "bash",
+    "toolName": "shell",
     "input": {"command": "pnpm test login"}
   }]
 }
@@ -712,13 +807,19 @@ LLM 投影：toLLMMessages() 生成的 user/assistant/tool 消息
 
 ### 5.4 数据表核心职责
 
-```text
-session       = 会话身份、项目位置、agent 配置
-session_input = 尚未推广的输入 inbox
-message       = UserTurn / ProviderTurn 元数据
-part          = text / reasoning / tool / file 等细粒度内容
-event         = 事实流、状态变化和客户端事件
-```
+| 表 | 职责 | 锚点 |
+|---|---|---|
+| `session_v2` | 会话身份、项目/Location、agent、model、permission、revert、`time_busy` | `session/sql.ts::SessionTable` |
+| `session_message` | user / assistant / system / compaction 等消息元数据 | `session/sql.ts::SessionMessageTable` |
+| `session_part` | **每个 assistant part 一行**（flag `experimental.part_rows` 默认 true） | `session/sql.ts::SessionPartTable`、`session/projector.ts::insertParts` |
+| `session_inbox` | 尚未推广的输入 inbox（`delivery`、`enqueued_seq`、`wake_on_restart`） | `session/sql.ts::SessionInboxTable` |
+| `instruction_entry` / `instruction_blob` / `instruction_state` | 会话级 instruction 条目与 baseline（`epoch_start`、`through_seq`） | `session/sql.ts::Instruction*Table` |
+| `blob` / `blob_ref` | 内容哈希去重的媒体与引用 | `session/sql.ts::BlobTable` / `::BlobRefTable` |
+| `blob_v2` | 新的 blob 门面（`blob-store/`） | `blob-store/sql.ts::BlobV2Table` |
+| `event` / `event_sequence` | 事实流与聚合序号 | `event/sql.ts::EventTable` / `::EventSequenceTable` |
+| `automation` / `job` / `machine` / `space` | 自动化、后台任务、配对机器、revision KV | `automation/sql.ts::AutomationTable`、`job/sql.ts::JobTable`、`machine/sql.ts::MachineTable`、`space/sql.ts::SpaceTable` |
+
+已删表：`session_pending`（migration `20261025154125_drop_session_pending.ts`）、`schedule`（被 `automation` 取代）、`session_allowance`。旧稿「五张表」的清单已过时（见 CHANGES §3 #6）。
 
 ---
 
@@ -726,70 +827,90 @@ event         = 事实流、状态变化和客户端事件
 
 ### 6.1 外层：Session Drain
 
-外层负责把 durable input 变成可运行任务，并持续推进到 Session idle：
+外层负责把 durable input 变成可运行任务，并持续推进到 Session idle。续跑坐标是 **`Position`**（`session/runner/index.ts::Position`）：
 
 ```text
-while shouldRun(session):
-    promote steer inputs
-    if no steer:
-        promote next queue input
-    prepare ContextEpoch
-    run Provider Turn
-    if compaction needed:
-        compact and start next epoch
-    if no continuation and no pending input:
-        idle
+Position = Fresh{forced} | Continue{step} | BetweenTurns
 ```
+
+```text
+drain(at):
+  step = (at == Continue{s}) ? s : 1
+  if at == Fresh && !forced:
+      boundary(at) in {Empty, Parked} → return Complete     # 无事可做
+  awaitActivation; settleStaleCompactions; settleStaleToolCalls
+  loop:
+    pending = inbox.serialized( boundary(reach(at, entering, promotable)) )
+    ├─ Control{compaction} → publish delivered + Compaction.Started(manual) → 压缩 → continue
+    ├─ Control{move}       → 关闭 transport + publish Moved → return Moved{at}
+    ├─ BetweenTurns 且无 Promote → 跑 plugin hook ("session","experimental.idle")
+    │      仍无 pending → Complete；有 → continue
+    └─ prepareContext → promote(entering ? promotable : "steer")
+           → context.load → Ready
+    continuing = runStep(loaded, step)
+    step++
+    at = continuing ? Continue{step} : BetweenTurns
+```
+
+要点：
+- **`BetweenTurns` 是新语义**：步骤已完但未起新 turn，收工时仍要跑 idle 钩子，插件可以在这里补投输入（`runner/llm.ts:181-193`）。
+- **reach 决定边界深度**：turn 内（`Continue`）只取 steer；入口/idle 边界可取队列头的控制项，若 `promotable === "input"` 还可取一条排队 prompt（`runner/index.ts::reach`）。
+- `Moved` / `Reloaded` 携带 `at` 递归换实例继续（Location 关闭或 reload）。
 
 外层核心源码：
 
 ```text
 session/run-coordinator.ts
 session/execution.ts
-session/input.ts
+session/inbox.ts
+session/runner/index.ts
 session/runner/llm.ts
 ```
 
 ### 6.2 内层：Provider Turn
 
-一次 Provider Turn 不是一次纯文本回答，而是：
+> 内层的每一圈在现行代码里叫 **`runStep`**（其 provider/工具部分在 `SessionStep.attempt`）。
+
+一次 Step 不是一次纯文本回答，而是（`session/runner/step.ts::attempt`）：
 
 ```text
-llm.stream(request)
+llm.stream(prepared.request)
   → assistant text/reasoning/tool-call
   → tool schema decode
-  → permission check
+  → permission check（Permission.assert / policy）
   → execute / settle
-  → persist Part/Event
-  → 是否需要 continuation
+  → persist part + event（session_part）
+  → SessionStep.Outcome
 ```
 
-如果模型返回工具调用：
+`Outcome`（`session/runner/step.ts::Outcome`）有五种：
 
-```text
-stream
-  → tool call
-  → settle tool
-  → append tool result
-  → 继续 stream
-```
+| 变体 | 含义 | 续跑 |
+|---|---|---|
+| `Completed{needsContinuation}` | 正常结束，由 `needsContinuation` 决定是否再来一圈 | 是/否 |
+| `OutputLimit{needsContinuation}` | 输出被 token 上限截断（`finish === "length"`） | `continueOutputLimit` 最多补两次，第三次报错 |
+| `Compacted` | overflow 恢复中已压缩，换 assistant id 重试 | 是 |
+| `Retry{error, decision}` | provider/网络重试（`SessionRunnerRetry`） | 重试同一步 |
+| `RecoverFull` | 放弃 continuation 恢复 | — |
+
+另有 **`endsTurnTool`**：`codemode_agents` 开启且脚本带 structured 输出时，该工具成功即结束本 turn，不再问模型（`runner/llm.ts:298-302`，传参在 `:317`；`step.ts::Input.endsTurnTool`）。
 
 直到：
 
 ```text
-模型不再请求工具
-或达到 max steps
-或发生错误/中断
-或收到需要在安全边界处理的输入
+模型不再请求工具（needsContinuation=false）
+或达到 agent.info.steps（注入 MAX_STEPS_PROMPT + toolChoice "none"）
+或发生错误/interrupt
+或在边界收到需要在安全边界处理的输入
 ```
 
 ### 6.3 代码修复的真实反馈回路
 
 ```text
 read/grep/glob
-  → edit/apply_patch
-  → bash/PTY 测试
-  → 截断预览 + 完整输出引用
+  → edit/patch
+  → shell / PTY 测试
+  → 截断预览 + 完整输出引用（ToolOutput）
   → 读取失败日志
   → 再次 edit
   → 再次测试
@@ -807,84 +928,106 @@ read/grep/glob
 
 ### 7.1 Context Epoch
 
-Context Epoch 是模型所见系统上下文的版本边界。它把：
+> 标题词是旧稿名。现行机制没有 Epoch 这个对象，正确读法是「**instruction baseline + 每圈装配**」。
+
+旧稿把系统上下文讲成「按版本分代的上下文快照，外层每圈从头 prepare」。**该机制不存在**：相关表早在 migration `20260804233008_loose_psylocke.ts` 被 DROP，符号层在 tip 与基线都是 0 命中（见 CHANGES §3 #2）。现行机制是 **instruction baseline + 每圈装配**：
 
 ```text
-项目规则
-Agent system prompt
-Skill guidance
-Reference guidance
-工具描述
-历史消息
+SessionContext.select(sessionID)          # 定住：session + agent + instructions + 工具快照
+  → agents.select(session.agent)
+  → Permission.Policy.fromRules(agent.permissions, session.permissions)
+  → registry.snapshot(policy, {mode, tools…})     # 生效工具集（direct / Code Mode 两种表示）
+InstructionState.prepare(db, bus, instructions)   # 折叠 instruction baseline
+  → instruction_state.epoch_start / through_seq
+SessionContext.load(selection)            # 再加：model + 历史（SessionHistory.entriesForRunner）
+  → Loaded{session, agent, model, initial(Rendered), messages, tools}
 ```
 
-组织为一次相对稳定的上下文基线。
-
-当系统规则、压缩摘要或中途控制消息发生变化时，不是随意修改旧 prompt，而是建立新的 Epoch/追加系统语义。
+- 系统规则、Agent `instructions`、reference、skill **不是**一次性写死的 system prompt，而是一组 instruction source；变化通过 `instruction_entry` + `advanceEpoch` 折叠进 baseline，历史读取时按 `epoch_start` 过滤旧的 instructions 公告（`session/history.ts:231,236`）。
+- 「装配」发生在 **每个 Step 之前**（`prepareContext` + `load`），不存在跨 Step 复用的快照对象。
+- 默认 system prompt 由 `session/system-prompt.ts::make/render` 按可见工具名生成；Agent 若有 `system` 则直接覆盖（`session/model-request.ts::baseTranscript`）。
 
 源码：
 
 ```text
-session/context-epoch.ts
-system-context/
-reference/
-skill/
-instruction-context.ts
+session/context.ts              # select / load / resolveModel
+session/instruction-state.ts    # prepare / epochStart / advanceEpoch / rewind
+session/instruction-entry.ts    # 会话级条目
+session/cwd-instructions.ts     # 按 cwd 加载的指令
+session/system-prompt.ts
+instructions/                   # Source / Admission / diff / Rendered
+reference/  skill/              # 各自的 instructions 注入
 ```
+
+（旧稿的 `session/context-epoch.ts`、`system-context/`、`instruction-context.ts` 都不存在。）
 
 ### 7.2 Context Source
 
 规则来源包括：
 
 ```text
-AGENTS.md
-README.md
-项目规则
-目录级规则
-Reference
-Skill
-Plugin system transform
+AGENTS.md（缺失时 CLAUDE.md 顶替；全局 ~/.claude/CLAUDE.md 同理）
+项目/目录级规则
+Reference（reference/）
+Skill（skill/，懒加载）
+Plugin 的 system / instructions 注入
+Agent 的 `instructions`（string 或 `{selected, unselected}`）
 ```
 
-Skill 的特点是懒加载：启动时只扫描名称和描述；模型调用 `skill` 工具后才把完整 `SKILL.md` 放进当前上下文。
+发现规则见 `core/src/instruction-discovery.ts`；内置项见 `core/src/instructions/builtins.ts`。
+
+Skill 的特点是懒加载：启动时只扫描名称和描述（`skill/discovery.ts`，`SKILL.md` 或 `<name>.md`）；模型调用 `skill` 工具后才把完整正文放进当前上下文（`tool/plugin/skill.ts`）。另有 **MCP skills**（flag `mcp_skills`）：从支持 `io.modelcontextprotocol/skills` 的 server 载入，命名 `<server>:<skill>`（`plugin/mcp-skill.ts`）。
 
 ### 7.3 Compaction
 
-Compaction 不是简单删除旧消息，而是两阶段：
+Compaction 不是「两阶段（Prune + Summary）」。代码里 **从未有 prune 阶段**：`compaction.prune` 配置被显式判为不支持项（`config/normalize.ts:396` `unsupportedIfPresent`）。现行管线（`session/compaction.ts`）：
 
 ```text
-Phase 1: Prune
-  内存投影中裁剪旧的 tool output / 可重建内容
-
-Phase 2: Summary
-  调用 compaction Agent 生成摘要
-  写入 summary 边界消息
-  建立新的 Context Epoch
+compact({reason, context, estimate})
+  ├─ reason=auto && !due(ceiling, estimate) → skipped
+  ├─ ceiling = calculateCeiling(model.limit, buffer)      # 未知窗口按 UNKNOWN_WINDOW=200_000
+  ├─ native = model.compaction?.type === "native"
+  ├─ native → compactNatively(...)                       # 存不透明 native 记录
+  └─ 否则   → summarize(...)
+        ├─ splitConversation(messages, keep) → keepID     # 保留尾部不再序列化成字符串
+        ├─ 摘要请求过大被拒 → 按 SHRINK_STEPS=[0.85,0.7,0.5,0.35] 逐级收缩
+        └─ 转录降级梯度 TRANSCRIPT_LEVELS=[0, OUTPUTS_CLIPPED, OUTPUTS_REMOVED, USER_ONLY, OMITTED]
+             （每级再用 TRANSCRIPT_CLIP=2000 字符掐头去尾）
+  → publish(...)：写 compaction 消息（metadata.keepID）+ session.compaction.* 事件
 ```
 
-它同时影响：
+**后台预压缩**（区间内最大的改动）：
 
 ```text
-History 查询范围
-Context Epoch
-Provider 投影
-下一轮工具可见内容
+precompute(context, estimate)
+  触发：距 ceiling 不足 PRECOMPUTE_LEAD(60_000)（且不超过该 cycle 增长的一半）
+  每个 Step 之后与 going-idle 之前都会调用（runner/llm.ts:262、343-345）
+  一次 Session 只持有一份 Precomputed{keepID, tailLimit, failures, fiber}
+  失败 PRECOMPUTE_MAX_FAILURES=2 次后不再启动
+  真正的 compaction 到期时直接换上预生成摘要；
+  保留尾部超过 PRECOMPUTED_TAIL_SHARE(0.4) 则弃用，从头摘要
 ```
+
+预算与触发常数：`RESERVE_SHARE=0.15`、`RESERVE_MIN=16_000`、`SUMMARY_OUTPUT_FLOOR=32_000`；自动压缩开关 `settings.auto`（默认 true）、`Settings.background` 默认 true。触发点：`runner/llm.ts` 的 `reason:"auto"`（每 Step 前）、`reason:"overflow"`（provider 拒绝后）、`reason:"manual"`（`/compact` 走 inbox 控制项）。
+
+压缩检查点在 flag `compaction_jobs` 下会快照 **后台任务与子 Agent**（`compaction-background.ts`、`compaction-subagents.ts`），让模型压缩后仍能续跑或交代它们。保留尾部的文本由 `session/recent-text.ts::kept/messageToText` 从 `metadata.keepID` 重建（旧的 `TOOL_OUTPUT_MAX_CHARS=1250` 移到这里）。
+
+压缩用的 Agent Profile `compaction`（`mode=primary, hidden=true`）仍在（`plugin/agent.ts:96-100`）；模型 `compaction.type === "native"` 时不走它（`compaction.ts:319`）。
 
 ### 7.4 Tool Output Store
 
-工具输出超过行数/字节阈值时：
+工具输出超过阈值时：
 
 ```text
-完整输出 → ToolOutputStore
-模型上下文 ← 短预览 + 引用
+完整输出 → tool-output 目录（ToolOutput.Service）
+模型上下文 ← 短预览 + 文件引用
 ```
 
-源码：
+源码与默认值：
 
 ```text
-core/src/tool-output-store.ts
-core/src/config/tool-output.ts
+core/src/tool-output.ts          # MAX_LINES=2000、MAX_BYTES=50 KiB、RETENTION=7 天、DIRECTORY="tool-output"
+packages/schema/src/config/tool-output.ts   # 配置 schema（已迁到 schema 包）
 ```
 
 这避免测试、编译、grep 日志污染整个上下文，同时保留回看能力。
@@ -895,83 +1038,105 @@ core/src/config/tool-output.ts
 
 ### 8.1 统一 Tool Runtime
 
-三类工具最终都进入同一个 ToolRegistry：
+旧稿的「统一注册表」名字不存在（tip 与基线均 0 命中，见 README 术语对照）。真相是 `Tool.Service`（`core/src/tool.ts`，`@opencode/Tool`）：
 
 ```text
-原生 Tool
-Plugin Tool
-MCP Proxy Tool
+注册：ctx.tool.transform(editor => editor.add({name, input, output, description, options, execute}))
+      editor.namespace(...) 用于命名空间（如 automation、machine）
+生效集：Tool.snapshot(policy, options)        # :344
+        ├─ 按 Permission policy 过滤（isActionDenied）
+        ├─ Code Mode 可用时把默认进 Code Mode 的工具挪进 codemode 表示
+        └─ 返回 Snapshot{definitions, …}（provider 侧由 model-request 交给请求）
+执行：Tool.execute（:179）→ schema decode → permission → settle → ToolResult → part/event
 ```
 
-统一执行：
+三类工具汇入 **同一个 Tool service**：原生（`tool/plugin/*.ts`）、Plugin 工具（`ctx.tool.transform`）、MCP 代理工具（`tool/mcp.ts`）。模型视角无法区分。
 
 ```text
 Tool Call
-  → ToolRegistry resolve
-  → Schema decode
+  → snapshot 里的 definition（模型看到的 schema）
+  → Tool.execute 查注册表 → Schema decode
   → Permission allow/deny/ask
-  → settle
-  → ToolResult
+  → execute / settle
+  → ToolResult（模型内容 + metadata）
   → Message Part / Event
 ```
 
+`options` 里的 `codemode`（true/false/`{idempotent}`）、`namespace`、`permission` 决定它出现在 direct 列表还是 Code Mode 里。Code Mode 下模型可见的工具实际叫 **`execute`**（自由文本 `code` 字段，`core/codemode/tool.ts:211`），脚本内以 `tools.<name>(…)` 调其余工具。
+
 ### 8.2 内置代码工具
 
+名称以各文件的 `export const name` 为准（`core/src/tool/plugin/`，tip 共 24 个注册文件 + Code Mode 的 `execute`）：
+
 ```text
-read          文件读取
-write         文件创建/覆盖
-edit          定点替换
-apply_patch   结构化 patch
-glob          文件发现
-grep          内容检索
-bash          非交互命令
-question      用户确认
-todowrite     任务状态
-skill         加载 Skill
+read            文件读取
+write           文件创建/覆盖
+edit            定点替换
+patch           结构化 patch（旧名已废）
+glob            文件发现
+grep            内容检索
+shell           命令执行（旧名已废；后台命令 + 完成通知）
+question        用户确认
+todowrite       任务状态（实现文件是 todo.ts）
+skill           加载 Skill
+subagent        子 Session 委派（旧名 task 已废）
+generate_image / generate_video
+cd              切换 session cwd
+session-search / session-interrupt（opencode.session.search / .read、interrupt）
+artifact_*      artifact 门面
+automation      定时/事件自动化（namespace）
+machine         配对机器操作（namespace）
+mcp-events / mcp-resource / codemode-agents（structured_output）
+opencode_*      rename / move / worktree_* / models（命名空间 opencode）
+execute         Code Mode（由 codemode/tool.ts 提供，不在 tool/plugin）
 ```
 
-源码：
+工具可见性由 **feature flag + Permission policy + 模型能力** 共同决定（`session/context.ts:171-190`、`tool/model-policy.ts`），不是简单的白名单。
+
+工具插件的注册示例（带注释）：
 
 ```text
-core/src/tool/read.ts
-core/src/tool/write.ts
-core/src/tool/edit.ts
-core/src/tool/apply-patch.ts
-core/src/tool/glob.ts
-core/src/tool/grep.ts
-core/src/tool/bash.ts
-core/src/tool/question.ts
-core/src/tool/todowrite.ts
+core/src/tool/plugin/shell.ts:28        export const name = "shell"
+core/src/tool/plugin/patch.ts:20        export const name = "patch"
+core/src/tool/plugin/subagent.ts:17     export const name = "subagent"
+core/src/tool/plugin/todo.ts:10         export const name = "todowrite"
+core/src/tool/AGENTS.md                 # 该目录的自述：注册/表示/执行的边界
 ```
 
 ### 8.3 Permission 不是 UI 弹窗
 
 ```text
 Tool / Agent request
-  → policy match
+  → Permission.Policy.fromRules(agent.permissions, session.permissions)
+  → isActionDenied(policy, action)          # 快照阶段直接过滤掉 deny 的工具
   → allow / deny / ask
-  → 保存或读取决定
-  → 执行或阻断
+  → Permission.ask → 用户 reply；决定持久化到 permission/saved.ts
+  → 执行或阻断（BlockedError / DeclinedError）
 ```
+
+API：`ask` / `assert` / `assertNotDenied` / `allows` / `reply` / `nested`（`core/src/permission.ts::Interface`）。
 
 源码：
 
 ```text
 core/src/permission.ts
+core/src/permission/policy.ts      # fromRules / isActionDenied
 core/src/permission/saved.ts
 core/src/permission/sql.ts
-core/src/policy.ts
+core/src/managed-policy.ts         # 受管策略（旧稿的 core/src/policy.ts 不存在）
 ```
 
 ### 8.4 Bash、Process 和 PTY
 
-OpenCode 把三种执行场景分开：
+> 标题词 **bash 已改名 `shell`**（旧名在 tip 与基线都不再是工具名）。OpenCode 把三种执行场景分开：
 
 | 场景 | 模块 | 用途 |
 |---|---|---|
-| 普通命令 | `tool/bash.ts`、`process.ts` | 测试、构建、脚本 |
-| 交互终端 | `pty/` | REPL、开发服务器、需要终端的程序 |
-| 外部服务 | MCP/Plugin | 独立能力和进程边界 |
+| 普通命令 | `tool/plugin/shell.ts` + `shell/`（capture/parse/permissions/result/select） | 测试、构建、脚本；支持后台与完成通知 |
+| 交互终端 | `pty/` + `persistent-pty/`（daemon）+ `packages/process-daemon`（Rust，portable-pty） | REPL、开发服务器、需要终端的程序 |
+| 外部服务 | MCP / Plugin | 独立能力和进程边界 |
+
+旧稿引用的 `core/src/process.ts` 不存在。
 
 ---
 
@@ -983,28 +1148,31 @@ OpenCode 把三种执行场景分开：
 Skill = 文本化 SOP / 规则 / 工作流
 ```
 
-Skill 可以改变思考流程，但不能直接新增任意工具能力；完整正文通过 `skill` 工具懒加载。
+Skill 可以改变思考流程，但不能直接新增任意工具能力；完整正文通过 `skill` 工具懒加载（`tool/plugin/skill.ts`）。发现：`skill/discovery.ts` + config 插件 `config/plugin/skill.ts`；MCP 提供的 skill 走 `plugin/mcp-skill.ts`（flag `mcp_skills`）。
 
 ### 9.2 Plugin
 
 Plugin 在主进程内加载，常见能力：
 
 ```text
-注册自定义 Tool
-注册 Hook
-修改 system/messages/headers/params
-注册 Command
-注册 Provider
-注册 Skill
-订阅 Event
+注册 Tool（ctx.tool.transform → editor.add）
+注册/修改 Agent、Provider、MCP、Command、Skill（ctx.<域>.transform）
+修改 system/messages/headers/params（session/tool hooks）
+订阅 Event；触发 Hook（hooks.trigger("session","experimental.idle") 等）
+注册 automation / push / artifact / mcp 等 experimental 域
 ```
 
-源码：
+源码与形状分层（**四种以上 API 形状，别混**）：
 
 ```text
-core/src/plugin/
-packages/plugin/src/
+Core Effect 插件：define({id, effect})        # packages/plugin/src/effect/plugin.ts::define
+promise 插件：   define({id, setup})          # packages/plugin/src/promise/plugin.ts::define
+TUI 插件：       define(Definition)           # packages/plugin/src/tui/plugin.ts:12
+GUI 插件：       define(...)                  # packages/plugin/src/gui/plugin.ts:78,89,98
+Rust ABI 2.0：   packages/cli-rs/docs/plugins.md
 ```
+
+内置插件清单与内建表见 [PLUGINS.md](./PLUGINS.md)；加载与编排在 `plugin/host.ts` + `plugin/supervisor.ts`，内建注册表在 `plugin/internal.ts::list`。
 
 同进程插件的优点是低延迟，缺点是插件异常可能影响主进程。
 
@@ -1013,14 +1181,16 @@ packages/plugin/src/
 MCP Server 是独立进程或远程服务：
 
 ```text
-读取配置
-  → spawn / connect
+读取配置（config/plugin/mcp.ts）
+  → spawn / connect（mcp/stdio.ts、mcp/client.ts）
   → initialize
   → listTools
-  → convertMcpTool
-  → 注册到 ToolRegistry
-  → tool call 转 JSON-RPC
+  → McpTool（core/src/tool/mcp.ts）把工具转成 Core 工具（名字含 server 命名空间）
+  → editor.add 进 Tool service
+  → tool call 转 JSON-RPC（权限 hook 包住）
 ```
+
+**韧性子系统**（窗口内成体系，flag `mcp_resilience`）：掉线保留工具、按需重连（退避 `BACKOFF_MS=1s` → `MAX_BACKOFF_MS=10s`）、按 `savedKey` 缓存工具清单（`SAVED_PREFIX="mcp/tools/"`、TTL 30 天）、凭据切换丢弃陈旧工具、事件订阅时复活、连接池共享。源码：`mcp/resilience.ts`、`mcp/pool.ts`、`mcp/connection.ts`、`mcp/target.ts`、`mcp/errors.ts`、`mcp/event-stream.ts`；开关点 `mcp/index.ts:537`。
 
 MCP 的优势是进程隔离和跨语言；MCP 不会自动把数据注入上下文，Agent 仍然要主动调用工具。
 
@@ -1031,59 +1201,67 @@ MCP 的优势是进程隔离和跨语言；MCP 不会自动把数据注入上下
 | 主要作用 | 约束思考流程 | 扩展主进程 Runtime | 提供外部工具/服务 |
 | 是否新增 Tool | 否 | 是 | 是，作为代理 Tool |
 | 运行边界 | 文本加载 | Core 同进程 | 独立进程/远程 |
-| 是否有 Hook | 否 | 是 | 由 Core Hook 包围代理调用 |
-| 故障隔离 | 不涉及 | 弱 | 强 |
+| 是否有 Hook | 否 | 是（同时可触发 hook） | 由 Core Hook 包围代理调用 |
+| 故障隔离 | 不涉及 | 弱 | 强（韧性子系统兜底） |
+| 能否带 Skill | — | 是 | 是（`mcp_skills`） |
 
 ---
 
 ## 10. Steer、Queue、Abort
 
+> 标题词 **Abort 已改名 interrupt**；下文用现行名。
+
 ### 10.1 它们不是两个普通内存队列
 
 ```text
-steer / queue = session_input 表中的 delivery 类型
+steer / queue = session_inbox 表的 delivery 列（Schema.Literals(["steer","queue"])）
 wake           = 唤醒调度，不消费消息
-promote        = 在安全边界将输入推广到 History
+plan/reach     = 边界规划：决定这一圈取 steer、取控制项、还是允许取一条排队 prompt
+promote        = 在边界把输入推广到 History（发 session.inbox.delivered）
 ```
+
+`Delivery` 的语义由 schema 注释定义：**steer delivers before the agent's next model call, even mid-work**；**queue waits until the agent finishes its current work, then delivers one queued item at a time**；发送默认是 **steer**（`session/prompt.ts:31`、`session/session.ts:178`）。
 
 ### 10.2 Queue
 
-`queue` 在当前 Provider Turn 完成或安全边界到达后处理：
-
 ```text
 用户输入
-  → INSERT delivery=queue
-  → 当前 Turn 继续
-  → 当前 Turn settle
-  → promoteNextQueued()
+  → admit（delivery=queue）
+  → 当前 Turn 继续（turn 内 reach="steer" → plan 返回 Parked，不动它）
+  → Turn 收尾后边界 reach="input"
+  → plan → Promote{[queued]} → promote("input")
   → 新的 UserTurn / Provider Turn
 ```
 
-### 10.3 Steer
+旧稿的两个「promote 函数」名都不存在（基线也没有，见 README 术语对照）。规划是纯函数 `plan(pending, reach)`（`session/inbox.ts::plan`），取用是 `SessionInbox.promote`（`::promote`）。
 
-`steer` 用于改变当前任务方向，优先于 queue：
+### 10.3 Steer
 
 ```text
 用户输入
-  → INSERT delivery=steer
-  → 当前工具执行完成
-  → promoteSteers()
-  → 下一次 Provider request 立刻看到
+  → admit（delivery=steer）或 session.inbox.update 把 queue 改成 steer
+  → 当前工具执行完成（不在 tool 半道）
+  → 边界 plan 命中 → promote("steer")
+  → 下一次 runStep 的 load 立刻带上
 ```
 
-它不会粗暴中断正在执行的同步工具；安全边界通常是工具 settle 或下一次 Provider 请求前。
+它不会粗暴中断正在执行的同步工具。tip 另在 projector 加了 `queue → steer` 的守卫（`session/inbox.ts::projectDeliveryChanged`）。
 
 ### 10.4 Abort
 
-Abort 主要是运行控制信号：
+现行术语与 API 都是 **interrupt**（旧稿标题保留 `Abort` 以便对照）：
 
 ```text
-abort request
-  → execution/coordinator 感知
-  → 中止或拒绝继续运行
-  → 记录状态/event
-  → Session 回到可恢复/终止状态
+session.interrupt（HTTP，带 ?resume）
+  → Session.interrupt（Effect.uninterruptible 包裹）
+  → SessionExecution.interrupt（进程内句柄；idle 时是 no-op）
+  → RunCoordinator.interrupt(reason)         # reason: "user" | "shutdown"
+  → 工具 fiber interrupt（TOOLS_INTERRUPTED / STEP_INTERRUPTED）
+  → retireWakes()：用户 interrupt 时收回未消费的 wake_on_restart 行
+  → resume=true 时重新规划边界，必要时 wake(“steer”)
 ```
+
+锚点：`packages/server/src/handlers/session.ts:624`、`session/session.ts::interrupt`、`session/execution.ts::interrupt`、`session/run-coordinator.ts::interrupt`、`session/inbox.ts::retireWakes`。面向模型的工具是 **`interrupt`**（`tool/plugin/session-interrupt.ts`，在 `full_codemode` 下注册），它会连带停掉后台命令与子 Agent。
 
 ### 10.5 优先级
 
@@ -1091,7 +1269,8 @@ abort request
 steer > queue
 ```
 
-原因：steer 是对当前工作方向的纠偏，queue 是后续待办。二者仍然通过同一持久化 inbox 统一管理。
+原因：steer 是对当前工作方向的纠偏，queue 是后续待办。二者仍然通过同一持久化 inbox 统一管理；`plan` 先扫 steer，没有 steer 才看队列头。重启唤醒语义另有一列：`session_inbox.wake_on_restart`（migration `20261201211559_inbox_wake_on_restart.ts`），决定崩溃重启后哪些 pending 行会重新 wake。
+
 
 ---
 
@@ -1103,33 +1282,37 @@ steer > queue
 
 | 层 | 是什么 |
 |----|--------|
-| **契约** | `AgentV2.Info`（`packages/schema/src/agent.ts`）：`id`、`mode`、`system`、`permissions`、`model`、`steps` |
-| **注册表** | `AgentV2.Service`（`packages/core/src/agent.ts`）：Location 级 `Map<id, Info>` |
-| **会话状态** | `session.agent` 列 + `session.next.agent.switched` 事件（非 Execution 内 `activeAgentId` Map） |
-| **执行** | `runTurnAttempt` → `agents.select(session.agent)` → `tools.materialize(permissions)` → `llm.stream` |
+| **契约** | `Agent.Info`（`packages/schema/src/agent.ts::Info`）：`id`、`name`、`mode`、`system`、`instructions`、`permissions`、`model`、`steps`、`hidden`、`color`、`request` |
+| **注册表** | `Agent.Service`（`packages/core/src/agent.ts`）：Location 级 `Map<ID, Info>`；API 是 `get / resolve / select / list`（**没有 `default()`、没有 `all()`**） |
+| **会话状态** | `session_v2.agent` 列 + `SessionEvent.AgentSelected`（wire type **`session.agent.selected`**）；不是 Execution 内的 `activeAgentId` Map |
+| **执行** | `SessionContext.select` → `agents.select(session.agent)` → `Tool.snapshot(policy, …)` → 下一次 Step 生效 |
 
-内置 Profile 由 **`plugin/agent.ts`** 种子化，**`config-agent`** 插件从 `agent(s)/**/*.md` 合并覆盖。
+`instructions` 可以是字符串（作为该 Agent 的指令引入，core 会告诉模型何时停止生效），也可以是 `{selected, unselected}` 两段原文（选中时发 `selected`，切走时发一次 `unselected`）——Plan 模式正是靠它进出。
+
+内置 Profile 由 **`plugin/agent.ts`**（`opencode.agent`）种子化，**`opencode.plan`**（`plugin/plan.ts`）补 `plan`，**`opencode.config.agent`**（`config/plugin/agent.ts`）从 `agent(s)/**/*.md`、`mode(s)/*.md` 合并覆盖（markdown 的 `name` frontmatter 可覆盖显示名）。
 
 ### 11.2 三种协作语义（勿混）
 
 | 机制 | 隔离 | 入口 |
 |------|------|------|
-| **Agent 切换** | 同 Session、同历史 | 改 `session.agent`（UI/API/`plan_exit`） |
-| **`task` 委派** | **子 Session**（`parent_id`） | `packages/opencode/src/tool/task.ts`，`subagent_type` |
-| **Plan 模式** | 同 Session，Profile=`plan` | 计划文件 `.opencode/plans/*.md` + `plan_exit`；**无** `plan.create` 工具族 |
+| **Agent 切换** | 同 Session、同历史 | `session.switchAgent`（API/UI）→ `AgentSelected` 事件；**只在安全边界生效** |
+| **`subagent` 委派** | **子 Session**（`session_v2.parent_id`） | `subagent` 工具（`tool/plugin/subagent.ts`），参数名是 **`agent`**（不是 `subagent_type`）；**一律后台** |
+| **Plan 模式** | 同 Session，Profile = `plan` | 选 `plan` Agent；计划文件写 **`~/.opencode/plan/`**；**无** `plan_exit` / `plan.create` 工具族 |
 
 ### 11.3 内置 Profile 速查
 
-| id | mode | 要点 |
-|----|------|------|
-| `build` | primary | 默认实现；允许 `plan_enter` |
-| `plan` | primary | 默认 deny `edit`；计划路径白名单 |
-| `general` / `explore` | subagent | 供 `task` 委派 |
-| `compaction` / `title` / `summary` | primary, hidden | 系统内部 |
+| id | mode | 要点 | 锚点 |
+|----|------|------|------|
+| `build` | primary | 默认（`Agent.defaultID`）；允许 `question` | `plugin/agent.ts:56` |
+| `plan` | primary | 默认 deny `edit`；只允许 `<global.home>/.opencode/plan/*`；`instructions.selected/unselected` | `plugin/plan.ts:23-45` |
+| `general` / `explore` | subagent | 供 `subagent` 委派；`explore` 是 `deny *` + 白名单（shell/grep/glob/webfetch/websearch/read） | `plugin/agent.ts:63,74` |
+| `compaction` / `title` / `summary` | primary, hidden | 系统内部 | `plugin/agent.ts:96,102,110` |
 
 ### 11.4 权限与工具
 
-隔离靠 **Permission Ruleset → ToolRegistry.materialize**，不是第二套 Runtime。`explore` 在 Core 中对 `edit`/`write` 等显式 deny。
+隔离靠 **Permission Ruleset → `Permission.Policy.fromRules` → `Tool.snapshot` 过滤**（`session/context.ts:169-190`、`permission/policy.ts::fromRules/isActionDenied`），不是第二套 Runtime。`explore` 对 `edit`/`write` 是隐式 deny（先 `action:"*"` deny，再白名单 allow）。
+
+子 Agent 的权限 action 名也叫 `subagent`（`permission.assert({action: name, resources:[agent.id]})`）；V1 配置里的 `task` 会被映射成 `subagent`（`v1/config/migrate.ts:31`）。
 
 社区多 Agent 插件与 Core 边界见 [PLUGINS.md](./PLUGINS.md)。
 
@@ -1140,30 +1323,45 @@ steer > queue
 ### 12.1 Event 与 Projection
 
 ```text
-EventV2 = 事实流
+SessionEvent = 事实流（Event.durable / Event.ephemeral）
 Message/Part = 查询和模型上下文投影
 UI Event = 客户端观察投影
 ```
 
+事件**定义**在 `packages/schema/src/session-event.ts`（`core/src/session/event.ts` 只是 re-export）；`DurableDefinitions`（该文件 `:721`）是投影订阅的清单。`core/src/event/` 目录 **只剩 `sql.ts`**：`event` + `event_sequence` 两张表。
+
 ```mermaid
 flowchart LR
-    ACTION["admit / stream / tool / compact"] --> EVENT["EventV2"]
+    ACTION["admit / stream / tool / compact"] --> EVENT["SessionEvent"]
     EVENT --> SQL["SQLite event store"]
     EVENT --> PROJ["Projector"]
-    PROJ --> MSG["message / part / session projection"]
+    PROJ --> MSG["session_message / session_part / session_v2"]
     MSG --> HISTORY["SessionHistory"]
     HISTORY --> LLM["toLLMMessages"]
     EVENT --> UI["client event stream"]
 ```
 
+投影是**幂等**的：`bus.project(definition, projectSession)` 逐个订阅 `DurableDefinitions`（`session/projector.ts:937`）；inbox 的投递/取消在投影内删行 + 插消息（`session/inbox.ts::projectDelivered/projectCancelled`）。
+
+常用 wire type（不是旧稿的 `PromptAdmitted` / `Prompted` / `session.next.agent.switched`——这三个在 tip 与基线都 0 命中）：
+
+| 事件 | wire type |
+|---|---|
+| `SessionEvent.InboxEnqueued` | `session.inbox.enqueued` |
+| `SessionEvent.InboxDelivered` | `session.inbox.delivered` |
+| `SessionEvent.InboxCancelled` | `session.inbox.cancelled` |
+| `SessionEvent.InboxDeliveryChanged` | `session.inbox.delivery.changed` |
+| `SessionEvent.AgentSelected` | `session.agent.selected` |
+| `SessionEvent.Compaction.Started/Ended/Delta/Failed` | `session.compaction.*` |
+
 ### 12.2 崩溃语义
 
 | 阶段 | 持久化语义 |
 |---|---|
-| `admit` 成功 | 用户任务已签收，重启后可以继续处理 |
-| 工具执行中 | 可能存在未 settle 的半成品和重复执行风险 |
-| `settle` 完成 | ProviderTurn 和工具结果已经固化 |
-| `projector` 完成 | 查询历史和 UI 可以看到投影 |
+| `admit` 成功 | 用户任务已签收（`session_inbox` 行 + `session.inbox.enqueued`），重启后可以继续处理；`wake_on_restart` 决定是否自动重新 wake |
+| 工具执行中 | 可能存在未 settle 的半成品和重复执行风险（`session/execution/restart.ts` 明确 **at-least-once**） |
+| settle 完成 | Step 与工具结果已固化进 `session_message` / `session_part` |
+| projector 完成 | 查询历史和 UI 可以看到投影 |
 | Drain 崩溃 | 进程内执行句柄丢失，但持久化输入/事件仍可重新驱动 |
 
 OpenCode 的恢复更准确地说是：
@@ -1181,20 +1379,22 @@ OpenCode 的恢复更准确地说是：
 ### 13.1 API 调用边界
 
 ```text
-CLI / TUI / Desktop / Web / Slack
-  → SDK / Client
-  → Server HTTP API
+TS 客户端：CLI / TUI / Desktop / Web
+  → SDK / Client（由 protocol 的 HttpApi 生成）
+  → Server HTTP API（packages/server/src/api.ts + handlers/）
   → Core Service
+
+Rust 客户端：opencode-native（packages/cli-rs）
+  → 同一 HTTP API（不共享 Core 代码）
+  → upgrade / uninstall / plugin / serve 仍转给 TS CLI（crates/cli/src/args.rs:679）
 ```
 
 客户端负责：
 
 ```text
-提交 prompt
-订阅事件
-显示消息和 diff
-显示权限请求
-操作 Session 控制
+提交 prompt、改投递方式（session.inbox.update）、订阅事件
+显示消息和 diff、显示权限请求
+Session 控制：interrupt / revert.stage|commit|clear / switchAgent / switchModel / move / compact
 ```
 
 Core 负责：
@@ -1203,15 +1403,17 @@ Core 负责：
 准入、持久化、Drain、模型、工具、权限、投影、回滚
 ```
 
+（旧稿说的 `sessions.prompt / steer / queue / abort` 这一组名字不对：现行是 `session.prompt`、`session.inbox.update`（改 delivery）、`session.interrupt`。）
+
 ### 13.2 客户端不拥有业务真相
 
 ```text
 UI 状态 = projection/cache
 SQLite + Event = runtime truth
-SessionRunner = execution truth
+SessionExecution / SessionRunner = execution truth
 ```
 
-这避免 TUI、Web、Desktop 各自维护不同的 Agent Loop。
+这避免 TUI、Web、Desktop、Rust CLI 各自维护不同的 Agent Loop。`@opencode/sdk` 是 **in-process host**（把 Server 的 router 在内存里跑，不开监听），不是另一套实现。
 
 ---
 
@@ -1224,26 +1426,26 @@ sequenceDiagram
     participant U as User
     participant A as App/TUI
     participant S as Server/SDK
-    participant I as SessionInput
+    participant I as SessionInbox
     participant R as Drain/Runner
-    participant C as Context
+    participant C as SessionContext
     participant L as LLM
     participant T as Code Tools
-    participant P as Process/PTY
+    participant P as Shell/PTY
     participant D as DB/Event
 
     U->>A: 修复 login 测试失败
-    A->>S: sessions.prompt
+    A->>S: session.prompt
     S->>I: admit
-    I->>D: session_input + PromptAdmitted
+    I->>D: session_inbox + session.inbox.enqueued
     I->>R: wake
-    R->>C: prepare epoch/history/rules
+    R->>C: select + load（agent / instructions / 工具快照 / 历史）
     R->>L: stream(request)
     L->>T: grep/read
     T-->>L: 文件位置和片段
-    L->>T: edit/apply_patch
+    L->>T: edit/patch
     T->>D: mutation event/part
-    L->>P: bash/PTY 测试
+    L->>P: shell/PTY 测试
     P-->>L: 预览 + 完整输出引用
     L->>T: 再次修改
     L->>P: 重跑测试
@@ -1255,31 +1457,34 @@ sequenceDiagram
 ### 14.2 完整主链路
 
 ```text
-1. Client 调用 sessions.prompt
-2. Server 转给 SessionInput.admit
-3. 输入写入 SQLite，并发布 PromptAdmitted
-4. SessionExecution.wake 唤醒 Coordinator
-5. Drain 推广 steer 或 queue
-6. History + Context Epoch 构建 Provider request
-7. LLM stream 返回文本、reasoning、tool call
-8. ToolRegistry 做 schema、permission、execute、settle
-9. 工具结果写入 Part/Event
-10. 如果需要，继续 Provider Turn
-11. 如果上下文过长，执行 Compaction 并切换 Epoch
-12. 没有 continuation 且没有 pending input 时进入 idle
+1. Client 调用 session.prompt
+2. Server handler 转给 Session.prompt → SessionPrompt.prepare
+3. SessionInbox.admit 写入 session_inbox，并发布 session.inbox.enqueued
+4. SessionExecution.wake 唤醒 RunCoordinator
+5. Drain 按 Position 起步；plan(pending, reach) 决定 Control / Promote / Parked / Empty
+6. promote 发 session.inbox.delivered；Projector 删 inbox 行并写 session_message
+7. SessionContext.select + InstructionState.prepare + context.load 装配 Provider request
+8. runStep → SessionStep.attempt：Tool.snapshot 提供 schema，permission、execute、settle
+9. 工具结果写入 session_part / event
+10. 需要时 continuation（Position.Continue{step}）继续同一 Turn
+11. 上下文接近上限：precompute 预生成摘要；到点 compact（summarize 或 native）并 publish
+12. BetweenTurns 边界跑 experimental.idle 钩子；仍无 pending → Complete（idle）
 13. Projector 和 Event stream 更新 UI
 ```
 
 ### 14.3 失败路径
 
 ```text
-模型错误       → Provider error event → retry/终止
+模型错误       → provider error 事件 → SessionRunnerRetry 重试或 StepFailedError
+输出截断       → Outcome.OutputLimit → 最多两次 continuation，第三次报 output-limit
 工具参数错误   → ToolFailure → tool result 返回给模型
-权限拒绝       → permission event → 工具不执行
-MCP 崩溃       → proxy error → 主 Session 保持运行
+权限拒绝       → BlockedError / DeclinedError → 工具不执行
+MCP 掉线       → 工具保留 + 退避重连（mcp_resilience）→ 主 Session 保持运行
 PTY 退出       → process event → Agent 观察退出码
-Context 超限   → prune/summary → 新 Epoch
-进程崩溃       → durable input/history → 重新 wake/drain
+Context 超限   → overflow 触发 compact（SHRINK_STEPS 收缩）→ 新 assistant message
+进程崩溃       → durable inbox/history → 重新 wake/drain（at-least-once）
+Location 关闭  → DrainResult.Reloaded{at} → 换实例继续
+Session 被搬走 → DrainResult.Moved{at}
 ```
 
 ---
@@ -1292,22 +1497,23 @@ Context 超限   → prune/summary → 新 Epoch
 |---|---|---|
 | Core Native Tool | Core 进程内 | 异常可能影响主进程，但统一可记录 |
 | Plugin | Core 进程内 | 插件异常可能影响主进程 |
-| MCP Server | 外部进程/远程 | 主要影响该工具调用 |
-| Provider | 网络外部系统 | 产生 Provider error，可重试或终止 |
-| PTY/Process | 子进程 | 记录退出码和输出 |
+| MCP Server | 外部进程/远程 | 主要影响该工具调用；韧性子系统可保留工具并重连 |
+| Provider | 网络外部系统 | 产生 provider error，可重试或终止 |
+| PTY/Process | 子进程（`process-daemon`） | 记录退出码和输出 |
+| Code Mode 脚本 | Core 进程内（psychoscript 解释器） | 工具调用仍走同一 permission 管线 |
 
 ### 15.2 代码安全的最小闭环
 
 ```text
-路径约束
-  + Permission
+路径约束（filesystem/ + external_directory 权限）
+  + Permission（permission/ + managed-policy.ts）
   + Snapshot
-  + Tool Output 限制
+  + Tool Output 限制（tool-output.ts）
   + Event/Part 审计
   + Revert
 ```
 
-OpenCode 不是完整 OS 沙箱；它主要通过 Permission、受保护路径、进程边界、快照和工具约束降低风险。
+OpenCode 不是完整 OS 沙箱；它主要通过 Permission、受保护路径、进程边界、快照和工具约束降低风险。Code Mode 是**受限执行**（工具调用被解释器中介），不是新的权限旁路。
 
 ---
 
@@ -1316,12 +1522,16 @@ OpenCode 不是完整 OS 沙箱；它主要通过 Permission、受保护路径�
 ### 16.1 推荐源码阅读顺序
 
 ```text
-packages/server/src/api.ts
-  → packages/core/src/session/input.ts
+packages/server/src/handlers/session.ts
+  → packages/core/src/session/session.ts
+  → packages/core/src/session/inbox.ts
+  → packages/core/src/session/execution.ts
   → packages/core/src/session/run-coordinator.ts
+  → packages/core/src/session/runner/index.ts
   → packages/core/src/session/runner/llm.ts
-  → packages/core/src/session/history.ts
-  → packages/core/src/tool/registry.ts
+  → packages/core/src/session/runner/step.ts
+  → packages/core/src/session/context.ts
+  → packages/core/src/tool.ts
   → packages/core/src/permission.ts
   → packages/core/src/session/projector.ts
 ```
@@ -1329,12 +1539,14 @@ packages/server/src/api.ts
 然后补读：
 
 ```text
-代码修改：tool/read.ts → edit.ts → apply-patch.ts → bash.ts → snapshot.ts → revert.ts
-上下文：system-context/ → reference/ → skill/ → context-epoch.ts
-扩展：plugin/ → packages/plugin/ → MCP 配置与客户端
-多 Agent：agent.ts → config/agent.ts → task/agent_switch/plan 工具
-客户端：server → client → sdk → tui/app/desktop
+代码修改：tool/plugin/read.ts → edit.ts → patch.ts → shell.ts → snapshot.ts → session/revert.ts
+上下文：instructions/ → reference/ → skill/ → session/{system-prompt,cwd-instructions,instruction-state}.ts
+扩展：plugin/ → packages/plugin/ → mcp/ → MCP 配置
+多 Agent：core/agent.ts → plugin/{agent,plan}.ts → tool/plugin/subagent.ts → session/subagent-depth.ts
+客户端：server → client/sdk → tui/app/desktop；Rust 侧 packages/cli-rs
 ```
+
+（旧稿路线里的 `session/input.ts`、`tool/registry.ts`、`session/context-epoch.ts`、`system-context/`、`task/agent_switch/plan 工具` 都已不存在。）
 
 ### 16.2 原有文档如何归并
 
@@ -1342,17 +1554,18 @@ packages/server/src/api.ts
 
 | 文档 | 处理方式 |
 |---|---|
-| `ARCHITECTURE.md` | 唯一主文档，按模块和流程去重后的阅读入口 |
+| `ARCHITECTURE.md` | 唯一主文档，按模块和流程去重后的阅读入口（**符号层已按基线重写**） |
 | `ARCHITECTURE_PART1.md` | 保留原始源码推导，作为历史/细节材料；不再作为总入口 |
 | `ARCHITECTURE_PART2.md` | 保留 Context/Tool 专题细节 |
 | `ARCHITECTURE_ATLAS.md` | 保留全维度对照、OpenManus 对照和 Code-native 设计专题 |
-| `PACKAGE_MAP.md` | 保留包级源码清单，本文已抽取主线 |
+| `PACKAGE_MAP.md` | 保留包级源码清单，本文已抽取主线（**其包名/scope 已过期**） |
 | `SYSTEM_ARCHITECTURE.md` | 保留早期整体架构导读 |
 | `MODULES_AND_INTERACTIONS.md` | 保留模块交互细节 |
 | `RUNTIME_FLOWS.md` | 保留逐流程时序 |
 | `SESSION_AND_CONTEXT.md` | 保留 steer/queue/Context 专题 |
-| `AGENT_AND_MULTI_AGENT.md` | Agent 抽象、plan、task、主子 Session（独立专题） |
-| `PLUGINS.md` | 官方生态插件表 + Core 内置插件 |
+| `AGENT_AND_MULTI_AGENT.md` | Agent 抽象、plan、子 Session（独立专题） |
+| `PLUGINS.md` | 内置插件表（可再生成）+ 生态说明 |
+| `CHANGES_2026-12.md` | **失效点与术语对照的权威清单**；读旧分卷前先对照它 |
 | 本文附录 B | 作为 OpenCode Plugin 生态扩展专题，不与 Core 混写 |
 
 旧文档不会删除，因此原始内容不会丢失；重复概念只在本文主线中出现一次，专题文档用于查询源码细节。
@@ -1364,14 +1577,15 @@ packages/server/src/api.ts
 | 项 | 说明 |
 |----|------|
 | **职责** | 对外 HTTP/Embedded API；**不**实现 Drain、**不**直接调 Provider |
-| **Server** | 路由、`sessions.*`、`project.*`、PTY、文件 → 调 Core Service |
-| **Client / SDK** | 生成类型、Effect client；CLI/TUI/Desktop 唯一协议入口 |
-| **边界** | 客户端只：创建 Session、prompt、steer/queue/abort、订阅事件 |
-| **源码** | `packages/server/src/api.ts`, `packages/client/`, `packages/sdk/` |
+| **Server** | `api.ts`（`makeDefaultApi`）+ `handlers/`（`session.ts` 等）+ `routes.ts` + 中间件；调 Core Service |
+| **Protocol** | `packages/protocol/src/groups/*`：按域分组（session / agent / automation / machine / flag / event…） |
+| **Client / SDK** | `client` = 从 Effect `HttpApi` 生成的私有目标；`sdk` = in-process host（Promise + Effect） |
+| **边界** | 客户端只：创建 Session、prompt、改 delivery、interrupt、订阅事件 |
+| **源码** | `packages/server/src/`, `packages/client/`, `packages/sdk/`, `packages/protocol/src/` |
 | **深潜** | §13、「PACKAGE_MAP §2.2」（见下文同卷分节） |
 
 ```text
-TUI / CLI / Web → SDK → Client → Server → Core
+TUI / CLI / Web / opencode-native → SDK / HTTP → Server → Core
 ```
 
 ---
@@ -1380,12 +1594,13 @@ TUI / CLI / Web → SDK → Client → Server → Core
 
 | 项 | 说明 |
 |----|------|
-| **职责** | 请求进入系统的边界：校验、生成 input id、写 Event/SQLite、唤醒 Drain |
-| **核心 API** | `SessionInput.admit`, `promoteSteers`, `promoteNextQueued` |
-| **steer vs queue** | steer 打断当前 turn 注入；queue 顺序排队 → §10 |
-| **持久语义** | `promoted_seq` 推广到 History，正常消费不 DELETE |
-| **源码** | `session/input.ts` |
-| **深潜** | §5.2、「SESSION_AND_CONTEXT」（见下文同卷分节） |
+| **职责** | 请求进入系统的边界：校验、装配消息、写 inbox 行 + Event、唤醒 Drain |
+| **核心 API** | `SessionInbox.admit`（`session/inbox.ts:193`）、纯函数 `plan(pending, reach)`（`:522`）、`promote(scope)`（`:631`）、`steer` / `queue` / `cancel` |
+| **条目类型** | `user` / `synthetic` / `compaction` / `move`（`packages/schema/src/session-inbox.ts::Item`） |
+| **steer vs queue** | steer 在下次模型调用前送达（即使正在干活）；queue 等当前活完成后一次一条 |
+| **持久语义** | 消费 = 投影 `session.inbox.delivered` 时 **删除 inbox 行**并插入 `session_message`；`enqueued_seq` 排序，`wake_on_restart` 决定重启是否自动 wake |
+| **源码** | `session/inbox.ts`、`session/prompt.ts`、`session/sql.ts::SessionInboxTable` |
+| **深潜** | §5.2、§10、「SESSION_AND_CONTEXT」（见下文同卷分节） |
 
 ---
 
@@ -1393,19 +1608,22 @@ TUI / CLI / Web → SDK → Client → Server → Core
 
 | 项 | 说明 |
 |----|------|
-| **Session** | 持久身份：history 投影、parent/child、status、与 Location 绑定 |
-| **SessionExecution** | 进程内执行句柄：`wake`、合并重复 wake |
-| **Drain** | 消费 inbox → 启动 Provider Turn → 处理 steer/queue/abort → idle |
-| **RunCoordinator** | 单 Session 本地 Drain 所有权，防止并发双 Drain |
-| **源码** | `session/run-coordinator.ts`, `session/store.ts`, `session/status.ts` |
+| **Session** | 持久身份：history 投影、parent/child、与 Location 绑定、`time_busy`；门面 `session.ts`（prompt/interrupt/switchAgent/…） |
+| **SessionExecution** | 进程内执行句柄：`wake`（合并重复唤醒）、`interrupt`、`awaitIdle` |
+| **Drain** | `SessionRunner.drain`：边界规划 → Control / Promote / idle → Step |
+| **RunCoordinator** | 单 Session 本地 Drain 所有权，防止并发双 Drain；持有 `interruption` 原因 |
+| **源码** | `session/run-coordinator.ts`、`session/execution.ts`、`session/execution/restart.ts`、`session/store.ts` |
 | **深潜** | §6、「RUNTIME_FLOWS」（见下文同卷分节） |
 
 ```mermaid
 flowchart LR
-    INPUT[input.ts] --> COORD[run-coordinator]
-    COORD --> DRAIN[Drain loop]
-    DRAIN --> RUNNER[runner/llm.ts]
+    INBOX[inbox.ts] --> COORD[run-coordinator.ts]
+    COORD --> EXEC[execution.ts]
+    EXEC --> DRAIN[runner/llm.ts drain]
+    DRAIN --> STEP[runner/step.ts]
 ```
+
+（旧稿写的 `session/status.ts` 不存在。）
 
 ---
 
@@ -1413,12 +1631,12 @@ flowchart LR
 
 | 项 | 说明 |
 |----|------|
-| **职责** | 组装 Provider 消息、`@opencode-ai/llm.stream`、流式 part、tool call settle、决定是否续跑 |
+| **职责** | 装配 Provider 消息、stream、流式 part、tool call settle、决定是否续跑 |
 | **≠** | 一次 HTTP 请求（工具后可多轮 stream） |
-| **Core** | `session/runner/llm.ts`, `runner/to-llm-message.ts` |
-| **LLM 包** | Provider 路由、schema 规范化、认证、usage |
-| **源码** | `packages/llm/src/route/`, `packages/llm/src/providers/` |
-| **深潜** | §6、「ARCHITECTURE_PART1 §6」（见下文同卷分节） |
+| **Core** | `session/runner/llm.ts`（drain/advanceToStep/runStep）、`runner/step.ts`（attempt/Outcome）、`runner/publish-stream-event.ts`、`runner/to-llm-message.ts` |
+| **ai 包** | `@opencode/ai`（原 `llm`）：route/、providers/、schema、usage、错误；Core 侧走 `@opencode/ai/effect` |
+| **源码** | `packages/ai/src/route/`, `packages/ai/src/providers/` |
+| **深潜** | §6.2、「ARCHITECTURE_PART1 §6」（见下文同卷分节） |
 
 ---
 
@@ -1426,12 +1644,13 @@ flowchart LR
 
 | 项 | 说明 |
 |----|------|
-| **History** | 从 SQLite 投影构建模型可见对话 |
-| **Context Epoch** | 系统基线不可变；变更通过中途 system 消息 / epoch 边界 |
-| **Compaction** | prune + summary，控制 token；可在 Agent loop 内触发 |
-| **三态** | 持久化 message/part ≠ Runner 内存累积 ≠ `toLLMMessages()` |
-| **源码** | `session/history.ts`, `session/context-epoch.ts`, `session/compaction.ts`, `system-context/` |
-| **深潜** | §7、「ARCHITECTURE_PART2」（见下文同卷分节）、[diagrams/opencode-compaction.workflow.html](./diagrams/opencode-compaction.workflow.html) |
+| **History** | 从 SQLite 投影构建模型可见对话（`history.ts::entriesForRunner/preview`），按 `instruction_state.epoch_start` 过滤旧 instructions 公告 |
+| **系统上下文** | instruction baseline：`instruction_entry` / `instruction_blob` / `instruction_state`；`InstructionState.prepare/epochStart/advanceEpoch` |
+| **装配** | `SessionContext.select`（agent + instructions + 工具快照）与 `load`（model + 历史）两阶段 |
+| **Compaction** | `due` → `calculateCeiling` → `splitConversation(keepID)` → `summarize` 或 `compactNatively` → `publish`；另有 `precompute` 后台预压缩 |
+| **三态** | 持久化 message/part ≠ Step 流式内存态 ≠ `toLLMMessages()` |
+| **源码** | `session/history.ts`、`session/instruction-state.ts`、`session/context.ts`、`session/compaction.ts`、`session/recent-text.ts` |
+| **深潜** | §7、「ARCHITECTURE_PART2」（见下文同卷分节）、[diagrams/opencode-compaction.workflow.html](./diagrams/opencode-compaction.workflow.html)（**该图待重生成**） |
 
 ---
 
@@ -1439,12 +1658,16 @@ flowchart LR
 
 | 项 | 说明 |
 |----|------|
-| **ToolRegistry** | 内置 read/edit/patch/bash/grep/glob/task… + Plugin + MCP 代理 |
-| **Permission** | allow / deny / ask；持久化用户决定 |
-| **Snapshot / Revert** | 变更前捕获；`revert` 对齐磁盘与历史 |
-| **代码 Agent 链** | read → edit/apply_patch → bash → git → snapshot |
-| **源码** | `tool/registry.ts`, `tool/builtins.ts`, `permission.ts`, `snapshot.ts`, `session/revert.ts` |
-| **深潜** | §8、§4.2、[diagrams/opencode-tool-pipeline.dataflow.html](./diagrams/opencode-tool-pipeline.dataflow.html) |
+| **Tool service** | `Tool.Service`（`tool.ts`）：注册 `editor.add` / `editor.namespace`；生效集 `snapshot(policy, options)`；执行 `execute` |
+| **内置工具** | `tool/plugin/*.ts`（tip 24 个注册文件）：read/write/edit/patch/glob/grep/shell/question/todowrite/skill/subagent/… |
+| **Code Mode** | `codemode/` + `codemode/tool.ts`：模型可见工具 `execute`；`agent()` / `llm()` durable（flag `codemode_agents`） |
+| **Permission** | allow / deny / ask；`ask/assert/assertNotDenied/allows/reply`；持久化用户决定 |
+| **Snapshot / Revert** | Step 开始 fork 捕获；`SessionRevert.stage/commit/clear` 对齐磁盘与历史 |
+| **代码 Agent 链** | read → edit/patch → shell → git → snapshot |
+| **源码** | `tool.ts`、`tool/plugin/`、`tool/mcp.ts`、`permission.ts`、`snapshot.ts`、`session/revert.ts` |
+| **深潜** | §8、§4.2、[diagrams/opencode-tool-pipeline.dataflow.html](./diagrams/opencode-tool-pipeline.dataflow.html)（**该图待重生成**） |
+
+（旧稿写的 `tool/registry.ts`、`tool/builtins.ts` 不存在。）
 
 ---
 
@@ -1452,11 +1675,11 @@ flowchart LR
 
 | 项 | 说明 |
 |----|------|
-| **EventV2** | 事实日志：广播、审计、投影源 |
-| **Projector** | Event → message/part 幂等投影 |
-| **SQLite** | session、message、part、event、permission、session_input… |
-| **恢复** | 重启后从 DB 重建 History，Drain 重新 wake |
-| **源码** | `event/`, `session/projector.ts`, `database/` |
+| **事件定义** | `packages/schema/src/session-event.ts`（`Event.durable` / `Event.ephemeral`；`DurableDefinitions`）；`core/src/session/event.ts` 仅 re-export |
+| **Projector** | Event → `session_message` / `session_part` / `session_v2` 幂等投影（`bus.project`） |
+| **SQLite** | `session_v2`、`session_message`、`session_part`、`session_inbox`、`instruction_*`、`blob*`、`event`、`event_sequence`、`automation`、`job`、`machine`、`space` |
+| **恢复** | 重启后从 DB 重建 History，Drain 重新 wake（at-least-once） |
+| **源码** | `event/sql.ts`、`session/projector.ts`、`database/`（含 `v1-migration.bun.ts`） |
 | **深潜** | §12、「ARCHITECTURE_PART1 §3 ER」（见下文同卷分节） |
 
 ---
@@ -1465,12 +1688,13 @@ flowchart LR
 
 | 能力 | 进程 | 能否新增 Tool | 崩溃影响 |
 |------|------|---------------|----------|
-| **Skill** | Core 扫描 `SKILL.md` | ❌ 仅文本 SOP | 低 |
+| **Skill** | Core 扫描 `SKILL.md`（或 `<name>.md`） | ❌ 仅文本 SOP | 低 |
 | **TS Plugin** | 主进程同仓 | ✅ Hook + Plugin Tool | 插件异常可拖垮主进程 |
-| **MCP** | 子进程 JSON-RPC | ✅ 代理 Tool | MCP 挂不影响 Core |
+| **MCP** | 子进程 JSON-RPC | ✅ 代理 Tool（可带 skills） | MCP 挂不影响 Core（韧性子系统） |
 
-| 源码 | `skill/`, `plugin/host.ts`, MCP 配置于 `config/` |
-| **深潜** | §9、「ARCHITECTURE_PART2」（见下文同卷分节） |
+| 源码 | `skill/`, `plugin/host.ts`, `plugin/supervisor.ts`, `plugin/internal.ts`, MCP 配置于 `config/plugin/mcp.ts` + `mcp/` |
+|---|---|
+| **深潜** | §9、[PLUGINS.md](./PLUGINS.md)、「ARCHITECTURE_PART2」（见下文同卷分节） |
 
 ---
 
@@ -1478,11 +1702,15 @@ flowchart LR
 
 | 项 | 说明 |
 |----|------|
-| **职责** | 合并 `opencode.json`、Provider、Agent、Tool、MCP、Compaction、LSP |
+| **职责** | 合并 `opencode.json(c)`（`config/discovery.ts::names`）、Provider、Agent、Tool、MCP、Plugin、Compaction、Shell、Formatter、Watcher |
+| **规范化** | `config/normalize.ts`：把不支持的键显式报出来（如 `compaction.prune`、顶层 `subagent_depth`） |
 | **Agent Profile** | `build` / `plan` / `general` / `explore` / `compaction` / `title` / `summary` — **配置而非另一套引擎** |
-| **切换** | `agent_switch` 工具、Plan 模式、子 Session |
-| **源码** | `config/config.ts`, `config/agent.ts`, `agent.ts` |
+| **切换** | `session.switchAgent`（UI/API）、`subagent` 委派；**没有** `agent_switch` 工具 |
+| **配置 schema** | `packages/schema/src/config.ts` + `config/{agent,compaction,experimental,flag,…}.ts` |
+| **源码** | `config/`、`config/plugin/`、`plugin/agent.ts`、`agent.ts` |
 | **深潜** | §11、[AGENT_AND_MULTI_AGENT.md](./AGENT_AND_MULTI_AGENT.md) |
+
+（旧稿写的 `config/config.ts`、`config/agent.ts` 不存在。）
 
 ---
 
@@ -1490,11 +1718,12 @@ flowchart LR
 
 | 项 | 说明 |
 |----|------|
-| **Location** | 目录作用域；Session 绑定 |
-| **Project** | 元数据、配置、多 Session |
-| **Repository / Worktree** | Git 状态、diff、隔离工作树 |
-| **与普通 Agent 差异** | cwd 是可持久化、可 revert 的运行时状态 |
-| **源码** | `location.ts`, `project/`, `repository.ts`, `git.ts` |
+| **Location** | 目录作用域（`@opencode/Location`）；Session 绑定；Location 级服务容器 `location-services.ts` |
+| **Project** | 元数据、配置、多 Session（`project/`） |
+| **Repository / Worktree** | Git 状态、diff、隔离工作树（`repository.ts`、`repository-cache.ts`、`worktree/`、`vcs/`） |
+| **移动** | inbox 控制项 `move` → `DrainResult.Moved{at}`；工具面 `opencode_session_move` |
+| **与普通 Agent 差异** | cwd 是可持久化、可 revert 的运行时状态（`session/cwd.ts`、`cwd-store.ts`） |
+| **源码** | `location.ts`, `project/`, `repository.ts`, `git.ts`, `worktree/`, `machine/` |
 | **深潜** | §4、「PACKAGE_MAP §3」（见下文同卷分节） |
 
 ---
@@ -1504,11 +1733,12 @@ flowchart LR
 | 模型 | 机制 | 适用场景 |
 |------|------|----------|
 | **单 Session + build** | 默认编码 Agent | 日常改代码 |
-| **plan Profile** | 只读/规划向工具集 | 先方案后 build |
-| **子 Session / task** | 委派 explore、general | 并行探索、子任务 |
+| **plan Profile** | 只读/规划向工具集 + 路径白名单 | 先方案后 build |
+| **子 Session / subagent** | 委派 explore、general；**一律后台**，`<background-result>` 回投 | 并行探索、子任务 |
+| **Code Mode `agent()` / `llm()`** | 脚本内 durable 起子 Agent / 单次模型调用 | 一脚本 fan-out 再汇总 |
 | **compaction Agent** | 隐藏服务 Profile | 上下文压缩 |
 | **title / summary** | 隐藏内部 Agent | 会话元数据 |
-| **Queue / Steer** | inbox 优先级 | 中途改指令 |
+| **Queue / Steer** | inbox `delivery` + 边界规划 | 中途改指令 |
 | **OMO（插件）** | Plugin 编排 Ralph/Team | 非 Core，见附录 A |
 
 **不是** MetaGPT 式 `watch/cause_by` 多 Role 公司轮。
@@ -1519,18 +1749,19 @@ flowchart LR
 
 | 你想搞懂… | 读 |
 |-----------|-----|
-| admit / drain / turn | §0.3、§5–§6 |
+| admit / drain / step | §0.3、§5–§6 |
 | steer vs queue | §10、「SESSION_AND_CONTEXT」（见下文同卷分节） |
-| Context Epoch | §7、§21、「ARCHITECTURE_PART2」（见下文同卷分节） |
-| Compaction 算法 | 「ARCHITECTURE_PART1」（见下文同卷分节）、§21 |
-| Tool settle | §6、§22、「RUNTIME_FLOWS」（见下文同卷分节） |
+| 系统上下文（旧稿 Epoch） | §7、§21、「ARCHITECTURE_PART2」（见下文同卷分节） |
+| Compaction 算法 | §7.3、§21、「ARCHITECTURE_PART1」（见下文同卷分节，**其 Phase1 Prune 从未存在**） |
+| Tool settle | §6、§8、§22、「RUNTIME_FLOWS」（见下文同卷分节） |
 | Agent Profile 列表 | §11、§25、「MODULES §9」（见下文同卷分节） |
-| 包依赖方向 | §2、「PACKAGE_MAP」（见下文同卷分节） |
+| 包依赖方向 | §2、「PACKAGE_MAP」（见下文同卷分节，**包名已过期**） |
 | Core 每个文件夹 | §3、「PACKAGE_MAP §3」（见下文同卷分节） |
 | 客户端不能做什么 | §13、§17 |
 | Event 投影 | §12、§23 |
 | 与 Codex/Pi 对照 | 「README」（见下文同卷分节） |
 | 全维度矩阵 | 「ARCHITECTURE_ATLAS」（见下文同卷分节） |
+| 哪些旧说法已失效 | [CHANGES_2026-12.md](./CHANGES_2026-12.md) §3 |
 
 ---
 
@@ -1541,35 +1772,36 @@ flowchart LR
 | **30 分钟** | §0 + §1 + §5–§6 + §28 |
 | **2 小时** | 本章 §17–§27 模块表 + §14 E2E |
 | **半天** | COMPLETE + 「ARCHITECTURE_PART1」（见下文同卷分节） ER/Compaction |
-| **改 core** | §16 源码顺序 → `opencode/CONTEXT.md`、`specs/v2/` |
-| **只查包边界** | 「PACKAGE_MAP」（见下文同卷分节） |
+| **改 core** | §16 源码顺序 → 上游 [`specs/v2/README.md`](../../opencode/specs/v2/README.md)（其 `## Authority` 表按关注点指定 protocol / schema / core 归属）。注意上游 `CONTEXT.md` 早在 `4e74f77e44`（2026-07-13，**早于本文基线 `ee0e614221`**）就被删除，此后不存在术语表文件 |
+| **只查包边界** | §2（**不要**直接读 PACKAGE_MAP 分卷的包表） |
 
 ### 29.1 文档归并（与 §16 一致）
 
 | 文档 | 角色 |
 |------|------|
 | **ARCHITECTURE.md** | 总控：导航 + 主线 + §17–§30 |
-| ARCHITECTURE_PART1 | ER、Compaction 算法、类图 |
-| ARCHITECTURE_PART2 | Epoch、Tool、持久化专题 |
+| ARCHITECTURE_PART1 | ER、Compaction 算法、类图（符号已过期，检索用） |
+| ARCHITECTURE_PART2 | 上下文、Tool、持久化专题（符号已过期） |
 | ARCHITECTURE_ATLAS | 维度矩阵、对照 |
-| MODULES / RUNTIME_FLOWS / SESSION_AND_CONTEXT | 交互与时序专文 |
+| MODULES / RUNTIME_FLOWS / SESSION_AND_CONTEXT | 交互与时序专文（符号已过期） |
 | SYSTEM_ARCHITECTURE | 早期总览（保留） |
+| CHANGES_2026-12 | 失效点清单与术语对照 |
 
 ---
 
 ## 30. Archify 图解索引
 
-| 图 | 文件 |
-|----|------|
-| 运行时栈 | [opencode-runtime-stack.architecture.html](./diagrams/opencode-runtime-stack.architecture.html) |
-| 双 Loop | [opencode-dual-loop.workflow.html](./diagrams/opencode-dual-loop.workflow.html) |
-| E2E prompt | [opencode-e2e-prompt.sequence.html](./diagrams/opencode-e2e-prompt.sequence.html) |
-| Session 生命周期 | [opencode-session-lifecycle.lifecycle.html](./diagrams/opencode-session-lifecycle.lifecycle.html) |
-| Compaction | [opencode-compaction.workflow.html](./diagrams/opencode-compaction.workflow.html) |
-| Queue / Steer | [opencode-queue-steer.workflow.html](./diagrams/opencode-queue-steer.workflow.html) |
-| Tool 管线 | [opencode-tool-pipeline.dataflow.html](./diagrams/opencode-tool-pipeline.dataflow.html) |
-| 多 Agent | [opencode-multi-agent.architecture.html](./diagrams/opencode-multi-agent.architecture.html) |
-| 冷启动 | [opencode-cold-start.workflow.html](./diagrams/opencode-cold-start.workflow.html) |
+| 图 | 文件 | 状态 |
+|----|------|------|
+| 运行时栈 | [opencode-runtime-stack.architecture.html](./diagrams/opencode-runtime-stack.architecture.html) | **待重生成**（含旧术语节点） |
+| 双 Loop | [opencode-dual-loop.workflow.html](./diagrams/opencode-dual-loop.workflow.html) | 待复核 |
+| E2E prompt | [opencode-e2e-prompt.sequence.html](./diagrams/opencode-e2e-prompt.sequence.html) | **待重生成** |
+| Session 生命周期 | [opencode-session-lifecycle.lifecycle.html](./diagrams/opencode-session-lifecycle.lifecycle.html) | 可用 |
+| Compaction | [opencode-compaction.workflow.html](./diagrams/opencode-compaction.workflow.html) | **待重生成** |
+| Queue / Steer | [opencode-queue-steer.workflow.html](./diagrams/opencode-queue-steer.workflow.html) | **待重生成** |
+| Tool 管线 | [opencode-tool-pipeline.dataflow.html](./diagrams/opencode-tool-pipeline.dataflow.html) | **待重生成** |
+| 多 Agent | [opencode-multi-agent.architecture.html](./diagrams/opencode-multi-agent.architecture.html) | 待复核（缺「一律后台」语义） |
+| 冷启动 | [opencode-cold-start.workflow.html](./diagrams/opencode-cold-start.workflow.html) | **待重生成** |
 
 ---
 
@@ -1578,10 +1810,10 @@ flowchart LR
 | 习惯 | OpenCode 对应 |
 |------|----------------|
 | §0 导航 + 索引表 | 本章 §0.2 |
-| 双/三层 Loop 表 | §0.3（admit / Drain / Turn） |
-| 分模块源码锚点 | §17–§26 |
+| 双/三层 Loop 表 | §0.3（admit / Drain / Step） |
+| 分模块源码锚点 | §17–§26（锚点用 `文件::符号`，不写行号） |
 | 概念交叉索引 | §28 |
-| Prompt 手册 | `system-context/`、`reference/`、各 Profile instruction（未单列全文，见 Part2 / config） |
+| Prompt 手册 | `instructions/`、`reference/`、各 Profile `instructions`（未单列全文） |
 | 多卷 Part | PART1 / PART2 / ATLAS |
 
 ---
@@ -1609,6 +1841,8 @@ OMO 使用 OpenCode Plugin / Hook / Tool / MCP 扩展点
 OMO 自己实现后台 Agent、任务状态和循环
 Core 只提供 Session、Tool、Event、Permission 等基础能力
 ```
+
+注意：Core 自基线起 **子 Agent 本身已一律后台**（`subagent` 工具 + `job` + `<background-result>` 回投），OMO 的「后台」卖点需要重新定位。
 
 因此应区分：
 

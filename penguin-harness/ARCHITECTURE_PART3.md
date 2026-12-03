@@ -34,7 +34,7 @@
 |------|------|
 | 在 Web 包实现第二套 ReAct | 行为必须以 core 为准 |
 | 用 SQLite 存对话正文 | Trace JSONL 才是 resume 真源 |
-| 提供 DSH 式 `setFactory` 换 loop | 产品选择固定 ContextEngine |
+提供 DSH 式 `setFactory` 换 loop | 有插件机制，但 loop 不可替换（tip 全仓 `setFactory`/`LoopFactory` 0 命中） |
 | 把 Desktop 做成另一份数据根默认 | 同源 `PENGUIN_HOME`，避免「装了应用却丢历史」的心智分裂 |
 
 ### 0.3 分层一句话
@@ -56,24 +56,41 @@
 |------|--------|--------------|--------------|
 | **`@prismshadow/penguin-core`** | 引擎与 SDK：Agent/Session/Engine/Env/Trace | library spine | 多用户 HTTP 服务 |
 | **`@prismshadow/penguin-server`** | Hono + SQLite：Web Human 后端 | BFF | 第二套引擎 |
-| **`@prismshadow/penguin-web`** | React SPA：订 OmniMessage 渲染 | 前端 | 业务状态真源 |
+| **`@prismshadow/penguin-web`** | React SPA：订 AmspRecord 渲染 | 前端 | 业务状态真源 |
 | **`@prismshadow/penguin-cli`** | `penguin` bin：终端 Human + 拉起 web/server | CLI | 单独的数据格式 |
-| **`@prismshadow/penguin-skills`** | 内置 SKILL.md 库 | content pack | 运行时插件宿主 |
+| **`@prismshadow/amsp`** | 协议信封本体：`records/` + `markers/`（PRFC-0018） | wire protocol 包 | 引擎 |
+| **`@prismshadow/mmsp`**（外部 npm 包，不在本仓） | 厂商协议网关；旧名 `@prismshadow/agenthub` 已废（改名 `290aa75f5` (#917)）。core/server/cli 依赖 `^0.5.12` | LLM SDK 路由器 | 本仓源码——**其内部形状（`UniMessage`/`UniEvent`）未验证** |
+| **`@prismshadow/skills`** | SKILL.md 的解析/校验库（`packages/skills/src/format.ts`） | linter/parser | 内容库：**包内 0 个 SKILL.md**；29 个全在根 `plugins/`。旧名 `penguin-skills` 已没了 |
+| **`library/*`** | 20 个领域包：contracts + implementations，server 组合它们 | domain packages | 能 import server 的层——`pnpm-workspace.yaml:2-6` 明写单向 |
+| **`plugins/*`** | 仓库根 21 个插件目录（goal / plan / sandbox-* / task-manager …）；沙箱后端也是插件 | content packs | harness 本体（`pnpm-workspace.yaml:7-13`：平台 bundle 不带它们的代码） |
 | **`PENGUIN_HOME`** | 数据根 env | `XDG_DATA_HOME` 类角色 | 安装目录（bin 在 `~/.penguin` 其它处） |
 
 ### 1.2 仓库树（部署视角）
 
 ```text
 penguin-harness/
-└── packages/
-    ├── core/       @prismshadow/penguin-core      ← 引擎与 SDK
-    ├── cli/        @prismshadow/penguin-cli       ← bin: penguin
-    ├── server/     @prismshadow/penguin-server    ← HTTP + SSE + SQLite
-    ├── web/        @prismshadow/penguin-web       ← SPA
-    ├── desktop/    @prismshadow/penguin-desktop   ← Electron 壳
-    ├── skills/     @prismshadow/penguin-skills    ← 内置 Skill 库
-    ├── docs/       @prismshadow/penguin-docs      ← 官方文档站内容
-    └── landing/    @prismshadow/penguin-landing   ← 官网落地页
+├── packages/            ← 16 个（实测 `ls packages/`）
+│   ├── core/            @prismshadow/penguin-core      ← 引擎与 SDK
+│   ├── amsp/            @prismshadow/amsp              ← AmspRecord 协议包
+│   ├── cli/             @prismshadow/penguin-cli       ← bin: penguin
+│   ├── server/          @prismshadow/penguin-server    ← HTTP + SSE + SQLite 组合根
+│   ├── web/             @prismshadow/penguin-web       ← SPA
+│   ├── web-plugin/      @prismshadow/penguin-web-plugin ← 插件 Web 半边的运行时
+│   ├── desktop/         @prismshadow/penguin-desktop   ← Electron 壳
+│   ├── ui/              @prismshadow/penguin-ui        ← 共享 UI 组件（按源码消费）
+│   ├── ui-gallery/      @prismshadow/penguin-ui-gallery
+│   ├── a2ui/            @prismshadow/a2ui
+│   ├── theme-pack/      @prismshadow/penguin-theme-pack
+│   ├── browser-extension/ @prismshadow/penguin-browser-extension
+│   ├── hmr/             @prismshadow/penguin-hmr
+│   ├── skills/          @prismshadow/skills            ← SKILL.md 解析/校验库
+│   ├── docs/            @prismshadow/penguin-docs      ← 官方文档站内容
+│   └── landing/         @prismshadow/penguin-landing   ← 官网落地页
+├── library/             ← 20 个领域包（agent agent-api auth cli db http machine
+│                          messaging model observability organization plugin project
+│                          sandbox session setting terminal trace workbench workspace）
+└── plugins/             ← 21 个插件目录（不在 packages/：平台 bundle 不携带其代码，
+                           自包含打包见 scripts/build-plugins.mjs）
 ```
 
 官方 architecture 文档的分层图与上表一致（概念对齐 `packages/docs/content/architecture.zh.md`）。
@@ -82,11 +99,13 @@ penguin-harness/
 
 | 包 | **拥有** | **不拥有** | 允许依赖 | **禁止渗入** |
 |----|----------|------------|----------|--------------|
-| **core** | ContextEngine、OmniMessage、LLM/Env 接口、Agent/Session、State 路径、Trace Writer/resume、Goal/Subagent/Compaction 组装 | 多用户鉴权、React、Electron、产品级用量报表 UI | `@prismshadow/agenthub`、`penguin-skills` | `server`/`web`/`desktop` 反向依赖 |
-| **skills** | 库内 `skills/*/SKILL.md` 与分组清单 | 已安装态；执行引擎 | （无 penguin 运行时依赖） | import core 引擎去「跑 Skill」 |
-| **cli** | 终端 I/O、`--approve`、子命令（chat/run/config/web/server…） | ReAct 实现；SQLite schema | core、server、skills、agenthub | 在 CLI 里复制一套 Trace 格式 |
-| **server** | HTTP/SSE、鉴权、Session 锁（409）、调度、SQLite 索引/用量、把 ApproveFn 接到 API | ContextEngine 源码分叉 | core、skills | 把对话正文只写 DB 不写 Trace |
-| **web** | 按 OmniMessage 渲染、审批 UI、模型/Skill 管理页、Trace 视图 | 本地直接 `session.run` 当生产路径（生产走 Server） | **协议/目录面**：`penguin-core` 的 omnimessage、markers、model-catalog 等 | import `ContextEngine` / `Environment.executeTool` 抄近路改行为 |
+| **core** | ContextEngine、LLM/Env 接口、Agent/Session、State 路径、Trace Writer/resume、Subagent/Compaction、hook 运行点（`core/src/hooks/`：stop / pre_tool_use / user_prompt） | 协议信封定义（外提成 `@prismshadow/amsp`）、Goal（在 `goal` 插件）、多用户鉴权、React、Electron | `@prismshadow/amsp`、`@prismshadow/mmsp`（`^0.5.12`，`packages/core/package.json`） | `server`/`web`/`desktop` 反向依赖 |
+| **skills**（`@prismshadow/skills`） | SKILL.md 的格式解析与校验（`src/format.ts`、`src/index.ts`） | 任何 SKILL.md 内容本体（0 个）；已安装态；执行引擎 | （无 penguin 运行时依赖） | import core 引擎去「跑 Skill」 |
+| **amsp**（`@prismshadow/amsp`） | `AmspRecord` / `AmspRecordType` / `AmspPayload` / `StopReason`（四值）与 markers | 引擎行为 | （无 penguin 依赖） | 把引擎逻辑塞进协议包 |
+| **library/***（20 包） | 领域 contracts + implementations（agent/auth/db/http/machine/messaging/model/organization/plugin/session/terminal/trace/workbench/workspace…） | 组合根（那是 server） | core、amsp、mmsp、彼此 | import server——`pnpm-workspace.yaml:2-6` 的单向纪律 |
+| **cli** | 终端 I/O、`--approve`、子命令贡献表（`packages/cli/src/cli-modules.ts`：命令来自 `CliCommandsModule.commands`，**构建期**生成，运行时不加载插件代码 L31） | ReAct 实现；SQLite schema | `a2ui`、`mmsp`、`penguin-core`、`penguin-server`（`package.json`） | 在 CLI 里复制一套 Trace 格式 |
+| **server** | HTTP/SSE 组合根、鉴权、Session 锁（409）、调度、SQLite 索引/用量、把 ApproveFn 接到 API、goal 事件映射（`runtime/goal-events.ts`、`goal-plugin.ts`） | 领域逻辑本体（拆进 `library/*`）、ContextEngine 源码分叉 | `a2ui`、`amsp`、`mmsp`、`penguin-core`（`package.json`），加 `library/*` | 把对话正文只写 DB 不写 Trace |
+| **web** | 按 AmspRecord 渲染、审批 UI、模型/Skill 管理页、Trace 视图 | 本地直接 `session.run` 当生产路径（生产走 Server） | **协议/目录面**：`penguin-amsp` 的 records、markers 与 `penguin-server` 的 model-catalog 等 | import `ContextEngine` / `Environment.executeTool` 抄近路改行为 |
 | **desktop** | Electron 壳、进程托管、可复用本机 server | 独立数据语义 | cli、core、server | 默认另起一套 `PENGUIN_HOME` 而不文档化 |
 | **docs** | 官方中英文档 | 学习向中文长文（那是 `doc-sn/`） | — | 与 core 行为矛盾而不改源码 |
 | **landing** | 营销页 | 引擎 | — | — |
@@ -95,20 +114,23 @@ penguin-harness/
 
 | 包 | 依赖的 penguin / prism 包 |
 |----|---------------------------|
-| core | agenthub, penguin-skills |
-| cli | agenthub, penguin-core, penguin-server, penguin-skills |
-| server | penguin-core, penguin-skills |
-| web | penguin-core（主要用于 **类型与纯函数**：omnimessage / markers / model-catalog） |
-| desktop | penguin-cli, penguin-core, penguin-server |
-| skills / docs / landing | 无 penguin 运行时依赖 |
+| core | `@prismshadow/amsp`、`@prismshadow/mmsp` |
+| server | `@prismshadow/a2ui`、`amsp`、`mmsp`、`penguin-core` |
+| cli | `@prismshadow/a2ui`、`mmsp`、`penguin-core`、`penguin-server` |
+| web | `amsp`、`penguin-core`、`penguin-library-{auth,messaging,observability,plugin,setting}`、`penguin-ui`、`penguin-web-plugin` |
+| desktop | 无 penguin 运行时依赖（Electron 壳托管进程） |
+| docs / landing | `penguin-ui` |
+| ui-gallery | `penguin-library-auth`、`penguin-ui` |
+| hmr / theme-pack | `penguin-core` |
+| amsp / skills / a2ui / ui / web-plugin / browser-extension | 无 penguin 运行时依赖 |
 
 ```text
-skills ──► (被 core state 安装时读取)
-core   ──► agenthub
-cli    ──► core, server, skills
-server ──► core, skills
-web    ──► core（协议面）──HTTP/SSE──► server ──► core
-desktop──► cli / server / core
+amsp   ◄── core ◄── server ◄── cli（cli 也直接 ◄── mmsp）
+                                ▲
+core   ──► mmsp（外部网关）      web ──► amsp/core 协议面 + library/*（web 半边）──HTTP/SSE──► server
+library/* ──► core / amsp；**永不 import server**（pnpm-workspace.yaml:2-6）
+plugins/*  ──► 只被清单引用（ifaces.json），构建期接线；harness 不依赖它们
+desktop ──► 托管 cli / server 进程（package.json 无 penguin 运行时依赖）
 ```
 
 **依赖规则（纪律）**：
@@ -121,7 +143,7 @@ desktop──► cli / server / core
 ### 1.5 各包职责散文
 
 **core**  
-改 ReAct、改工具收尾、改 resume、改 Goal 协议、改压缩——都在这里。对外稳定面是 `createAgent` / `Session.run` / OmniMessage。内部目录直觉：`engine/`、`environment/`、`goal/`、`llm/`、`omnimessage/`、`state/`、`trace/`、`session.ts`、`agent.ts`、`interfaces.ts`。
+改 ReAct、改工具收尾、改 resume、改 hook 运行点、改压缩——都在这里。core 里没有 Goal 协议（那在 `plugins/goal/`）。
 
 **cli**  
 进程内嵌入 core：适合 CI、无 UI 自动化、本地调试。`penguin web` / `penguin server` 负责拉起常驻面。审批四种模式见 PART2 §7。
@@ -152,7 +174,7 @@ docs = 产品说明权威；doc-sn = 学习向中文架构长文（本系列）�
 |------|--------------|--------------|------|
 | **SDK** | 直接 `createAgent` → `createSession` → `session.run` | core 公开 API | 依赖 server 才能跑单机脚本（除非你真要多用户） |
 | **CLI** | 进程内 core；旗标注入 ApproveFn | 同上 + 子命令改 Project/拉起 server | 在 CLI 维护第二份「会话 DB」当真源 |
-| **Web** | HTTP 输入/审批 + SSE OmniMessage | Server API；core 协议模块 | 浏览器内 `new Environment` 跑生产任务 |
+| **Web** | HTTP 输入/审批 + SSE AmspRecord | Server API；core 协议模块 | 浏览器内 `new Environment` 跑生产任务 |
 | **Desktop** | 托管/复用 server（或等价本地桥） | 与 Web 相同的数据根与 API | 静默使用另一 data root 导致「历史失踪」 |
 
 ### 2.2 CLI 流（写入归属）
@@ -173,7 +195,7 @@ Goal 模式下 `run`：仅目标完成时退出码 0（产品约定，以 CLI �
 ```text
 浏览器 Web SPA
   │  HTTP：Prompt / 人工审批决策 / 配置 CRUD
-  │  SSE：OmniMessage 流
+  │  SSE：AmspRecord 流
   ▼
 Server (Hono)
   │  鉴权、Session 锁、把请求变成 session.run / approve
@@ -208,7 +230,7 @@ PENGUIN_HOME 文件层（Agent State + Trace + scratchpad…）
 const agent = await createAgent({ agentId: "default_agent" });
 const session = await agent.createSession({ workspaceDir: process.cwd() });
 for await (const msg of session.run([userText("...")], { approve, signal })) {
-  // 渲染 OmniMessage
+  // 渲染 AmspRecord
 }
 ```
 
@@ -218,7 +240,7 @@ SDK 调用方与 CLI 一样站在 Human 边界上：只认 `run` 的入出，不
 
 生产代码常见模式（示例路径）：
 
-- `@prismshadow/penguin-core/omnimessage` — 类型与谓词  
+- `@prismshadow/penguin-amsp/src/records` — 类型与谓词  
 - `@prismshadow/penguin-core/markers` — `[use_skills]` 等块  
 - `@prismshadow/penguin-core/model-catalog` — 展示与分组  
 
@@ -234,7 +256,7 @@ SDK 调用方与 CLI 一样站在 Human 边界上：只认 `run` 的入出，不
 
 ### 3.1 根解析
 
-```17:25:packages/core/src/state/paths.ts
+```packages/core/src/state/paths.ts::resolveRoot  L22-32
 /**
  * Resolves the local data root directory.
  * Prefers the `PENGUIN_HOME` environment variable, otherwise falls back to `~/.penguin/data`
@@ -242,7 +264,9 @@ SDK 调用方与 CLI 一样站在 Human 边界上：只认 `run` 的入出，不
  * `data/` subdir kept separate from the installer's binaries under `~/.penguin`).
  */
 export function resolveRoot(): string {
-  return process.env.PENGUIN_HOME ?? path.join(os.homedir(), ".penguin", "data");
+  if (process.env.PENGUIN_HOME !== undefined) return process.env.PENGUIN_HOME;
+  const base = installedWindowsDataLocation();
+  return base ? path.join(base, "data") : path.join(os.homedir(), ".penguin", "data");
 }
 ```
 
@@ -331,12 +355,12 @@ export function resolveRoot(): string {
 | Trace 分片 | 完整可重放历史（含事件） | 用户密码哈希 | 丢文件 ≈ 丢该上下文段 |
 | SQLite `sessions` | 列表元数据、标题等索引字段 | 模型逐字输出权威 | 丢行可扫描磁盘重建（视实现） |
 | SQLite `usage_records` | 聚合成本 | 工具 stdout 全文 | 报表空洞，对话仍在 |
-| SQLite `goal_state` | UI 读的 goal 运行态 | 取代 GOAL.yaml 协议 | UI 不准；模型信箱仍在 YAML |
+| ~~SQLite `goal_state`~~ | （**已被迁移删除**：`library/db/src/migrations/steps/2026-09-02-drop-goal-state.ts`，0.2.9→0.2.10；goal 运行态现由 scratchpad 里的 `GOAL.json` + 流事件承载，见 `runtime/goal-events.ts` 注释） | — | — |
 | SQLite `trace_files` | 加速列目录 | 断言磁盘不存在 | 注释要求 miss 时 reconcile，禁止假 404 |
 
 ### 4.3 schema 文件头（权威表述）
 
-```1:13:packages/server/src/db/schema.ts
+```library/db/src/schema.ts::(文件头) SQLite 只做索引  L1-13
 /**
  * SQLite table-creation SQL.
  *
@@ -354,7 +378,7 @@ export function resolveRoot(): string {
 
 `trace_files` 表注释（派生缓存纪律）：
 
-```131:131:packages/server/src/db/schema.ts
+```library/db/src/schema.ts::trace_files 表注释  L276-276
 CREATE TABLE IF NOT EXISTS trace_files (       -- DERIVED CACHE of the on-disk Trace tree (services/trace-index.ts): the directories stay the single source of truth, every row is rebuildable from disk, and a row is never authority for absence — consumers reconcile + retry on a miss, so a stale index costs one extra scan, never a false 404
 ```
 
@@ -368,7 +392,7 @@ CREATE TABLE IF NOT EXISTS trace_files (       -- DERIVED CACHE of the on-disk T
 | `sessions` | Session 索引 |
 | `usage_records` / `error_records` | 成本与错误 |
 | `schedule_state` | 调度运行态（文件是声明意图） |
-| `goal_state` | Goal UI 态 |
+| ~~`goal_state`~~ | 已删（migration `2026-09-02-drop-goal-state`）；goal 态回到 `GOAL.json` 文件 + 事件 |
 | `ui_prefs` / `server_settings` | UI 与管理员设置 |
 | `trace_files` / `trace_sessions` | Trace 树派生缓存 |
 
@@ -404,9 +428,9 @@ CREATE TABLE IF NOT EXISTS trace_files (       -- DERIVED CACHE of the on-disk T
 | | **PenguinHarness** | **DeepSeek Harness（典型心智）** |
 |--|--------------------|----------------------------------|
 | 定位 | Agent 构建与自进化产品（Skill/Benchmark/Snapshot） | 可逆、可插拔的 harness 外壳 |
-| 扩展 | **无**插件运行时；Skill 文件 + MCP + 配置 | Cordis：**一切皆插件** |
+| 扩展 | **有**插件运行时：npm 包 + 生成的 `ifaces.json`，贡献 7 个数据槽（见 §5.2）；但槽是**内容**，不是代码钩子链 | Cordis：**一切皆插件**，含 loop |
 | 主循环 | `ContextEngine` **固定**在 core | 默认可替换的 loop 插件 / waterfall |
-| 消息 | OmniMessage 一币三用 | SessionEvent + deriveMessages 投影 |
+| 消息 | AmspRecord 一币三用 | SessionEvent + deriveMessages 投影 |
 | 插话 | `session.steer` → `[user_steering]` | Inbox 桶 + splice/claim |
 | 真源 | Trace JSONL | 事件日志（与插件态交织程度更高） |
 | Web 端口 | **7364** | 文档示例常见 **3080**（勿混记） |
@@ -415,24 +439,24 @@ CREATE TABLE IF NOT EXISTS trace_files (       -- DERIVED CACHE of the on-disk T
 
 | DSH 概念 | Penguin 近似 | **明确不存在 / 不要硬套** |
 |----------|--------------|---------------------------|
-| Cordis 插件 | — | **无**插件运行时 |
+| Cordis 插件 | **确有插件机制**：插件 = npm 包，清单是 `package.json`（keyword `penguin-plugin`，21 个插件目录里 20 个带）+ 构建生成的 `ifaces.json`（`core/src/plugin/package-json.ts:6`）；PRFC-0003 | 没有 `plugin.json`（全仓 0 命中）；没有运行时代码钩子链——**CLI 不在运行时加载插件代码**（`packages/cli/src/cli-modules.ts:31`） |
 | Profile / Bundle / patch 组装 | `createAgent` + 可编辑 `agent_state/` | 无 Bundle 安装层 |
-| Loop 插件 / `setFactory` | 固定 `ContextEngine` | 换循环 = 源码级 / fork |
+| Loop 插件 / `setFactory` | 固定 `ContextEngine`；插件只能贡献内容（cards/skills/hooks/mcpServers/workbenches/features/deps，`core/src/plugin/contributions.ts:27-35`）与 hook 进程（stdin/stdout JSON，`core/src/hooks/script-hook.ts:4`「Session never loads plugin code into its own…」） | 换循环 = 源码级 / fork |
 | Waterfall（`next()` 链） | — | 无合并扩展 waterfall |
-| SessionEvent | OmniMessage（含 event 类 payload） | 不是「再 derive 一层 messages 才喂模型」的主叙事 |
-| deriveMessages | GenerativeModel/AgentHub 边界转换 | 引擎热路径不维护第二套私有 UI 模型 |
+| SessionEvent | AmspRecord（含 event 类 payload） | 不是「再 derive 一层 messages 才喂模型」的主叙事 |
+| deriveMessages | GenerativeModel/MMSP 边界转换 | 引擎热路径不维护第二套私有 UI 模型 |
 | Inbox splice/claim | `steer` + carry-over | **无**持久 Inbox 事件类型 |
-| Skill 插件包 | `SKILL.md` 文件 | 无 skill provider 插件树（有文件库） |
-| 工具随插件集膨胀 | 极简 9 内置 + MCP | 不把「多工具」当核心卖点 |
+| Skill 插件包 | `SKILL.md` 文件，且随插件的 `skills` 槽分发（根 `plugins/` 下 29 个） | 无 skill provider 运行时树；也没有内容包 `packages/skills`（那只是解析库） |
+| 工具随插件集膨胀 | 极简 **7** 内置工厂（`environment/tools/registry.ts::BUILTIN_TOOL_FACTORIES` L39-47：read/edit/write/exec/input/run_subagent/input_subagent）+ MCP；扩展面走 MCP/插件 | 不把「多工具」当核心卖点 |
 | 远程 BFF / Typert 等 | server HTTP API（更窄） | 无对等大型 API 生成栈 |
 
 ### 5.3 散文：为什么「没有插件」不是残缺
 
-把领域知识放进 `SKILL.md`，把执行放进工具/MCP，把编排留在固定引擎——调试栈更浅：出问题先看 Trace 与 `runTurn`，而不是先猜哪个 plugin 改写了 loop。代价：不能在不改 core 的前提下换掉整个 ReAct。换来的是可教性、可测性与「开箱即 Agent 产品」路径（Benchmark / Snapshot / 自进化 Skill）。
+tip 上有插件机制——但插件**改不了 loop**：它贡献的是七类数据（cards/skills/hooks/mcpServers/workbenches/features/deps，`core/src/plugin/contributions.ts::LIBRARY_SLOTS` L27-35），连沙箱后端也是插件槽（`plugins/sandbox-{bwrap,dsh,seatbelt,wsl}`）。loop 侧能挂的是 **hook 进程**（`stop` / `pre_tool_use` / `user_prompt`，`core/src/hooks/`），走 stdin/stdout JSON，Session 不把插件代码装进自己进程（`core/src/hooks/script-hook.ts:4`）。于是「出问题先看 Trace 与 `runTurn`」仍然成立：插件顶多能否决一次工具调用或注入下一轮输入（goal 模式就是这么实现的，§7.1 与 04 的 S9），改不了单轮 ReAct 的算法。代价照旧：换整个 loop = 改 core。
 
 ### 5.4 散文：协议
 
-OmniMessage 让「前端渲染的那条」和「resume 读回来的那条」同构。DSH 路线里事件与模型消息的派生更灵活，也更依赖你理解 derive 规则。Penguin 用灵活性换可教性：学习成本集中在一种信封。加事件类型 = **协议变更**（引擎、Writer、Web、文档一起动）。
+AmspRecord 让「前端渲染的那条」和「resume 读回来的那条」同构。DSH 路线里事件与模型消息的派生更灵活，也更依赖你理解 derive 规则。Penguin 用灵活性换可教性：学习成本集中在一种信封。加事件类型 = **协议变更**（引擎、Writer、Web、文档一起动）。
 
 ### 5.5 散文：插话
 
@@ -446,7 +470,7 @@ OmniMessage 让「前端渲染的那条」和「resume 读回来的那条」同�
 
 ### 5.7 本节小结
 
-最大差异：无插件树、固定 ContextEngine、Skill/产品化自进化、OmniMessage + Trace 真源。端口与词汇混用是高频事故源。
+最大差异：插件只贡献内容、固定 ContextEngine（无 `setFactory`）、Skill/产品化自进化、AmspRecord + Trace 真源。端口与词汇混用是高频事故源。
 
 ---
 
@@ -460,9 +484,9 @@ OmniMessage 让「前端渲染的那条」和「resume 读回来的那条」同�
 |------|--------|---------|-------------|
 | 定位 | 最小可嵌入 agent-core | 插件平台 + 可换 Driver | 固定引擎的 Agent 产品 |
 | Loop | `runLoop` 同步跑完一段 ReAct | 常驻 Driver：wake/kick/idle | `Session.run`：一段 Task（Goal 则外环多 Task） |
-| 热路径工作集 | 常以 `AgentMessage[]` 为主 | 事件日志为真源，messages 是投影 | OmniMessage 流 + Trace；引擎持运行态 |
+| 热路径工作集 | 常以 `AgentMessage[]` 为主 | 事件日志为真源，messages 是投影 | AmspRecord 流 + Trace；引擎持运行态 |
 | 插话 | steering / followUp 内存队列 | Inbox 持久桶 | `steer` 队列（随 Task） |
-| 扩展 | 回调钩子 + Extensions | Cordis 插件 + waterfall | Skill 文件 + MCP + ApproveFn + 配置 |
+| 扩展 | 回调钩子 + Extensions | Cordis 插件 + waterfall | 插件数据槽（7 slots）+ Skill + MCP + ApproveFn + hook 进程 + 配置 |
 | 换整套循环 | 多在钩子/外层 | **一等公民** | **非目标**（改 Engine） |
 
 ### 6.2 Penguin ↔ Pi 近似翻译
@@ -497,7 +521,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 
 #### A. 加领域能力（最常见）
 
-1. 在 `packages/skills/skills/<name>/` 或直接写到某 Agent 的 `agent_state/skills/<name>/SKILL.md`。  
+1. 在根目录 `plugins/<plugin>/skills/<name>/SKILL.md`（tip 实测 29 个 SKILL.md 全在 `plugins/` 下；`packages/skills` 只是解析库）或直接写到某 Agent 的 `agent_state/skills/<name>/SKILL.md`。
 2. 填好英文 `description`（进索引）。  
 3. 正文写清步骤、边界、验收；需要时加 `reference/`。  
 4. 用对话或 `[use_skills]` 验证模型会 `read_file` 并遵循。  
@@ -542,7 +566,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 #### F. 长目标任务
 
 1. `session.run(msgs, { goal: { budget } })`。  
-2. 教模型维护 `GOAL.yaml` status。  
+2. 教模型维护 `GOAL.json` 的 `status`（goal 插件的协议文案已把这套 audit 规则写进每轮消息）。
 3. 监控 `goal_finished`。  
 
 **不要**：在 Skill 里用「无限 while」伪造成 Goal。
@@ -580,9 +604,9 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 
 | 层次 | 内容 | 可换方式 |
 |------|------|----------|
-| **固定** | ContextEngine ReAct；OmniMessage 主契约；Trace 真源地位 | 改源码 / fork |
+| **固定** | ContextEngine ReAct；AmspRecord 主契约；Trace 真源地位 | 改源码 / fork |
 | **端口** | LLM / Environment 实现 | 配置、MCP、工具集 |
-| **文件** | Skill、AGENTS.md、GOAL.yaml、system_config、schedule | 丢文件 |
+| **文件** | Skill、AGENTS.md、`GOAL.json`、system_config、schedule | 丢文件 |
 | **表面** | ApproveFn、UI、CLI | 注入回调与渲染 |
 | **外环** | Goal、Subagent、Compaction 触发 | 仍回调同一 Session/Engine |
 
@@ -599,7 +623,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 3. **四表面共数据根**：最终都落到 `session.run` 与 Trace；Web 默认 **http://127.0.0.1:7364**。  
 4. **`PENGUIN_HOME` 灵魂**：`agent_state/` + `traces/` + `.project_config.toml`；scratchpad 随 Session；vault 0600。  
 5. **Trace vs SQLite**：正文 vs 索引；`trace_files` 是派生缓存，不能假 404。  
-6. **vs DSH**：无 Cordis/Profile/Bundle/Inbox/waterfall-loop；用 Skill + 固定 Engine + OmniMessage。  
+6. **vs DSH**：无 Cordis/Profile/Bundle/Inbox/waterfall-loop；用 Skill + 固定 Engine + AmspRecord。  
 7. **vs Pi**：都偏固定内核；Penguin 更产品化（数据目录、Goal、多表面、自进化）。  
 8. **扩展**：cookbook 自上而下；反模式表当作 code review 清单。
 
@@ -613,7 +637,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 | 历史真源？ | Trace JSONL |
 | 加领域知识？ | SKILL.md |
 | 和 DSH 最大不同？ | 无插件树 + 固定引擎 |
-| 改气泡？ | web，订 OmniMessage |
+| 改气泡？ | web，订 AmspRecord |
 
 ---
 
@@ -629,7 +653,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 | 官方架构 | `packages/docs/content/architecture.zh.md` |
 | 官方数据布局 | `packages/docs/content/sessions-and-traces.zh.md` |
 
-源码入口：`packages/core/src/{agent,session,engine,environment,goal,state,trace}.ts`；Server schema：`packages/server/src/db/schema.ts`。
+源码入口：`packages/core/src/{agent,session,engine,environment,state,trace,hooks,internal}.ts`（**没有 `goal/`**——goal 在 `plugins/goal/`）；Server schema：`library/db/src/schema.ts`（旧路径 `packages/server/src/db/schema.ts` 已不存在）。
 
 
 
@@ -681,8 +705,8 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 ## §12 补遗：从「改需求」反查包
 
 ```text
-改 OmniMessage 字段
-  → core/omnimessage + Writer 兼容 + web 渲染 + docs
+改 AmspRecord 字段
+  → amsp/src/records + Writer 兼容 + web 渲染 + docs
   → 视作协议版本变更
 
 改默认系统 Prompt 模板
@@ -702,9 +726,9 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 
 ### 12.1 包职责再压缩成四句
 
-1. **core**：让 OmniMessage 正确地流、存、恢复。  
+1. **core**：让 AmspRecord 正确地流、存、恢复。  
 2. **server**：让多人安全地调用 core，并把索引做快。  
-3. **web/desktop**：让人看见并操作 OmniMessage。  
+3. **web/desktop**：让人看见并操作 AmspRecord。  
 4. **skills/docs**：让人（与模型）学会怎么用。
 
 ---
@@ -720,7 +744,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 | Environment | PART2；本章依赖规则 |
 | Trace / Writer | §4 |
 | Skill | PART2；本章 cookbook A |
-| Goal | PART2；§4 goal_state vs YAML |
+| Goal | PART2；§4 `GOAL.json` 与 goal hook（`goal_state` 表已删） |
 | ApproveFn | PART2；§2 CLI/Web |
 | Project / Vault | §3 |
 
@@ -760,7 +784,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 |----|--------|
 | core | Engine、Env、Goal、resume、compaction、skills 安装…（无网络单测为主，e2e 另册） |
 | server | HTTP 鉴权、锁、索引对账 |
-| web | 渲染 OmniMessage、markers 解析、与 catalog 对齐 |
+| web | 渲染 AmspRecord、markers 解析、与 catalog 对齐 |
 | cli | 审批模式、子命令解析 |
 
 不要在 web 测试里「模拟一整套 ReAct」冒充 core 覆盖。
@@ -783,7 +807,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 | 存储 | 宜权限 | 谁读进模型上下文 |
 |------|--------|------------------|
 | `.vault.toml` | 0600 | **键名**可进 Prompt；**值**不进 |
-| `.project_config.toml` api_key | 0600 | 不进对话；进 AgentHub 客户端 |
+| `.project_config.toml` api_key | 0600 | 不进对话；进 MMSP 客户端 |
 | 环境变量 | OS 级 | 不进对话 |
 
 ### 16.3 反模式
@@ -801,10 +825,10 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 | 你想找… | 在 Penguin 做… | 停做… |
 |---------|----------------|-------|
 | `cordis.yml` | `system_config.yaml` + 文件树 | 找插件清单 |
-| 换 loop 插件 | 接受固定 Engine 或 fork | setFactory |
+| 换 loop 插件 | 接受固定 Engine 或 fork（**没有** `setFactory`；插件只贡献数据槽 + hook 进程） | setFactory |
 | Inbox | `steer` / 新 `run` | splice 表 |
 | Bundle | 拷贝 agent_state 或 Snapshot | patch bundle |
-| deriveMessages 调试 | 直接读 OmniMessage / Trace | 找投影中间层 |
+| deriveMessages 调试 | 直接读 AmspRecord / Trace | 找投影中间层 |
 | 3080 | **7364** | 混端口 |
 
 迁移功能时逐项打勾；打不勾的项说明该功能在 Penguin **故意不存在**。
@@ -817,11 +841,11 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 
 | | Pi（典型） | Penguin |
 |--|------------|---------|
-| 跑循环时主结构 | 内存 `AgentMessage[]` 推进 | Engine 状态 + 对流式 OmniMessage |
+| 跑循环时主结构 | 内存 `AgentMessage[]` 推进 | Engine 状态 + 对流式 AmspRecord |
 | 持久化 | harness Session 树/JSONL（层可选） | **产品强制** Trace 真源 |
-| 喂模型 | 常 `convertToLlm` 在边界 | GenerativeModel/AgentHub 转换 |
+| 喂模型 | 常 `convertToLlm` 在边界 | GenerativeModel/MMSP 转换 |
 
-对照一句：Pi 常是「消息数组是工作集，Session 是可选/分层存储」；Penguin 是「OmniMessage 贯穿流/存/调度，Trace 是恢复合同」。
+对照一句：Pi 常是「消息数组是工作集，Session 是可选/分层存储」；Penguin 是「AmspRecord 贯穿流/存/调度，Trace 是恢复合同」。
 
 ### 18.2 扩展差异
 
@@ -867,11 +891,11 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 | 接 Jira MCP | agent_state yaml | mcpServers | web 直连 Jira 当工具真源 |
 | 只读演示 | cli/server | approve=read-only/deny-all | 改工具 permission 绕过 |
 | 夜间巡检 | schedule toml + server | schedule/*.toml | 在 DB 造「假调度文件」 |
-| 换 DeepSeek→本地 vLLM | project config | client_type/base_url/context_window | 改 AgentHub 调用方拼串 |
-| 长科研目标 | Goal | run + GOAL.yaml | 单 Task 里手动 while |
+| 换 DeepSeek→本地 vLLM | project config | client_type/base_url/context_window | 改 MMSP 调用方拼串 |
+| 长科研目标 | 装 `goal` 插件 | `POST /tasks` 带 `goal:{budget}`（没装 → 409） | 单 Task 里手动 while |
 | 并行调研 | Subagent | run_subagent | 深度帽设无穷 |
 | 上下文爆了 | compaction | system_config / compact() | 手工删 JSONL 半截 |
-| 美化气泡 | web | omni 渲染组件 | 改 payload 语义「图省事」 |
+| 美化气泡 | web | amsp 渲染组件（`packages/web/src/lib/amsp/`） | 改 payload 语义「图省事」 |
 | 多租户 | server | auth + members | 共享同一 Trace 目录不隔离 |
 
 ---
@@ -912,15 +936,17 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 | 目录/文件 | 职责 |
 |-----------|------|
 | `agent.ts` | createAgent、Session 工厂、SubagentRunner、createLLM |
-| `session.ts` | Human 边界、ensureReady、Goal 分流、compact |
+| `session.ts` | Human 边界、ensureReady、命令策略包装（`run` 里 `withCommandPolicy`）、compact——**没有 Goal 分流** |
 | `engine/context-engine.ts` | ReAct、steer、compaction |
 | `environment/` | executeTool、MCP、builtin tools |
-| `goal/` | GOAL.yaml、runGoalLoop |
+| `hooks/` | hook 运行点：stop / pre_tool_use / user_prompt；脚本 hook 走 stdin/stdout JSON（**没有 `goal/` 目录**：goal 在 `plugins/goal/`，core 里没有 `runGoalLoop`） |
+| `plugin/` | 插件清单读取（`package-json.ts`）、贡献槽（`contributions.ts::LIBRARY_SLOTS`）、library 卡片（`library-reader.ts`） |
+| `internal/` | 非公开件：`command-policy.ts`（`withCommandPolicy`）、`merge-queue.ts`、`ports.ts`（`DEFAULT_SERVER_PORT = 7364`） |
 | `llm/` | GenerativeModel、context limits |
-| `omnimessage/` | 信封、builders、markers |
+| `packages/amsp/src/records/` | 信封、builders（markers 在 `packages/amsp/src/markers/`） |
 | `state/` | paths、agent_state、project、skills、defaults |
 | `trace/` | Writer、resume |
-| `interfaces.ts` | LLM/Env/ApproveFn 契约 |
+| `interfaces/`（目录） | LLM/Env 契约与 `ApproveFn`（`interfaces/shared.ts::ApproveFn`，三值 `allow`/`deny`/`forbidden`）——旧的单文件 `interfaces.ts` 已拆 |
 
 ### 22.2 server/src（直觉）
 
@@ -939,7 +965,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 | `features/chat` | 流式聊天、技能/Goal 输入辅助 |
 | `features/traces` | Trace 查看 |
 | `features/models` | 模型表 UI |
-| `lib/omni` | OmniMessage 流模型 |
+| `packages/web/src/lib/amsp/` | AmspRecord 流模型 |
 
 ---
 
@@ -953,7 +979,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
   → ContextEngine：LLM ↔ ApproveFn ↔ Environment
   → 需要时 Subagent / Compaction
   → Writer 追加 Trace；Server 更新索引与用量
-  → Web 渲染同一 OmniMessage
+  → Web 渲染同一 AmspRecord
 ```
 
 扩展时插入点：
@@ -1014,7 +1040,7 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 | 对象 | 宿主拥有 | core 拥有 |
 |------|----------|-----------|
 | 用户身份 | 是（server） | 否 |
-| OmniMessage 语义 | 否 | 是 |
+| AmspRecord 语义 | 否 | 是 |
 | 审批 UX | 是 | 否（只认回调结果） |
 | 工具副作用 | 否 | Environment |
 | 对话真源 | 否 | Trace |
@@ -1032,8 +1058,8 @@ Penguin 与 Pi 都偏「固定 ReAct 内核 + 端口/钩子」，与 DSH「Loop 
 ### 25.6 反模式：宿主「帮忙」过度
 
 - 宿主在调用 `run` 前「预执行」MCP 并注入假 tool_call_output。  
-- 宿主改写 OmniMessage 类型字段以「兼容旧前端」，导致 resume 不对称。  
-- 宿主把 Goal 做成纯前端 while 调多次 run，却不走 `{ goal }`——丢失 GOAL.yaml 协议与 goal_finished。
+- 宿主改写 AmspRecord 类型字段以「兼容旧前端」，导致 resume 不对称。  
+- 宿主把 Goal 做成纯前端 while 调多次 run，却不走 goal 插件的 hook 协议——丢失 `GOAL.json` 信箱、stop hook 的续轮注入与 `goal_round`/`goal_finished`（没装插件直接 409 `goal_plugin_not_installed`）。
 
 ### 25.7 小结
 
@@ -1048,7 +1074,7 @@ SDK 嵌入与 Server 托管是同一 Human 边界的两种实现密度：前者�
 
 ### 26.1 数据根与 Goal 路径
 
-```17:25:packages/core/src/state/paths.ts
+```packages/core/src/state/paths.ts::resolveRoot  L22-32
 /**
  * Resolves the local data root directory.
  * Prefers the `PENGUIN_HOME` environment variable, otherwise falls back to `~/.penguin/data`
@@ -1056,11 +1082,18 @@ SDK 嵌入与 Server 托管是同一 Human 边界的两种实现密度：前者�
  * `data/` subdir kept separate from the installer's binaries under `~/.penguin`).
  */
 export function resolveRoot(): string {
-  return process.env.PENGUIN_HOME ?? path.join(os.homedir(), ".penguin", "data");
+  if (process.env.PENGUIN_HOME !== undefined) return process.env.PENGUIN_HOME;
+  const base = installedWindowsDataLocation();
+  return base ? path.join(base, "data") : path.join(os.homedir(), ".penguin", "data");
 }
 ```
 
-```50:63:packages/core/src/state/paths.ts
+```packages/core/src/state/paths.ts::agentDir / agentStateDir / tracesDir / scratchpadDir  L72-95
+/** `<projectDir>/agents/<agentId>`. */
+export function agentDir(root: string, projectId: string, agentId: string): string {
+  return path.join(agentsDir(root, projectId), agentId);
+}
+
 /** `<agentDir>/agent_state`. */
 export function agentStateDir(root: string, projectId: string, agentId: string): string {
   return path.join(agentDir(root, projectId, agentId), "agent_state");
@@ -1075,37 +1108,33 @@ export function tracesDir(root: string, projectId: string, agentId: string): str
 export function scratchpadDir(root: string, projectId: string, agentId: string): string {
   return path.join(agentDir(root, projectId, agentId), "scratchpad");
 }
+
+/** `<agentDir>/workspaces`. */
+export function workspacesDir(root: string, projectId: string, agentId: string): string {
+  return path.join(agentDir(root, projectId, agentId), "workspaces");
+}
 ```
 
-```98:119:packages/core/src/state/paths.ts
+```packages/core/src/state/paths.ts::sessionScratchpadDir  L105-118
 /**
- * `<projectDir>/.project_config.toml`, the Project's single config file (a hidden file, not
- * shown by default `ls`, written with mode 0600; model entries are inlined with their credential,
- * see state/project-config.ts).
+ * `<agentDir>/scratchpad/<sessionId>`, one Session's private scratchpad directory. The single
+ * Session-scoped storage root shared by every by-product bound to that Session: input images
+ * saved as path lines, the goal-mode control file, and Environment's truncated-tool-output
+ * recovery files. Deleted together with the Session by the existing scratchpad cleanup path.
  */
-export function projectConfigPath(root: string, projectId: string): string {
-  return path.join(projectDir(root, projectId), ".project_config.toml");
-}
-
-/** `<agentStateDir>/system_config.yaml`. */
-export function systemConfigPath(root: string, projectId: string, agentId: string): string {
-  return path.join(agentStateDir(root, projectId, agentId), "system_config.yaml");
-}
-
-/** `<agentStateDir>/AGENTS.md`. */
-export function agentsMdPath(root: string, projectId: string, agentId: string): string {
-  return path.join(agentStateDir(root, projectId, agentId), "AGENTS.md");
-}
-
-/** `<agentStateDir>/.vault.toml`, the Agent-level environment-variable vault (see state/agent-vault.ts). */
-export function agentVaultPath(root: string, projectId: string, agentId: string): string {
-  return path.join(agentStateDir(root, projectId, agentId), ".vault.toml");
+export function sessionScratchpadDir(
+  root: string,
+  projectId: string,
+  agentId: string,
+  sessionId: string,
+): string {
+  return path.join(scratchpadDir(root, projectId, agentId), sessionId);
 }
 ```
 
 ### 26.2 SQLite 只做索引（文件头 + sessions 表起头）
 
-```1:13:packages/server/src/db/schema.ts
+```library/db/src/schema.ts::(文件头) SQLite 只做索引  L1-13
 /**
  * SQLite table-creation SQL.
  *
@@ -1121,43 +1150,58 @@ export function agentVaultPath(root: string, projectId: string, agentId: string)
  */
 ```
 
-```41:50:packages/server/src/db/schema.ts
-CREATE TABLE IF NOT EXISTS agents (           -- index only; name/description live in system_config.yaml
-  project_id TEXT NOT NULL,
-  agent_id   TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  PRIMARY KEY (project_id, agent_id)
-);
+```library/db/src/schema.ts::sessions 表起头  L79-98
 CREATE TABLE IF NOT EXISTS sessions (
   session_id    TEXT PRIMARY KEY,
   project_id    TEXT NOT NULL,
   agent_id      TEXT NOT NULL,
+  provider      TEXT NOT NULL,                     -- provider group of the session's CURRENT model (paired with model_id as a model reference; moves with each in-session switch)
+  model_id      TEXT NOT NULL,                     -- upstream model id of the current model (sent to MMSP as-is; never concatenate <provider>/<id>)
+  workspace     TEXT NOT NULL,
+  approval_mode TEXT NOT NULL DEFAULT 'allow-all',   -- allow-all|deny-all|read-only|always-ask
+  thinking_level TEXT,                               -- level pinned for THIS session (none|low|medium|high|xhigh|max); NULL=not pinned, runs follow the Agent config
+  title         TEXT,                                -- auto-generated by the model after the first exchange; NULL=not yet (frontend shows "New chat")
+  archived_at   TEXT,                                -- the user archived it (ISO time); NULL = not archived by hand (the listing rule may still file it away)
+  kept_at       TEXT,                                -- "keep in sidebar": set when the user unarchives, cleared when they archive; NULL = the listing rule decides (a background source is archived, a user Session is active). Never written by a run.
+  client        TEXT,                                -- creating client: 'web' (created via the Web App) | 'cli' (adopted from a CLI Trace) | 'org' (company mode) | 'api' (an Agent API run); NULL = legacy row, treated as web
+  has_trace     INTEGER NOT NULL DEFAULT 0,          -- cache: a Trace record exists (set at task start / adoption / subagent registration; lazily backfilled by list hydration)
+  fork_count    INTEGER NOT NULL DEFAULT 0,          -- monotonically allocated child-fork number for this source Session; never decremented when a fork is deleted
+  sandbox       TEXT,                                -- the Session's sandbox policy snapshot (JSON SandboxSettings); NULL = legacy row, snapshotted at its next command
+  last_active_at TEXT,                               -- last activity this server drove for the session (ISO; stamped once when a run starts and once when it ends, initialized to created_at); monotonic, never moves backwards; NULL only before openDatabase's one-time backfill
+  created_at    TEXT NOT NULL
+);                                            -- the Session's SOURCE (user/api/schedule/subagent/cli/company) is NOT stored: session_meta in the Trace is the single source of truth (see runtime/session-sources.ts); "client" is a different, DB-only axis (who created the row), read for the source only where the Trace records none ('org' → company)
+CREATE INDEX IF NOT EXISTS idx_sessions_agent_created ON sessions(project_id, agent_id, created_at DESC);
 ```
 
 ### 26.3 Human 边界在 interfaces（与表面分工对齐）
 
-```1:16:packages/core/src/interfaces.ts
+```packages/core/src/interfaces/index.ts::(文件头) 契约拆分 + no Human interface  L1-21
 /**
- * Internal SDK interface contracts: LLM, Environment.
+ * Internal SDK interface contracts, split by which side of `context_engine` needs them:
+ * `./llm.ts` (the model request), `./environment.ts` (tool execution and the environment's
+ * management plane), and `./shared.ts` (the vocabulary both genuinely need). Beside them,
+ * `./history-elision.ts` is the one rule a server and the Web App share for folding a history
+ * record's bulky values (it is not an engine contract; it lives here because this is the
+ * subpath the Web App may import at run time). This barrel is
+ * the published `@prismshadow/penguin-core/interfaces` entry and re-exports all three, so
+ * every existing import path keeps working.
  *
- * `context_engine` only handles OmniMessage; protocol conversion and concrete implementations
- * are each interface's own responsibility.
+ * `context_engine` only handles AMSP records: the content crossing all three boundaries is
+ * records and nothing else. What crosses alongside them is the **control plane** —
+ * `signal`, `thinkingLevel`, the `approve` callback, the LLM's `LLMOutcome` return value, and
+ * the in-process mark on a tool call closed early (`markInterruptedToolCall`) — deliberately
+ * not message-shaped, because none of it is conversation content.
+ * Protocol conversion and concrete implementations are each interface's own responsibility.
+ *
  * Human is not an "interface/class with methods" but the SDK's input/output boundary itself:
  * output is streamed by `Session.run()` as an async generator, and input is delivered via
  * `run`'s `RunOptions` — approvals are requested one at a time through the injected `approve`
  * callback, and interruption goes through `signal`. Hence no Human interface is defined here.
- *
- * These types form the foundational contract shared by all units; implementing units integrate
- * against them.
- *
- * Docs: packages/docs/content/interfaces.{zh,en}.md (site path /docs/interfaces) explains each
- * contract and its extension seams — keep the page in sync when changing signatures here.
- */
 ```
 
 ### 26.4 CLI 审批模式是表面策略编译器
 
-```13:23:packages/cli/src/approval.ts
+```packages/server/src/cli/approval.ts::APPROVE_MODES / ApprovalMode  L14-24
 /** Valid string values for the `--approve` option (includes the default allow-all, so scripts can specify it explicitly and get the default behavior). */
 const APPROVE_MODES = ["allow-all", "deny-all", "read-only", "always-ask"] as const;
 
@@ -1190,7 +1234,7 @@ export type ApprovalMode = (typeof APPROVE_MODES)[number];
 | 登录 | server auth | SQLite users/auth_sessions |
 | 列表 Session | server | 读 SQLite；miss 对账 traces/ |
 | 渲染气泡 | web | 仅前端状态 |
-| Goal 完成 | runGoalLoop | 流上 `goal_finished`；YAML 保持模型最后写入 |
+| Goal 完成 | `goal` 插件 stop hook → server `goalStream` 映射 | 流上 `goal_finished`；`GOAL.json` 里模型只写 `status`，`ended` 由 hook 写回 |
 
 ### 26.7 与 PART2 的分工（防重复误解）
 
@@ -1198,7 +1242,7 @@ export type ApprovalMode = (typeof APPROVE_MODES)[number];
 |------|--------|
 | Skill 渐进加载、九工具、Goal、Subagent、Compaction、Approve 细节 | PART2 |
 | 包依赖、表面、目录树、SQLite、DSH/Pi、cookbook | **本篇 PART3** |
-| OmniMessage / runTurn / Trace resume 主干 | PART1 |
+| AmspRecord / runTurn / Trace resume 主干 | PART1 |
 | 谁拥有什么（总表） | 00 |
 
 ---

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "dataflow",
   "meta": {
-    "title": "OpenCode ToolRegistry 管线",
+    "title": "OpenCode Tool.snapshot 管线",
     "locale": "zh-CN",
     "quality_profile": "showcase",
     "viewBox": [860, 520]
@@ -14,7 +14,7 @@
   ],
   "nodes": [
     { "id": "loc", "type": "security", "label": "Location", "sublabel": "作用域", "stage": 0, "row": 1 },
-    { "id": "mat", "type": "backend", "label": "materialize", "sublabel": "builtin", "stage": 0, "row": 0 },
+    { "id": "mat", "type": "backend", "label": "Tool.snapshot", "sublabel": "editor.add", "stage": 0, "row": 0 },
     { "id": "model", "type": "external", "label": "tools[]", "sublabel": "给模型", "stage": 1, "row": 0 },
     { "id": "exec", "type": "backend", "label": "并行执行", "stage": 1, "row": 1 },
     { "id": "settle", "type": "backend", "label": "settle", "sublabel": "有界", "stage": 2, "row": 0 },
@@ -28,6 +28,6 @@
     { "from": "settle", "to": "hist", "label": "投影", "labelAt": [730, 314] }
   ],
   "cards": [
-    { "dot": "emerald", "title": "管线", "items": ["materialize → model → settle → session_message 投影"] }
+    { "dot": "emerald", "title": "管线", "items": ["snapshot → model → settle → session_message 投影"] }
   ]
 }

@@ -50,7 +50,7 @@ sequenceDiagram
 
   rect rgb(240,248,255)
     Note over U,PJ: 阶段 A — 冷启动与首轮 Turn
-    U->>SQ: Op::TurnInput（用户消息）
+    U->>SQ: SubmissionOp::TurnInput（用户消息；core 内部队列消息，非协议 Op）
     SQ->>PR: run_turn 开始
     PR->>PR: build_initial_context_with_world_state
     PR->>PJ: 写入 developer/user 初始片段 + SessionMeta
@@ -67,7 +67,7 @@ sequenceDiagram
 
   rect rgb(255,248,240)
     Note over PR,PJ: 阶段 B — 上下文压缩（Pre-turn 示例）
-    U->>SQ: Op::TurnInput（继续提问，token 已超限）
+    U->>SQ: SubmissionOp::TurnInput（继续提问，token 已超限）
     SQ->>PR: run_turn
     PR->>PR: context_window_token_status → limit reached
     PR->>PR: run_auto_compact（local / remote / token-budget 分支）
@@ -118,7 +118,7 @@ sequenceDiagram
 
   rect rgb(248,240,255)
     Note over U,PJ: 阶段 D — 用户继续提问（同 Session）
-    U->>SQ: Op::TurnInput
+    U->>SQ: SubmissionOp::TurnInput
     SQ->>PR: 新 Turn（或 steer 当前 Turn）
     PR->>PR: WorldState diff + 可能 drain 邮箱邮件
     PR->>PM: sampling（history 含 spawn/wait/notification）

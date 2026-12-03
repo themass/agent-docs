@@ -1,7 +1,8 @@
 # DeepTutor 架构设计文档中心
 
 > **项目**: [HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor)（本仓库路径 `DeepTutor/`）  
-> **分析版本**: 本地 checkout（2026-08 快照）  
+> **分析版本**: 基线 v1.5.9（2026-08 快照）· 现行核对 v1.7.4-1（`1284116f9`，2026-11-23）  
+> **源码基线**：DeepTutor `1284116f9`（v1.7.4-1，核查 2026-12-03）  
 > **体例参照**: [`software-agent-sdk/docs`](../../software-agent-sdk/docs/README.md)、[`docs/codex-architecture`](../codex-architecture/README.md)
 
 DeepTutor 是 **Agent-Native 个性化学习辅导系统**（[HKUDS/DeepTutor](https://github.com/HKUDS/DeepTutor)）：把 Chat、解题、出题、掌握度路径、研究、沉浸阅读/视频、Book 等 **学习形态** 接到同一套 **TurnCapability + AgentLoop** 运行时，并用 **L1–L3 Memory** 沉淀学习者画像。
@@ -13,6 +14,7 @@ DeepTutor 是 **Agent-Native 个性化学习辅导系统**（[HKUDS/DeepTutor](h
 | **入口** | [ARCHITECTURE.md](./ARCHITECTURE.md) | 10 分钟主题表 |
 | **图解导读（推荐先读）** | [**DESIGN_THINKING_SERIES.md**](./DESIGN_THINKING_SERIES.md) | 循序渐进：七层架构、双层插件、三层投影（**图表为主**） |
 | **专题** | [CONTEXT_AND_PROJECTION.md](./CONTEXT_AND_PROJECTION.md) | StreamEvent / messages / LLM input 四层投影 |
+| **版本对照（改文档前必读）** | [CHANGES_2026-12.md](./CHANGES_2026-12.md) | **v1.5.9 → v1.7.4 变更与文档失效点**：逐条 file:line 证据 + 失效表 + 待重写清单。PART1/2/3、ENTITY、MODULE、DESIGN、CONTEXT、WALKTHROUGH 已按 `1284116f9` 复核回填 |
 | **同步** | 本 README | 分类大纲与阅读路径 |
 
 ### A. 架构分章（源码级深潜，改代码时用）
@@ -40,18 +42,25 @@ DeepTutor 是 **Agent-Native 个性化学习辅导系统**（[HKUDS/DeepTutor](h
 ## 10 秒心智模型
 
 ```
-CLI / WebSocket / SDK
+CLI / WebSocket / SDK / desktop(apps/desktop) / Python SDK
+        │  TurnRequest(protocol_version "2.0")
+        ▼
+ DeepTutorApp.start_turn → TurnRuntimeManager（55 行门面 = 六个服务）
+        │  ContextBuilder + turn lease（fencing token）
+        ▼
+ TurnEngine.execute(UnifiedContext)   ← 唯一执行缝隙（runtime/turn_engine.py）
         │
         ▼
- ChatOrchestrator.handle(UnifiedContext)
+ ChatOrchestrator（薄路由；只在 TurnEngine 里被构造）
+        │  active capability（manifest 声明的 11 个 turn capability）
+        ├──► Capability.run()  [chat | deep_solve | deep_research | mastery_path | ...]
+        │        └──► AgentLoop（agents/loop/）或 run_agentic_loop + LabelProtocol
         │
-        ├── active_capability ──► Capability.run()  [deep_solve | deep_research | chat | ...]
-        │
-        └── 默认 chat ──► AgenticChatPipeline ──► AgentLoop (单会话多轮 tool loop)
-                │
-                ▼
-         StreamBus ──► StreamEvent ──► 客户端 / DB 持久化
+        ▼
+ StreamBus ──► StreamEvent ──► 客户端 + turn_events / messages 落库
 ```
+
+> capability / loop capability / tool 都由 `modules/manifests/*.json`（实测 25 份）声明、`modules/catalog.py` 装配；entry point 只服务第三方插件。详见 [CHANGES_2026-12.md](./CHANGES_2026-12.md)。
 
 ---
 
@@ -78,4 +87,4 @@ CLI / WebSocket / SDK
 
 ---
 
-**维护者**: Deep Agents Team · **整理日期**: 2026-09-01
+**维护者**: Deep Agents Team · **整理日期**: 2026-09-01 · **按现行源码复核回填**: 2026-12-03（`1284116f9`）

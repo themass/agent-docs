@@ -12,7 +12,7 @@
     { "id": "gate", "lane": "cmp", "col": 1, "type": "backend", "label": "超 buffer" },
     { "id": "summary", "lane": "cmp", "col": 2, "type": "external", "label": "LLM 摘要" },
     { "id": "cutoff", "lane": "cmp", "col": 3, "type": "database", "label": "History cutoff" },
-    { "id": "epoch", "lane": "cmp", "col": 4, "type": "cloud", "label": "新 Epoch" },
+    { "id": "epoch", "lane": "cmp", "col": 4, "type": "cloud", "label": "compaction 边界" },
     { "id": "resume", "lane": "cmp", "col": 5, "type": "backend", "label": "续跑 Turn" }
   ],
   "edges": [
@@ -23,6 +23,6 @@
     { "id": "c5", "from": "epoch", "to": "resume" }
   ],
   "cards": [
-    { "dot": "amber", "title": "Epoch", "items": ["压缩后切换 Context Epoch，保留尾部 tokens"] }
+    { "dot": "amber", "title": "切分", "items": ["压缩后按 keepID 切分历史，保留尾部 tokens"] }
   ]
 }

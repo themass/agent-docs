@@ -1,6 +1,6 @@
 # Pi 发给大模型的完整运行时 Prompt
 
-> **版本核验：2026-10-17 / Pi v1.3.0**。本目录当前源码结论固定到官方 tag `71023aec1546d6d677a65669c5665c0927ce0dd0`。旧文中的 `agent/src/harness/`、Lane/registers、`LeafEntry` 和 Prime/第三方生态不能视为 v1.3.0 的 core 实现；具体差异见 [版本核验与纠错](./VERSION_ALIGNMENT.md)。历史示例保留并就地标记，旧行号不作为当前定位依据。
+> **基线：Pi v1.3.0（官方 tag `71023aec1546d6d677a65669c5665c0927ce0dd0`，2026-10-17 核验），未对齐 v1.7.0**。官方已发布到 **v1.7.0**（tag commit `fb0fe823539f6d04850f6e34748c01f01f212e1f`，2026-11-27）；本页正文**仍是 v1.3.0 基线**，读时对照 [CHANGES_v1.3_to_v1.7.md](./CHANGES_v1.3_to_v1.7.md)。旧文中的 `agent/src/harness/`、Lane/registers、`LeafEntry` 和 Prime/第三方生态不能视为 v1.3.0 的 core 实现；v1.3.0 与当时快照的差异见 [版本核验与纠错](./VERSION_ALIGNMENT.md)。历史示例保留并就地标记，旧行号不作为当前定位依据。
 
 > **2026-10-15 源码校正**：原正文保留；请同时阅读本文末尾新增的当前源码补充和 [全景入口](./PI_SOURCE_DEEP_DIVE_2026.md)。涉及旧 Harness 路径、消息类型、第三方插件版本的描述不能直接视为当前实现。
 

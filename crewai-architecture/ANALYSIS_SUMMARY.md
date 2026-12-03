@@ -100,11 +100,11 @@
 ```python
 # crewai/crew.py - Crew 核心类
 # crewai/agent/core.py - Agent 定义
-# crewai/agents/crew_agent_executor.py - 执行引擎
-# crewai/memory/unified_memory.py - 记忆系统
+# crewai/agents/agent_executor.py - 执行引擎（旧名 agents/crew_agent_executor.py 已不存在）
+# crewai/memory/unified_memory.py - 记忆门面（+ encoding_flow.py 写 / recall_flow.py 读 / storage/）
 # crewai/tools/base_tool.py - 工具基类
-# crewai/utilities/prompts.py - Prompt 组装
-# crewai/translations/en.json - Prompt 模板
+# crewai/utilities/prompts.py - Prompt 组装（注意：该类只装配 slices，不含记忆文本）
+# crewai/translations/en.json - Prompt 模板（记忆模板在 slices.memory，:10）
 ```
 
 ### 2. 完整流程图

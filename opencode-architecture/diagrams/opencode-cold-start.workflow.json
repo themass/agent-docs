@@ -10,7 +10,7 @@
   "nodes": [
     { "id": "create", "lane": "boot", "col": 0, "type": "frontend", "label": "create" },
     { "id": "row", "lane": "boot", "col": 1, "type": "database", "label": "session 行" },
-    { "id": "epoch", "lane": "boot", "col": 2, "type": "cloud", "label": "ContextEpoch" },
+    { "id": "epoch", "lane": "boot", "col": 2, "type": "cloud", "label": "instruction baseline" },
     { "id": "idle", "lane": "boot", "col": 3, "type": "backend", "label": "Idle" },
     { "id": "prompt", "lane": "boot", "col": 4, "type": "frontend", "label": "首次 prompt" },
     { "id": "drain", "lane": "boot", "col": 5, "type": "backend", "label": "首次 Drain" }
@@ -23,6 +23,6 @@
     { "id": "e5", "from": "idle", "to": "prompt", "label": "admit" }
   ],
   "cards": [
-    { "dot": "emerald", "title": "冷路径", "items": ["创建 Session 后 Epoch baseline，首次 prompt 触发 Drain"] }
+    { "dot": "emerald", "title": "冷路径", "items": ["创建 Session 后写入 instruction baseline，首次 prompt 触发 Drain"] }
   ]
 }

@@ -8,8 +8,8 @@
   },
   "lanes": [{ "id": "loop", "label": "Drain × Provider Turn" }],
   "nodes": [
-    { "id": "promote", "lane": "loop", "col": 0, "type": "backend", "label": "推广 input" },
-    { "id": "epoch", "lane": "loop", "col": 1, "type": "database", "label": "Epoch.prepare" },
+    { "id": "promote", "lane": "loop", "col": 0, "type": "backend", "label": "promote" },
+    { "id": "epoch", "lane": "loop", "col": 1, "type": "database", "label": "prepareContext" },
     { "id": "stream", "lane": "loop", "col": 2, "type": "external", "label": "llm.stream" },
     { "id": "settle", "lane": "loop", "col": 3, "type": "messagebus", "label": "settle" },
     { "id": "check", "lane": "loop", "col": 4, "type": "security", "label": "queue检查" },
@@ -24,6 +24,6 @@
     { "id": "e6", "from": "check", "to": "idle", "label": "否" }
   ],
   "cards": [
-    { "dot": "cyan", "title": "双环", "items": ["外层 Drain 推广 input；内层 Provider Turn stream→settle"] }
+    { "dot": "cyan", "title": "双环", "items": ["外层 Drain promote；内层 runStep stream→settle"] }
   ]
 }

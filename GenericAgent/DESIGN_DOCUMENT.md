@@ -221,36 +221,38 @@ sequenceDiagram
 
 | 层 | 文件 | 类比 | 每次对话会不会自动塞进 Prompt？ | 作用一句话 |
 |----|------|------|--------------------------------|------------|
-| **L0** | `memory_management_sop.md` | 图书馆**编目规范** | 否（只有「要写记忆」时才读） | 规定什么能写、写哪一层、怎么改文件 |
-| **L1** | `global_mem_insight.txt` | **一楼索引牌**（≤30 行） | **是**，每次对话开头必带 | 用关键词告诉你「去哪找」，不写具体步骤 |
-| **L2** | `global_mem.txt` | **事实档案柜** | **是**（经 L1 指路；结构说明在 assets） | 存环境事实：路径、账号约定、固定配置 |
-| **L3** | `memory/*.md` / `*.py` | **专题书架**（每任务一本 SOP 或脚本） | **否**，需要时 `file_read` | 存某类任务的踩坑步骤、可复用脚本 |
+| **L0** | `memory_management_sop.md` | 图书馆**编目规范** | 否（只有「要写记忆」时才随 `start_long_term_update` 读入） | 规定什么能写、写哪一层、怎么改文件 |
+| **L1** | `global_mem_insight.txt` | **一楼索引牌**（≤30 行 / <1k tokens） | **是**，System 开头必带；长任务里每 15 轮再整段重注入 | 用关键词告诉你「去哪找」，不写具体步骤 |
+| **L2** | `global_mem.txt` | **事实档案柜**（统一单文件 <30KB） | **是**（经 L1 指路；结构说明在 assets） | 存环境事实：路径、账号约定、固定配置 |
+| **L3** | `memory/*.md` / `*.py` | **专题书架**（每场景一本 SOP 或脚本） | **否**，需要时 `file_read` | 存某类任务的缺口与坑、可复用脚本 |
 | **L4** | `memory/L4_raw_sessions/` | **地下室档案**（旧对话摘要） | 否，按需查阅 | 历史会话压缩归档，方便以后翻旧账 |
 
 另外还有 **Working memory**（`key_info` / `history_info`），在内存里、每轮注入，**不算 L1–L4**：只管**当前这一次任务**，关机就淡掉，不写进 `global_mem`。
 
+> `global_mem_insight.txt` 与 `global_mem.txt` **都不在版本库**（`.gitignore` 里 `memory/*` 未放行）；缺失时由 `assets/global_mem_insight_template{,_en}.txt` 生成（`agentmain.py:26-33`）。所以「当前 L1 写了什么」是本机状态，不是仓库内容。
+
 **为什么分五层？（设计动机）**
 
 1. **上下文很贵**：若把所有 SOP 全文每次塞进 Prompt，几万 token 瞬间爆掉 → 所以 **L1 只放索引**（≤30 行），L3 正文按需读。
-2. **不能瞎记**：模型爱「想当然」→ **L0 公理**「无行动验证，不记忆」：没跑通工具的结果不准进 L2/L3。
-3. **要能改、能进化**：不用向量库，Agent 用 `file_patch` 自己改 Markdown → 验证成功的经验**越积越多**。
+2. **不能瞎记**：模型爱「想当然」→ **L0 公理 1**「无行动验证，不记忆」（No Execution, No Memory）：没跑通工具的结果不准进 L1–L3。现行 L0 还加了**复用性硬筛**：构想不出未来触发场景、或届时靠常识/少量 `file_read` 就能重建的，**直接跳过**。
+3. **要能改、能进化**：不用向量库，Agent 用 `file_patch` 自己改 Markdown → 验证成功的经验**越积越多**；但「真归纳」要求**越写越短**——新条目须吞并旧条目，写完变长且没吞并旧条 = 仍在记流水账。
 4. **事实和套路分开**：「API 在 8080」进 L2；「装 gbrain 要先装 bun」进 L3 的 `xxx_sop.md` → 分类清晰，L1 用一行指针串起来。
 
 **各层写什么、不写什么（举例）**
 
 | 层 | 适合写 | 禁止写 |
 |----|--------|--------|
-| L1 | `plan_sop`、关键词 `浏览器上传`、RULES「禁杀 python」 | 安装命令步骤、长段落教程 |
+| L1 | `memory_cleanup_sop`、关键词 `浏览器上传`、RULES「禁杀 python」 | 安装命令步骤、长段落教程、参数值（IP/端口/凭证） |
 | L2 | `## GitHub Token` 在 `~/.config/...`、项目用 uv 管理依赖 | 今天日期、当前 PID、未验证的猜测 |
-| L3 | `web_setup_sop.md` 里 5 条踩坑、 `ocr_utils.py` 封装调用 | 通用常识「Python 用 pip」 |
+| L3 | `web_setup_sop.md` 里 5 条踩坑、`ocr_utils.py` 封装调用 | 通用常识「Python 用 pip」、排查经过 |
 | L4 | 「2026-05-01 会话：讨论了 gbrain 安装失败原因…」摘要 | 一般不手改，由后台压缩生成 |
 
 **L1 与 L2 的分工（易混点）**
 
-- **L1** 只写「叫什么、什么关键词触发」，例如一行 `tmwebdriver_sop(浏览器上传)` 或 RULES 里「禁无条件杀 python」。  
-- **L2** 才写「具体是什么」，例如 `## API Keys` 下写「OpenRouter key 在 `~/.hermes/.env`」。  
-- 模型**每次**先看到 L1；只有任务相关时，才按 L1 指针去 `file_read` L2 段落或 L3 全文。  
-- 仓库现状：`global_mem_insight.txt` 通常已有 L3 文件名列表；`global_mem.txt` 可能仍为空——表示环境事实尚未沉淀，属正常。
+- **L1** 只写「叫什么、什么关键词触发」——现行规约是**优先把文件改名为贴近未来触发词的自解释名字**，而不是靠加括号补救（`memory_management_sop.md:60`「优先改名，99% 禁加括号」）。括号仅在同时满足「未来出现该词每次都必查此文件」且「两者字面无关」时才准写，例 `tmwebdriver_sop(cookie)`。
+- **L2** 才写「具体是什么」，例如 `## API Keys` 下写「OpenRouter key 在 `~/.hermes/.env`」。
+- 模型**每次**先看到 L1；只有任务相关时，才按 L1 指针去 `file_read` L2 段落或 L3 全文。
+- 仓库现状：模板 L1 里已有 L3 文件名列表；`global_mem.txt` 本机可能仍为空——表示环境事实尚未沉淀，属正常。
 
 **要解决的设计问题（为何不用「一个大 memory.md」）**
 
@@ -259,7 +261,8 @@ sequenceDiagram
 | 上下文有限，无法每次塞入全部 SOP | L1 极短索引 + L3 按需 `file_read` |
 | 模型倾向记录未验证的猜测 | L0 公理「无行动验证，不记忆」+ 只 `file_patch` |
 | 环境事实与操作流程混杂 | L2 存「是什么」，L3 存「怎么做」 |
-| 跨会话要变聪明 | 成功任务 → `start_long_term_update` → 改 L2/L3 + 同步 L1 一行 |
+| 记忆无限膨胀 | 「真归纳，越写越短」+ 果断遗忘（**不留标记或备份**）+ L4 兜底全量历史 |
+| 跨会话要变聪明 | 成功任务 → `start_long_term_update` → 融入 L2/L3 + 按需同步 L1 |
 
 **L0–L4 与 Prompt / Working 的关系（数据流）**
 
@@ -269,6 +272,7 @@ flowchart TB
         SP[sys_prompt.txt]
         GM[get_global_memory → L1 + 结构说明]
         WM每轮[_get_anchor_prompt → history_info + key_info]
+        RI[turn%15 → <global_memory>L1</global_memory>]
     end
 
     subgraph OnDemand["按需读取"]
@@ -279,17 +283,20 @@ flowchart TB
     end
 
     subgraph Write["进化写入路径"]
-        U[start_long_term_update]
+        U[start_long_term_update<br/>turn<10 拒绝]
         U --> L0read
-        L0read --> PatchL2[patch L2]
-        L0read --> PatchL3[新建/改 L3]
-        PatchL2 --> SyncL1[改 L1 ≤1 行]
+        L0read --> Q{未来预测四问}
+        Q -->|过不了| DROP[跳过不写]
+        Q -->|过| PatchL2[融入 L2]
+        Q -->|过| PatchL3[融入/新建 L3]
+        PatchL2 --> SyncL1[按需同步 L1<br/>file_write 整写被拒]
         PatchL3 --> SyncL1
     end
 
     SP --> LLM[LLM 调用]
     GM --> LLM
     WM每轮 --> LLM
+    RI --> LLM
     L3read --> LLM
 
     Logs[temp/model_responses] --> Cron[scheduler 每 12h]
@@ -297,6 +304,9 @@ flowchart TB
 ```
 
 更细的架构图、三套压缩（L1 行数 / L4 归档 / Working 折叠）、L1↔L2/L3 同步表见 **[§5 记忆体系架构与压缩](#5-记忆体系架构与压缩)**。
+
+---
+
 
 #### 2.3.1 「进化」在说什么？
 
@@ -313,9 +323,9 @@ flowchart LR
 
     subgraph Evolution["跨会话进化"]
         D --> F[start_long_term_update]
-        F --> G[读 L0 SOP 决策树]
-        G --> H[file_patch 写 L2/L3]
-        H --> I[同步 L1 指针 ≤1 行]
+        F --> G[读 L0：未来预测四问<br/>+ 成分拆解]
+        G --> H[file_patch 融入 L2/L3<br/>合并重复、压缩冗述]
+        H --> I[按需同步 L1 指针<br/>优先改名不加括号]
         I --> J[下次 get_system_prompt 注入]
         J --> B
     end
@@ -335,13 +345,17 @@ flowchart LR
 
 **进化闭环（必须同时满足）**
 
-1. **行动验证**：只有工具返回成功、或 `file_read` 确认存在的内容才能进 L2/L3（L0 公理：No Execution, No Memory）。
-2. **最小写入**：优先 `file_patch` 局部改，禁止 `code_run` 覆写整个记忆文件。
-3. **索引同步**：L2/L3 新增场景时，L1 只加**一行关键词或文件名**，禁止把 How-to 塞进 L1。
-4. **主动结算**：复杂任务（15+ 轮）或 agent 判断「值得记住」时调用 `start_long_term_update`，由模型按 L0 决策树分类写入。
-5. **不存易变态**：PID、临时 URL、当前时间等只进 working memory，不进 L1/L2/L3。
+1. **行动验证**：只有工具返回成功、或 `file_read` 确认存在的内容才能进 L1–L3（L0 公理：No Execution, No Memory）。
+2. **先筛后写**：写前过**未来预测四问**——场景预测 / 查询期望 / 成分拆解（不变量留、变量与本次一次性丢）/ 范围定层（**按使用范围，不按重要程度**）。任一不过 → 跳过。
+3. **融入而非追加**：先读后 patch，把新知识**融入旧条目**、合并重复、压缩冗述；无脑追加被明令禁止。
+4. **最小写入**：优先 `file_patch` 局部改，禁止 `code_run` 覆写整个记忆文件；**L1 整写会被引擎直接拒绝**（`ga.py:402-403`）。
+5. **主动结算**：`start_long_term_update` 由 agent 自行判断调用，但 **`current_turn < 10` 会被拒绝**（`ga.py:525`），且 L1 超 6000 字符时强制先按 cleanup SOP 整理（`ga.py:524`）。
+6. **不存易变态、不留归档**：PID、临时 URL、当前时间只进 working memory；错误/过时内容**直接删**，不建 `_archive/`、`.bak`、`_old`。
 
-**与「预置 Skill」框架的差异**：不内置上百个 skill 包；能力来自 **L3 里 agent 自己写下的 SOP** 和 **可执行 `.py` 脚本**，发现路径靠 L1 触发词。
+**与「预置 Skill」框架的差异**：不内置上百个 skill 包；能力来自 **L3 里 agent 自己写下的 SOP** 和 **可执行 `.py` 脚本**，发现路径靠 L1 触发词（现行更强调**靠文件改名**命中触发词）。
+
+---
+
 
 #### 2.3.2 进化示例（端到端故事）
 
@@ -351,13 +365,18 @@ flowchart LR
 |------|----------|----------|
 | 1 | 用户在 TUI 说「安装 gbrain」 | Interactive，无 `temp/` 信箱 |
 | 2 | Agent `code_run` / `file_read` 试安装，某条命令成功 | 仅 **Working** `key_info` 记进度 |
-| 3 | 任务完成，Agent 调用 `start_long_term_update` | 触发读 **L0** 决策树 |
-| 4 | 判定「安装命令序列」属任务经验 | 新建 **L3** `gbrain_install_sop.md`（精简踩坑，非教程） |
-| 5 | 判定「bun 二进制路径」已验证 | **patch L2** 一小节 |
-| 6 | 在 **L1** 增加一行：`gbrain_install_sop(gbrain安装)` | 仅索引，不写步骤 |
+| 3 | 任务完成（须 ≥10 轮，否则被拒），Agent 调用 `start_long_term_update` | 触发读 **L0**（工具结果自动附全文） |
+| 4 | 过四问：判定「安装命令序列」属该场景缺口，未来会复用 | 新建 **L3** `gbrain_install_sop.md`（只写缺口与坑，非教程） |
+| 5 | 判定「bun 二进制路径」已验证且跨任务共用 | **patch L2** 一小节 |
+| 6 | L1：现有索引定位不到才动——用自解释文件名 `gbrain_install_sop`，**不加括号** | 仅索引，不写步骤 |
 | 7 | 一周后新对话提到 gbrain | **L1** 已在 Prompt 里 → Agent `file_read` L3，跳过重复试错 |
 
-若安装**未**跑通工具验证，按 L0 不得写入 L2/L3，最多留在当次 **Working**，关会话即失效。
+> 旧版把第 6 步写成 `gbrain_install_sop(gbrain安装)`。按现行 L0 这个括号**不合格**：文件名与触发词已字面相关，规则要求「优先改名，99% 禁加括号」（正例 `tmwebdriver_sop(cookie)`、`game_download(百度网盘)`）。
+
+若安装**未**跑通工具验证，按 L0 不得写入 L1–L3，最多留在当次 **Working**，关会话即失效。
+
+---
+
 
 #### 2.3.3 短期 vs 长期（对照表）
 
@@ -365,12 +384,13 @@ flowchart LR
 |------|----------|----------|----------------|
 | `<summary>` 行 | `history_info` | 当前任务 | 每轮 `turn_end_callback` → anchor |
 | `key_info` | `handler.working` | 当前任务，可跨轮 | `_get_anchor_prompt` |
-| L1 | `global_mem_insight.txt` | 永久 | `get_system_prompt()` |
+| L1 | `global_mem_insight.txt` | 永久 | `get_system_prompt()` + 每 15 轮 `<global_memory>` 重注入 |
 | L2 | `global_mem.txt` | 永久 | 结构说明 + 按需 read |
 | L3 | `memory/*` | 永久 | L1 触发后 `file_read` |
 | L4 | `L4_raw_sessions/` | 永久归档 | 一般不注入，按需查 |
 
 ---
+
 
 ## 3. 架构设计
 
@@ -968,27 +988,29 @@ Current turn: N
 ## 5. 记忆体系架构与压缩
 
 > **读前提示**：若还不清楚 L0–L4 各是什么、为何分层，请先读 **[§2.3](#23-自我进化设计原理)**（§2.3.0 白话表 + §2.3.2 进化示例）。本节偏实现与压缩机制。
+> 本节已按源码 tip `e40f741`（2026-12-03 核查）重写；旧版依据的 L0 文本（含「信息分类快速决策树」）已被整文件替换，见 [CHANGES_2026-12.md](./CHANGES_2026-12.md) 变更 #8。
 
 ### 5.1 分层架构图
 
 ```mermaid
 flowchart TB
-    L0["L0 memory_management_sop.md<br/>元规则：能写什么、写哪层"]
-    L1["L1 global_mem_insight.txt<br/>≤30 行索引 + RULES"]
-    L2["L2 global_mem.txt<br/>环境事实 ## SECTION"]
-    L3["L3 memory/*.md *.py<br/>任务 SOP / 脚本"]
-    L4["L4 L4_raw_sessions/<br/>会话归档摘要"]
+    L0["L0 memory_management_sop.md<br/>元规则：先筛后写、写必融入（现行 64 行）"]
+    L1["L1 global_mem_insight.txt<br/>≤30 行 / <1k tokens + RULES<br/>file_write 整写被引擎拒绝"]
+    L2["L2 global_mem.txt<br/>环境事实 ## SECTION · <30KB"]
+    L3["L3 memory/*.md *.py<br/>单份 ≤50 行/3KB（硬上限 100 行/10KB）"]
+    L4["L4 L4_raw_sessions/<br/>会话归档（<4.5KB 跳过）"]
     WM["Working memory<br/>key_info / history_info<br/>仅当前任务"]
 
     L0 -.->|约束写入| L1
     L0 -.->|约束写入| L2
     L0 -.->|约束写入| L3
-    L1 -->|指针| L2
+    L1 -->|指针（优先靠改名）| L2
     L1 -->|指针| L3
-    L4 -.->|可选检索| L3
+    L4 -.->|兜底全量历史| L1
 
     Prompt["get_system_prompt()"] --> L1
     Prompt --> L2结构说明
+    RI["turn % 15 → <global_memory>"] --> L1
     Anchor["_get_anchor_prompt()"] --> WM
 ```
 
@@ -997,22 +1019,42 @@ flowchart TB
 | 层 | 文件 | 是否默认注入 Prompt | 写入触发 | 禁止内容 |
 |----|------|---------------------|----------|----------|
 | **L0** | `memory_management_sop.md` | 仅 `start_long_term_update` 时读入 | 人工维护 | — |
-| **L1** | `global_mem_insight.txt` | **是**（全量） | L2/L3 变更时 patch 同步 | 细节、How-to、密钥 |
+| **L1** | `global_mem_insight.txt` | **是**（全量）+ 每 15 轮重注入 | L2/L3 变更时**按需** patch 同步 | 细节、How-to、密钥、参数值、过程日志 |
 | **L2** | `global_mem.txt` | **是**（经 L1 导航；结构说明在 assets） | 环境事实验证后 patch | 猜测、易变态、常识 |
-| **L3** | `memory/*_sop.md`, `*.py` | **否**（模型按 L1 指针 `file_read`） | 任务经验验证后新建/改 | 未验证步骤 |
+| **L3** | `memory/*_sop.md`, `*.py` | **否**（模型按 L1 指针 `file_read`） | 任务经验验证后**融入**/新建 | 未验证步骤、一次性任务脚本 |
 | **L4** | `L4_raw_sessions/` | **否** | 后台 `compress_session` | 原始全文常留档 |
 | **Working** | 内存 `handler.working` | **是**（每轮 anchor） | `update_working_checkpoint` | 跨任务时应更新/清空 |
 
+**现行体量硬约束**（旧版没有这些数字，均来自 L0 文本）：
+
+| 对象 | 软目标 | 硬上限 | 运行时是否强制 |
+|------|--------|--------|----------------|
+| L1 全文 | <1k tokens | ≤30 行 | 半强制：>6000 字符时 `start_long_term_update` 报警要求先整理（`ga.py:524`）；**整写被 `file_write` 拒绝**（`ga.py:402-403`） |
+| L1 RULES 条目 | 单条 ≤10 字 | 单条目 ≤20 字节 | 仅约定 |
+| L2 | — | <30KB（单文件） | 仅约定 |
+| L3 单份 SOP | ≤50 行 / 3KB | 100 行 / 10KB | 仅约定 |
+| L4 单会话 | — | 压缩后 <4.5KB 不入库 | 代码强制（`compress_session.py:59`） |
+
+**两道引擎级闸门**（文档纪律之外的运行时强制）：
+
+| 闸门 | 行为 | 位置 |
+|------|------|------|
+| `file_write` 目标含 `global_mem_insight.txt` | 直接返回 error，不写入：`L1 must be patched carefully, no whole write! …the patch should be **short**, **literal** index, **general** enough to reuse next time` | `ga.py:402-403` |
+| `start_long_term_update` 且 `current_turn < 10` | 拒绝执行：`start_long_term_update is only used after completing a long turn task!` | `ga.py:525` |
+
 ### 5.3 L1 ↔ L2/L3 同步规则（摘要）
+
+现行依据是 L0「第三步：同步 L1-指针（仅当现有索引定位不到或删除文件时执行）」，不是旧的「新增就加一行」：
 
 | 操作 | L1 动作 |
 |------|---------|
-| L2/L3 新增场景 | 低频场景只在列表加**文件名**；高频才在第一层写 key→value |
-| 删除场景 | 删对应关键词行 |
-| 通用避坑 | 压缩一句进 `[RULES]` |
-| 红线 | L1 只改关键词，**禁止** overwrite 整个文件 |
+| L2/L3 新增场景 | **先问现有索引能否定位**——能就不动 L1；不能则**优先改文件名**贴近未来触发词，99% 不加括号 |
+| 删除场景 | **删文件同步删索引**（否则成幽灵条目） |
+| 通用避坑 | 压缩进 `[RULES]`，仅跨 >10 场景的规律，单条 ≤10 字 |
+| 同类条目 | 合并概括（集合名），不平铺列举 |
+| 红线 | L1 只改关键词，**禁止** overwrite 整个文件（引擎已强制）；括号内禁放参数值（属 L2） |
 
-完整决策树见 L0 文档「信息分类快速决策树」。
+> 旧版本此节末句「完整决策树见 L0 文档『信息分类快速决策树』」**已失效**：L0 全文重写后该节不存在（`grep -c "信息分类快速决策树" memory/memory_management_sop.md` → 0）。替代判据是 L0「1. 未来预测原则（四问）」+「2. 落盘执行规约·第一步：按使用范围落层」。
 
 ### 5.4 记忆相关压缩（与对话压缩不同）
 
@@ -1020,9 +1062,9 @@ flowchart TB
 
 | 类型 | 位置 | 原理 | 触发 |
 |------|------|------|------|
-| **L1 体积硬约束** | `global_mem_insight.txt` | 人工+模型遵守 ≤30 行；场景词压缩 | 每次写 L1 |
-| **L4 会话归档** | `memory/L4_raw_sessions/compress_session.py` | 读 `temp/model_responses/*.txt`，用 LLM/规则蒸馏为摘要写入 L4 | `reflect/scheduler.py` 每 12h |
-| **Working 折叠** | `ga._fold_earlier` | 超过 30 轮的 `[Agent]` 行合并为 `（N turns）` | 每轮 `_get_anchor_prompt` |
+| **L1 体积硬约束** | `global_mem_insight.txt` | 人工+模型遵守 ≤30 行；场景词压缩；改名优先 | 每次写 L1；超 6000 字符由运行时报警 |
+| **L4 会话归档** | `memory/L4_raw_sessions/compress_session.py` | **纯规则压缩，无 LLM 调用**（该文件无任何模型引用） | `reflect/scheduler.py` 每 12h |
+| **Working 折叠** | `ga._fold_earlier` | `history_info` 超 30 条时按 `[USER]` 分段，段末摘要重复的压成 `（N turns）`，取末 70 段 | 每轮 `_get_anchor_prompt`（仅 `current_turn % 4 == 1` 注入） |
 
 **L4 归档流程**（`scheduler.check` 内嵌，每 12h 触发一次）：
 
@@ -1039,7 +1081,7 @@ flowchart TB
         STRIP --> S1["① 剔除 System Prompt<br/>（Prompt 段 → 只保留首个 USER 前的 marker）"]
         STRIP --> S2["② 剔除 Assistant Echo<br/>（ASSISTANT 段整段跳过，与 Response 重复）"]
         STRIP --> S3["③ 保留 USER / Response 段原文"]
-        SIZE{"压缩后 < 4.5KB?"}
+        SIZE{"压缩后 < 4500 B?"}
         KEEP --> SIZE
         S1 & S2 & S3 --> SIZE
         SIZE -->|是| SKIP["跳过（会话太短，不值得归档）"]
@@ -1048,12 +1090,13 @@ flowchart TB
 
     subgraph P2["Phase 2: 提取历史 (extract_history)"]
         WRITE --> EXTRACT["正则提取所有 <history> 块"]
-        EXTRACT --> PARSE["解析 [USER]/[Agent] 行"]
-        PARSE --> MERGE["_merge_history_blocks<br/>滑窗去重合并<br/>（相邻块重叠部分只保留一份）"]
+        EXTRACT --> PARSE["解析 [USER]/[Agent] 行<br/>（JSON 格式支持字面 \\n 分隔）"]
+        PARSE --> MERGE["_merge_history_blocks<br/>滑窗重叠合并（非 LCS）"]
+        MERGE --> DEDUP["dict.fromkeys 保序去重"]
     end
 
     subgraph P3["Phase 3: 追加到 all_histories.txt"]
-        MERGE --> APPEND["按会话追加到<br/>L4_raw_sessions/all_histories.txt<br/>格式: SESSION: MMDD_HHMM-MMDD_HHMM"]
+        DEDUP --> APPEND["按会话追加到<br/>L4_raw_sessions/all_histories.txt<br/>格式: SESSION: MMDD_HHMM-MMDD_HHMM"]
     end
 
     subgraph P4["Phase 4: 月度归档 + 清理"]
@@ -1071,17 +1114,20 @@ flowchart TB
 | 格式检测 | `_detect_format`：检查首个 `=== Prompt ===` 后的内容，以 `{` 开头 → Format A (JSON)，否则 → Format B (Raw) |
 | Format A (JSON) | 已是结构化数据，**保留原文**不压缩 |
 | Format B (Raw) 规则压缩 | `_compress_raw`：按 `=== Prompt/Response/USER/ASSISTANT ===` 分段，**剔除** Prompt 段中的 System Prompt（保留 marker 行）、**剔除** ASSISTANT 段（与 Response 重复），**保留** USER 和 Response 段 |
-| 体积过滤 | 压缩后 < 4.5KB 的会话视为太短，跳过不归档 |
-| 去重检查 | 已在 `all_histories.txt` 中存在的会话名（时间戳）跳过，避免重复 |
-| 新鲜度保护 | 2h 内仍在写入的原始日志跳过（活跃会话可能还在追加） |
+| 体积过滤 | 压缩后 **<4500 B** 的会话视为太短，跳过不归档 |
+| 时间戳来源 | 优先 `=== Prompt ===` 时间戳，取不到则退回 `=== Response ===`；都没有 → `no timestamps found` |
+| 命名冲突 | 目标文件已存在 → 自动加 `_2/_3…` 后缀再写（`stem_{suffix}.txt`） |
+| 会话去重 | 已在 `all_histories.txt` 存在的会话名 → 判 `dup:{name}` 并 `os.remove` 刚写的文件 |
+| 新鲜度保护 | 2h 内仍在写入的原始日志跳过（`cutoff = time.time() - 7200`） |
 
-**Phase 2 详解：历史提取与滑窗去重**
+**Phase 2 详解：历史提取与滑窗合并**
 
 | 步骤 | 说明 |
 |------|------|
-| 提取 `<history>` 块 | 正则匹配每轮 Prompt 中的 `<history>...</history>`，解析出 `[USER]...` / `[Agent]...` 行 |
-| 滑窗去重合并 | `_merge_history_blocks`：相邻块存在重叠（每轮 history 包含前几轮的摘要），算法从尾部向前寻找最长公共子序列，只追加不重叠部分 |
-| 输出 | 一份完整的去重 `[USER]/[Agent]` 交替历史列表 |
+| 提取 `<history>` 块 | 正则匹配每轮 Prompt 中的 `<history>...</history>`，解析出 `[USER]...` / `[Agent]...` 行；JSON 形态另支持字面 `\n` 分隔 |
+| 滑窗合并 | `_merge_history_blocks`：**不是**「最长公共子序列」。做法是取最大 `k` 使 `acc[-k:] == block[:k]`（尾-头重叠），把 `block[k:]` 接上；若无重叠但 `block[0]` 已在 `acc` 中，则从 `acc` 里最后一次出现该行的位置对齐，跳过已匹配前缀；仍无 → 整块追加 |
+| 去重 | `extract_history` 最终对合并结果做 `list(dict.fromkeys(...))` → **按首次出现顺序去重** |
+| 输出 | 一份 `[USER]/[Agent]` 交替历史列表 |
 
 **Phase 3–4 详解：归档与清理**
 
@@ -1095,27 +1141,38 @@ flowchart TB
 
 | 触发方式 | 代码位置 | 说明 |
 |----------|----------|------|
-| 定时自动 | `reflect/scheduler.py` → `check()` | 每 12h（43200s）执行一次 `batch_process(dry_run=False)` |
-| 手动 CLI | `python -m memory.L4_raw_sessions.compress_session [DIR] [--run]` | 不加 `--run` 为 dry run 预览 |
+| 定时自动 | `reflect/scheduler.py` → `check()` | `INTERVAL = 120`（每 120s 检查一次），其中 L4 归档按 `_l4_t` 每 **43200s（12h）** 执行一次 `batch_process(dry_run=False)` |
+| 手动 CLI | `python -m memory.L4_raw_sessions.compress_session [DIR] [--run]` | 不加 `--run` 为 dry run 预览（实测可运行） |
 
 **L4 与其他层的关系**
 
 - L4 **不**自动注入 Prompt，作用是「可检索的历史档案」；需要时 agent 根据 L1 提示或用户指令去 `file_read`。
 - L4 中提取的 `<history>` 摘要（`all_histories.txt`）可帮助 Agent 定位「以前是否做过类似任务」，但不会像 L2/L3 那样影响下次 Prompt 的系统指令。
-- L4 归档是**纯规则压缩**（无 LLM 调用），成本为零；压缩比通常 40–70%。
+- L4 归档是**纯规则压缩**（无 LLM 调用），成本为零；脚本自报 `ratio` 字段（`1 - new/orig`）。
+- 现行 L0 公理 4 明确把 L4 当作**兜底**：「L4（`L4_raw_sessions/`，scheduler 自动收集）已兜底全量历史，L1–L3 只留精华」——这是「越写越短」与「果断遗忘」成立的前提。
 
 ### 5.5 `start_long_term_update` 运行时 Prompt 片段（中文）
 
-工具触发后，下一轮 `next_prompt` 会附加类似：
+工具触发后（`ga.py:513-526`），**下一轮 `next_prompt` 附加**（注意 `get_global_memory()` 现在是**前置**，不是旧版的尾部附加）：
 
-> **[总结提炼经验]** 提取本任务中**行动验证成功且长期有效**的环境事实、用户偏好、关键步骤。  
-> - 环境事实 → `file_patch` 更新 L2，并同步 L1  
-> - 复杂任务经验 → L3 精简 SOP  
-> 禁止：未验证信息、临时变量、通用常识。严格遵循 L0 SOP，先 `file_read` 再最小 patch。
+> **{get_global_memory()}【记忆提纯】** 任务完成或到达重要检查点后，按 L0 提取最近一次任务中**事实验证成功且长期有效**的环境事实、用户偏好、重要步骤；已在整理则不重复启动。
+> 先读后 patch，将已验证、长期有用且难以重建的新知识**融入旧条目**，合并重复、压缩冗述，不堆叠流水账。以更少文字保留更高复用价值；无提纯价值则跳过，索引按需同步，非必要不可增加触发词。
+> 禁止：临时状态、推理过程、未验证信息、通用常识、易重建细节；**不得将模型推测或建议记作用户要求**。
+> **只允许记忆未来会复用的信息，需要高度概括，禁止无脑追加。**
+> 记忆整理仅是内部收尾；完成或跳过后，仍须向用户报告原任务结果。
 
-并附带当前 `get_global_memory()` 快照 + L0 全文（若存在）。
+工具返回（result）为：`This is L0:` + `memory/memory_management_sop.md` **全文**（按代码根解析绝对路径）。两种变体：
+
+| 情况 | result |
+|------|--------|
+| L0 文件不存在 | `Memory Management SOP not found. Do not update memory.` |
+| L1 > 6000 字符 | 上式追加：`L1 (insight or index) is too large, follow L0 and cleanup sop to fix it!` |
+| `current_turn < 10` | 整体替换为 `start_long_term_update is only used after completing a long turn task!`，且 `next_prompt` 置空 |
+
+> 旧版此节引用的是已被替换的「[总结提炼经验]」文案（分「环境事实→L2 / 复杂任务经验→L3」两栏）。现行文案为上述压缩式指令，分层指引移交 L0 本体。
 
 ---
+
 
 ## 6. 多 Agent 协作模式
 

@@ -16,7 +16,7 @@
     { "id": "wake", "type": "backend", "label": "wake", "sublabel": "执行" },
     { "id": "drain", "type": "backend", "label": "Drain", "sublabel": "Runner" },
     { "id": "llm", "type": "external", "label": "llm.stream", "sublabel": "Provider" },
-    { "id": "tools", "type": "messagebus", "label": "ToolRegistry", "sublabel": "settle" }
+    { "id": "tools", "type": "messagebus", "label": "Tool.snapshot", "sublabel": "settle" }
   ],
   "segments": [
     { "from": 170, "to": 270, "label": "准入" },
@@ -46,6 +46,6 @@
     { "participant": "tools", "from": 385, "to": 423, "type": "messagebus" }
   ],
   "cards": [
-    { "dot": "emerald", "title": "Drain", "items": ["SessionRunner 外层推广 input，内层 Provider Turn"] }
+    { "dot": "emerald", "title": "Drain", "items": ["SessionRunner.drain 外层 promote，内层 runStep"] }
   ]
 }

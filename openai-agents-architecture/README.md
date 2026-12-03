@@ -1,7 +1,8 @@
 # OpenAI Agents Python SDK 架构文档中心
 
 > **项目**: [openai/openai-agents-python](https://github.com/openai/openai-agents-python)（本仓库 `openai-agents-python/`）  
-> **体例参照**: [agent-framework/docs](../../agent-framework/docs/README.md)
+> **体例参照**: [agent-framework/docs](../../agent-framework/docs/README.md)  
+> **版本变更对照（2026-12-03 核查）**: [CHANGES_2026-12.md](./CHANGES_2026-12.md) —— 基线 v0.17.2 → tip `1fc77bbc` 的重大变更、失效点清单与正文迁移建议
 
 OpenAI Agents Python SDK = **Runner 编排** + **run_loop 执行核** + **Agent 声明式定义** + **Handoff 多 Agent 路由** + **Session 持久化**。
 

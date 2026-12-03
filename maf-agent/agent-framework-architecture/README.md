@@ -17,6 +17,7 @@ Agent Framework = **Python / .NET 双实现** + **ChatAgent** 与 **Workflow gra
 | [ARCHITECTURE_PART2](../../agent-framework/docs/ARCHITECTURE_PART2.md) | Memory、Compaction、MCP/Tools |
 | [ARCHITECTURE_PART3](../../agent-framework/docs/ARCHITECTURE_PART3.md) | Workflow 引擎、Orchestrator、Hosting |
 | [decisions/](../../agent-framework/docs/decisions/) | ADR（含 steerable 长运行） |
+| [CHANGES_2026-12](../docs/CHANGES_2026-12.md) | 本套文档 vs 现行上游源码的变更对照与失效点清单（上表「上游文档」链接在当前 checkout 均不可达，见其 §1.1） |
 
 ---
 

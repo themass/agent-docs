@@ -8,7 +8,7 @@
 ### 本章你会搞懂什么
 
 1. `BuiltinTool` 契约：工具作者最少要写什么
-2. `executeTool` 如何统一收尾成可记账的 OmniMessage
+2. `executeTool` 如何统一收尾成可记账的 AmspRecord
 3. 九个内置工具各自解决什么问题
 4. 审批边界、超时与截断如何影响模型所见
 
@@ -27,7 +27,7 @@
 
 ### 本节小结
 
-改「调度」看引擎；改「副作用与收尾」看 Environment。两边用 OmniMessage 对接。
+改「调度」看引擎；改「副作用与收尾」看 Environment。两边用 AmspRecord 对接。
 
 ---
 
@@ -45,35 +45,25 @@
 
 ### 代码
 
-```51:78:packages/core/src/environment/tools/types.ts
-/**
- * Builtin tool interface. `execute` receives the already-parsed tool argument object and the
- * execution context, streaming out OmniMessage as an async generator. Contract (a relaxed
- * version — framing and close-out are handled uniformly by Environment):
- *
- * - **Own output**: yielding the **delta** of `partial_tool_call_output` is enough; `start`/`stop`
- *   are optional (Environment ignores the tool's start/stop and frames it itself), and there's
- *   **no need** to produce a complete `tool_call_output` either (the complete message,
- *   maxOutputLength forward truncation, and close-out are all derived by Environment from the
- *   deltas). If a tool does produce a complete `tool_call_output` anyway, Environment uses it as
- *   the basis for content and stop reason (tolerated for compatibility, not recommended).
- * - **Nested forwarding**: yielding any message **tagged with origin** is passed through by
- *   Environment unchanged (e.g. run_subagent forwarding all of a child session's messages).
- * - **Stop reason**: reported via the generator's return value (defaults to completed); a throw
- *   is collapsed by Environment into aborted/failed based on interruption/error, never
- *   propagating up as an exception.
- * Docs: /docs/interfaces § "The inner tool contract: BuiltinTool"; /docs/tools § "Execution contract".
- */
-export interface BuiltinTool {
-  /** Tool name (corresponds to the tool_call.name returned by the LLM). */
-  name: string;
-  /** Tool definition handed to the LLM (including description / parameters / permission / maxOutputLength). */
-  definition: ToolDefinitionConfig;
-  /** Executes one tool call: args is the already-parsed argument object, ctx is the runtime context. */
-  execute(
-    args: Record<string, unknown>,
-    ctx: ToolExecutionContext,
-  ): AsyncGenerator<OmniMessage, ToolResult | void>;
+```packages/core/src/environment/tools/types.ts::ToolResult  L59-77
+export interface ToolResult {
+  /** What the result is (the `tool_call_output.status` Environment writes); `completed` if omitted. */
+  status?: ToolStatus;
+  /**
+   * Terminal marker (e.g. `[exit code: 1]`): appended by Environment during its unified
+   * close-out, **outside** the maxOutputLength truncation, and streamed to the frontend as an
+   * extra chunk — so the failure marker isn't lost when long output gets truncated (it would be
+   * cut off if produced as a content delta instead).
+   */
+  note?: string;
+  /**
+   * Images carried by the tool output (e.g. an image read by read_file): each entry is a
+   * `data:<mime>;base64,...` data URL. Attached by Environment during close-out: a single
+   * streaming delta carries it all at once before stop, plus the final complete
+   * `tool_call_output` (only carried on normal completion; images are not chunked and don't
+   * count toward text truncation).
+   */
+  images?: string[];
 }
 ```
 
@@ -124,52 +114,30 @@ Session 首次 `ensureReady` → bootstrap → Environment 解析内置工厂 +�
 
 ### 代码（入口与派发）
 
-```220:266:packages/core/src/environment/environment.ts
-  /**
-   * Executes an approved tool call, streaming `partial_tool_call_output` and a final
-   * `tool_call_output`; nested messages carrying origin pass through unchanged. Dispatches by
-   * looking up the tool name; any exception collapses into an explanatory output — never throws.
-   *
-   * The priority for deciding stop_reason is: user interruption > timeout > tool throw > tool
-   * self-report. ...
-   * Docs: /docs/tools § "Execution contract".
-   */
-  async *executeTool(request: ToolExecutionRequest): AsyncGenerator<OmniMessage> {
+```packages/core/src/environment/environment.ts::Environment.executeTool（入口）  L713-730
+  async *executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord> {
     const payload = request.toolCall.payload;
+    // tool_call_id is passed through unchanged, so context_engine and the LLM can associate the
+    // request with its result.
     const toolCallId = payload.tool_call_id;
     const name = payload.name;
 
+    // Every path is framed uniformly by Environment: entering execution emits start; the end
+    // uniformly emits stop + the full message.
     yield partialToolCallOutput({ eventType: "start", toolCallId });
 
+    // Builtin lookup first; an MCP-prefixed name resolves through the provider (which
+    // connects on demand — resolution failures fall through to the unknown-tool reply).
     const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name));
     if (!tool) {
       yield* emitFailure(toolCallId, `Unknown tool: ${name}`);
       return;
     }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(payload.arguments);
-    } catch (err) {
-      yield* emitFailure(toolCallId, describeArgumentsError(name, payload.arguments, err));
-      return;
-    }
-
-    const args =
-      parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-
-    const maxOutputLength = tool.definition.maxOutputLength ?? DEFAULT_MAX_OUTPUT_LENGTH;
-    const timeoutMs = tool.definition.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
-    const signal = request.signal;
 ```
 
 超时与工具执行上下文（含父 approve 透传）：
 
-```268:306:packages/core/src/environment/environment.ts
-    const ac = new AbortController();
-    if (signal?.aborted) ac.abort();
-    const onAbort = (): void => ac.abort();
-    signal?.addEventListener("abort", onAbort, { once: true });
+```packages/core/src/environment/environment.ts::executeTool（超时与截断）  L768-786
     let timedOut = false;
     const timer =
       timeoutMs > 0
@@ -179,15 +147,16 @@ Session 首次 `ensureReady` → bootstrap → Environment 解析内置工厂 +�
           }, timeoutMs)
         : null;
     timer?.unref?.();
-    // ...
-    const gen = tool.execute(args, {
-      workspaceDir: this.workspaceDir,
-      toolCallId,
-      signal: ac.signal,
-      // Pass through the parent's approve callback (run_subagent uses it so the child Session
-      // inherits the parent's approval mode; other tools ignore it).
-      ...(request.approve ? { approve: request.approve } : {}),
-    });
+
+    // Consume the tool stream: the head window is forwarded live, text past it is withheld into
+    // a bounded rolling tail; nested messages pass through; manual iteration to capture the
+    // generator's return value.
+    // maxOutputLength <= 0 disables the budget entirely (same semantics as timeoutMs).
+    const truncationEnabled = maxOutputLength > 0;
+    const headBudget = truncationEnabled
+      ? Math.floor(maxOutputLength / 2)
+      : Number.POSITIVE_INFINITY;
+    const tailBudget = truncationEnabled ? maxOutputLength - headBudget : 0;
 ```
 
 ### 注释
@@ -219,7 +188,7 @@ Session 首次 `ensureReady` → bootstrap → Environment 解析内置工厂 +�
 **`edit_file`**：文件须已存在；`old_string` 默认恰好一次（或 `replace_all`）；成功回显 unified diff。  
 **`write_file`**：创建或覆写；按需建父目录；覆写可附小型 diff。
 
-三者非流式最终结果、不抛异常；失败文本 + `stop_reason: failed`。相对路径相对 Workspace，也接受绝对路径。
+三者非流式最终结果、不抛异常；失败文本 + 工具状态 `fatal`（`ToolStatus`，`packages/amsp/src/records/types.ts:79`——旧文档写的 `stop_reason: failed` 是收敛前的拼写）。相对路径相对 Workspace，也接受绝对路径。
 
 #### 命令两件套
 
@@ -253,7 +222,11 @@ Session 首次 `ensureReady` → bootstrap → Environment 解析内置工厂 +�
 ### 白话
 
 ```ts
-type ApproveFn = (toolCall: OmniMessage<ToolCallPayload>) => Promise<"allow" | "deny">;
+export type ApproveFn = (
+  toolCall: AmspRecord<ToolCallPayload>,
+  context?: ApprovalContext,
+) => Promise<ApprovalDecision>;   // ApprovalDecision = "allow" | "deny" | "forbidden"（`packages/amsp/src/records/types.ts:106`）
+// 现行定义：`packages/core/src/interfaces/shared.ts:79-82`；旧写法只有 OmniMessage + 两值，均已变
 ```
 
 | 面 | 行为 |
@@ -274,7 +247,7 @@ type ApproveFn = (toolCall: OmniMessage<ToolCallPayload>) => Promise<"allow" | "
 
 ### 白话
 
-- **超时**：工具被 abort，输出说明超时，`stop_reason` 倾向 failed（非用户 abort）。模型应改策略（缩小命令、分页读文件），而不是假设「再试同一超长命令会好」。
+- **超时**：工具被 abort，输出说明超时，工具状态记 **`fatal`**（`ToolStatus` 注释：timeout 属 fatal；用户中断才是 `aborted`）。模型应改策略（缩小命令、分页读文件），而不是假设「再试同一超长命令会好」。
 - **截断**：头窗 + 截断提示 +（可选）recovery 绝对路径 note。Trace 与 Web/CLI 与模型同窗；完整正文若归档，在 scratchpad，不进 Trace 正文。
 - **空输出**：补 `[no output]`，避免模型以为工具没跑。
 

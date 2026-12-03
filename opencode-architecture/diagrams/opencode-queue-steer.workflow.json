@@ -6,7 +6,7 @@
     "locale": "zh-CN",
     "quality_profile": "showcase"
   },
-  "lanes": [{ "id": "q", "label": "session_input" }],
+  "lanes": [{ "id": "q", "label": "session_inbox" }],
   "nodes": [
     { "id": "prompt", "lane": "q", "col": 0, "type": "frontend", "label": "prompt" },
     { "id": "admit", "lane": "q", "col": 1, "type": "backend", "label": "admit" },
@@ -23,6 +23,6 @@
     { "id": "q5", "from": "promote", "to": "drain", "variant": "emphasis" }
   ],
   "cards": [
-    { "dot": "rose", "title": "队列", "items": ["session_input 持久化；steer 在 Drain 前 promote"] }
+    { "dot": "rose", "title": "队列", "items": ["session_inbox 持久化；steer 在安全边界 promote"] }
   ]
 }

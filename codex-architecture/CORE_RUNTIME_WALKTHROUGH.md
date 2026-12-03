@@ -35,7 +35,7 @@ sequenceDiagram
     CLI->>TM: start_thread(StartThreadOptions)
     TM->>S: Session::new + RolloutRecorder::start
     S-->>CT: Event SessionConfigured
-    CLI->>CT: submit(Op::TurnInput { text, mode: StartIfIdle })
+    CLI->>CT: submit(SubmissionOp::TurnInput { text, mode: StartOrSteer })
     CT->>S: 入队 Submission
     S->>RT: run_turn(input, turn_context)
     RT->>RT: run_pre_sampling_compact (通常 no-op)

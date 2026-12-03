@@ -2,6 +2,7 @@
 
 > **版本**: 2.1 · **整理**: 2026-09-01  
 > **源码路径**: `codex/codex-rs/`  
+> **源码基线**：codex `c3bef1e9cc`（核查 2026-12-03）——§0.3 `RolloutItem`、第 2 章撤销语义（`Op::ThreadRollback` → `thread/revert`）、Realtime 锚点按该 HEAD 重写  
 > **范围**: 持久化哲学、Rollout / ThreadStore / State DB、历史重建、Fork / Rollback、可观测性、Realtime 并行路径、设计权衡与选型对照
 
 ---
@@ -68,30 +69,37 @@ flowchart TB
 
 ### 0.3 RolloutItem 与消费者的映射
 
-`codex-history` 定义持久化项（`history/src/lib.rs`）：
+`codex-history` 定义持久化项（`history/src/lib.rs:435-460`；`RolloutItem` **已从 `protocol` 移到 `history` crate**）：
 
 ```rust
 pub enum RolloutItem {
-    SessionMeta(SessionMetaLine),
-    ResponseItem(ResponseItemEnvelope),      // 模型原始 Responses API 项 + harness 元数据
-    InterAgentCommunication(...),
-    Compacted(CompactedItem),                // 压缩检查点 + replacement_history
-    TurnContext(TurnContextItem),            // model / comp_hash / realtime_active
-    WorldState(WorldStateItem),              // 世界状态快照/补丁
-    EventMsg(EventMsg),                      // 执行标记、Turn 生命周期、Legacy UI 事件
-    RealtimeItem(RealtimeItem),              // Paginated 专用：稀疏 realtime 事实
-    SecurityRiskScore(...),
-    // ...
+    SessionMeta(Box<SessionMetaLine>),               // 首行；已 boxed
+    DynamicToolsUpdated { thread_id, tools },        // 后续 step 的完整动态工具目录（含空目录）
+    ResponseItem(ResponseItemEnvelope),              // 模型原始 Responses API 项 + harness 元数据
+    InterAgentCommunication(InterAgentCommunication),
+    InterAgentCommunicationMetadata { trigger_turn },
+    Compacted(Box<CompactedItem>),                   // 压缩检查点 + replacement_history；已 boxed
+    TurnContext(TurnContextItem),                    // model / comp_hash / realtime_active
+    TokenUsageRecord(TokenUsageRecord),
+    WorldState(WorldStateItem),                      // 世界状态快照/补丁
+    SecurityRiskScore(SecurityRiskScore),
+    RetainedContext(RetainedContextEvent),
+    EventMsg { event, metadata },                    // 协议事件 + 可选 host 元数据（不再是单元变体）
+    RealtimeItem(RealtimeItem),                      // Paginated 专用：稀疏 realtime 事实
 }
 ```
 
 | RolloutItem 变体 | 模型可见？ | UI 可见？ | 典型写入时机 |
 |------------------|-----------|-----------|--------------|
 | `ResponseItem` | ✅ 直接进入/经 compact 替换 | 经 `ItemCompleted` 或 Legacy 事件投影 | 每轮采样产出 |
-| `Compacted` | ✅ 通过 `replacement_history` | `ContextCompacted`（Legacy） | auto-compact 完成 |
+| `Compacted` | ✅ 通过 `replacement_history` | `ContextCompacted`（Legacy） | auto-compact 完成；Guardian fork checkpoint 也合成此行（`session/guardian_checkpoint.rs:25`） |
 | `TurnContext` | ❌（元数据） | ❌ | Turn 开始时 |
+| `DynamicToolsUpdated` | ❌（改变**下一步**的工具目录） | ❌ | `Op::ReplaceDynamicTools`（#57553；`session/thread_settings.rs:46`） |
+| `SecurityRiskScore` | ❌（**显式禁止**进入模型上下文与 UI 投影，`protocol/src/security_risk.rs:10-11`） | ❌ | Guardian V2 异步评分（`ext/guardian-v2/src/async_scorer/classification.rs:468`） |
+| `RetainedContext` | ❌（host 独有的稀疏事实） | ❌ | 已验证答案 / 已送达助手消息 / 接受的文件音频（`history/src/retained_context.rs:171`） |
+| `InterAgentCommunicationMetadata` | ❌ | ❌ | MA 投递是否触发 Turn；重建时只作标记 |
 | `EventMsg::TurnStarted/Complete` | ❌ | ✅（分页 Turn 边界） | Turn 生命周期 |
-| `EventMsg::ThreadRolledBack` | ✅（回放时 drop turns） | ✅ | `Op::ThreadRollback` |
+| `EventMsg::ThreadRolledBack` | ✅（回放时 drop turns） | ✅ | **历史 marker**：`Op::ThreadRollback` 已删除，新线程不再写；旧 rollout 仍被重建（`rollout_reconstruction.rs:373`、`thread_rollout_truncation.rs:66`） |
 | `RealtimeItem` | ❌ | ✅（经 realtime_history 投影） | Realtime WS 事件 |
 
 ### 0.4 生命周期总览
@@ -270,7 +278,7 @@ flowchart LR
 
 ### 1.3 重建算法：`reconstruct_history_from_rollout`
 
-实现位于 `core/src/session/rollout_reconstruction.rs`，是 Resume / Fork / ThreadRollback 的**单一真相入口**。
+实现位于 `core/src/session/rollout_reconstruction.rs`，是 Resume / Fork 的**单一真相入口**（历史上的 `ThreadRollback` 回放 marker 也在此消费；现行撤销走 `thread/revert`，见第 2 章）。
 
 #### 1.3.1 两阶段结构
 
@@ -446,7 +454,7 @@ Memories 子集使用更严过滤：`should_persist_response_item_for_memories` 
 
 ## 第 2 章：Fork、Truncate 与 ThreadRollback
 
-三类操作都触及历史，但**语义层级不同**：Fork 创建新线程；Truncate 是物理/逻辑文件操作；ThreadRollback 是同一线程内的逻辑撤销。
+三类操作都触及历史，但**语义层级不同**：Fork 创建新线程；Truncate 是物理/逻辑文件操作；ThreadRollback（**HEAD 已删除**，现行入口 `thread/revert`，见 §2.4/§2.6）曾是同一线程内的逻辑撤销。
 
 ### 2.1 语义对比
 
@@ -454,7 +462,7 @@ Memories 子集使用更严过滤：`should_persist_response_item_for_memories` 
 |------|--------|--------|----------------|----------|
 | **Fork** | 新 `thread_id` | 新 Rollout 文件或引用前缀 | 无（不撤销父线程磁盘修改） | `ThreadManager::fork_thread` |
 | **Truncate** | 同一文件或 Fork 前快照 | 截断 `Vec<RolloutItem>` 前缀 | 调试/管理用物理截断 | `truncate_rollout_*` |
-| **ThreadRollback** | 同一 `thread_id` | 追加 `ThreadRolledBack` 标记 | **不**撤销工作区修改 | `Op::ThreadRollback { num_turns }` |
+| **Revert** | 同一 `thread_id` | 新建 rollout 文件 + CAS 换 SQLite 指针 | **不**撤销工作区修改 | `thread/revert` RPC（旧 `Op::ThreadRollback` 已删除） |
 
 ### 2.2 ForkSnapshot 模式
 
@@ -530,33 +538,20 @@ flowchart LR
 
 ### 2.4 ThreadRollback 语义
 
-`Op::ThreadRollback { num_turns }` → `handlers::thread_rollback`（`core/src/session/handlers.rs`）。
+**现行事实**：`Op::ThreadRollback` 与 `thread/rollback` RPC **均已删除**（commit `3052bbcf8c`，2026-09-11，#44915）。HEAD 的 `Op` 枚举（36 变体）里没有它，`handlers.rs` 也没有 `thread_rollback`。硬撤销的现行入口是 **`thread/revert`**（见 §2.6）。
+
+残留的只有 **历史 marker**：旧 rollout 里的 `EventMsg::ThreadRolledBack { num_turns }` 行仍被消费——
+
+- 重建时按序 drop user turns：`core/src/session/rollout_reconstruction.rs:373`、`:643`
+- 截断辅助：`core/src/thread_rollout_truncation.rs:45-66`（含 `truncate_rollout_after_turn_id:157`、`truncate_rollout_before_turn_id:212`）
+- `CodexErrorInfo::ThreadRollbackFailed`（`protocol/src/protocol.rs:2141`）仍在错误枚举里作 legacy 用途
 
 ```mermaid
-sequenceDiagram
-    participant C as Client
-    participant H as handlers::thread_rollback
-    participant LT as LiveThread
-    participant S as Session
-    participant RR as RolloutRecorder
-
-    C->>H: Op::ThreadRollback { num_turns }
-    H->>H: 拒绝：num_turns==0 / 有 active_turn / 无 persisted history
-    H->>LT: flush()
-    H->>LT: load_history()
-    H->>H: replay = history + ThreadRolledBack marker
-    H->>S: apply_rollout_reconstruction(replay)
-    Note over S: ContextManager 重放含 rollback 的全量 items
-    H->>RR: persist_rollout_items([ThreadRolledBack])
-    H->>C: EventMsg::ThreadRolledBack
+flowchart LR
+    OLD["旧 rollout 含<br/>EventMsg::ThreadRolledBack"] -->|"Resume 重建<br/>drop_last_n_user_turns"| MEM["ContextManager"]
+    NEW["新撤销请求"] --> REV["thread/revert<br/>新 rollout 文件 + CAS"]
+    GONE["Op::ThreadRollback<br/>thread/rollback RPC"] -.->|"已删除（PR 44915）"| X["不再接受"]
 ```
-
-**核心约束**（产品/协议层明确）：
-
-1. **仅内存+审计历史**：丢弃最近 N 个用户 Turn 的模型上下文；**不**自动 `git checkout` 或撤销 patch。
-2. **累积语义**：多次 Rollback 追加多个 `ThreadRolledBack`；重建时按序 `drop_last_n_user_turns`。
-3. **与 compact 交互**：Rollback 后 `previous_turn_settings` / `reference_context_item` 从 replay 重算（见 `session/tests.rs` 覆盖）。
-4. **Paginated 限制**：`ModelContextScan` 遇 rollback 必须扫到文件头；`thread/revert` 是 Paginated 的首选「硬撤销」。
 
 ### 2.5 Paginated Fork 准备（`prepare_fork`）
 
@@ -598,7 +593,7 @@ sequenceDiagram
 
 **文件**: `thread-store/src/local/revert_thread.rs`
 
-与 `ThreadRollback` 对比——**不追加** rollback 标记，而是创建**新不可变 rollout 文件**：
+**现行硬撤销入口**：app-server `thread/revert`（`app-server-protocol/src/protocol/common.rs:818`，params `RevertThreadParams { thread_id, before_turn_id, … }`，`thread-store/src/types.rs:246`；完成广播 `thread/reverted` 通知 `common.rs:2111`）。与旧的 `ThreadRollback` 对比——**不追加** rollback 标记，而是创建**新不可变 rollout 文件**：
 
 ```mermaid
 flowchart TB
@@ -621,7 +616,7 @@ flowchart TB
 | 操作 | 模型上下文 | 磁盘工作区 | Git 历史 |
 |------|-----------|-----------|----------|
 | Fork | 复制/引用 prefix | **不**自动 checkout | **不**变 |
-| ThreadRollback | 逻辑 drop N turns | **不**变 | **不**变 |
+| ~~ThreadRollback~~（已删） | 逻辑 drop N turns（仅旧 rollout marker 回放） | **不**变 | **不**变 |
 | Revert | 新 rollout 截断 | **不**变 | **不**变 |
 | Interrupt + Fork | 可选 `TurnAborted` 标记 | **不**变 | **不**变 |
 
@@ -877,12 +872,14 @@ flowchart TB
 
 ### 4.4 Revert vs Rollback（Paginated 专属）
 
-| | ThreadRollback | thread/revert |
+| | ThreadRollback（**已删除**） | thread/revert（现行） |
 |--|----------------|---------------|
-| 机制 | 追加 `ThreadRolledBack` | 新 rollout 文件 + `history_base` 指针 |
+| 机制 | 追加 `ThreadRolledBack` 标记 | 新 rollout 文件 + `history_base` 指针 |
 | thread_id | 不变 | 不变 |
 | IDE 分页 | 需全量扫描 rollback | 游标自然截断 |
-| 实现 | `handlers::thread_rollback` | `ThreadStore::revert_thread` |
+| 实现 | ~~`handlers::thread_rollback`~~（HEAD 无此函数；marker 仅在 `rollout_reconstruction.rs:373` 被回放） | `LocalThreadStore::revert`（`thread-store/src/local/revert_thread.rs:19`） |
+
+> 删除发生在 `3052bbcf8c`（#44915）：`Op::ThreadRollback` 与 `thread/rollback` RPC 一并移除；A 基线上 `thread/revert` 尚不存在。旧线程里的 marker 继续参与重建，**不会**被迁移改写。
 
 ### 4.5 设计哲学：为何双模并存
 
@@ -1193,13 +1190,13 @@ flowchart TB
 ### 6.3 与 Rollout / UI 的交界
 
 - **瞬态**：`RealtimeConversationStarted/Sdp/Realtime/Closed` 在 `policy.rs` 中**不**持久化
-- **持久**：`RealtimeItem`（`codex-protocol::realtime`）仅 Paginated；`app-server/realtime_history.rs` 将 WS 事件投影为 `RealtimeItem` 与 `TurnItem`
+- **持久**：`RealtimeItem`（`codex-protocol::realtime`）仅 Paginated；`app-server/src/request_processors/realtime_history.rs` 将 WS 事件投影为 `RealtimeItem` 与 `TurnItem`
 - **Handoff**：V2 下 `[BACKEND]` 前缀流式 flush；结束后 `REALTIME_V2_HANDOFF_COMPLETE_ACKNOWLEDGEMENT` 进入常规 turn
 
 ### 6.4 与 ThreadRollback / Fork 的交互
 
 - `TurnContext.realtime_active` 存入 `TurnContextItem`；Resume 时恢复
-- Realtime 进行中通常阻塞 Rollback（与 active turn 相同级别的互斥由产品层处理）
+- Realtime 进行中通常阻塞撤销（与 active turn 相同级别的互斥由产品层处理；现行撤销走 `thread/revert`）
 - Fork `Interrupted` 快照不复制进行中的 Realtime WS，仅复制已持久化 items
 
 ### 6.5 设计哲学：Realtime 不是 `run_turn` 子循环
@@ -1252,7 +1249,7 @@ flowchart TB
 
 ### 6.7 `RealtimeItem` 变体与投影
 
-**文件**: `protocol/src/realtime.rs`, `app-server/src/realtime_history.rs`
+**文件**: `protocol/src/realtime.rs`, `app-server/src/request_processors/realtime_history.rs`
 
 | `RealtimeItemContent` | 写入时机 | UI 通知 |
 |----------------------|----------|---------|
@@ -1317,10 +1314,10 @@ stateDiagram-v2
 |------|-------------|---------|----------------|----------------|
 | 进行中对话 | 活跃 | 不写瞬态 EventMsg | 可选增量 `RealtimeItem` | 不写（直至 handoff） |
 | Handoff 完成 | 关闭或空闲 | `ResponseItem` user/assistant | `ItemCompleted` | `record_*` |
-| ThreadRollback | 通常阻塞 | 不删已持久化 RealtimeItem* | 游标仍可见* | 仅 drop user turns |
+| Revert / 旧 Rollback marker | 通常阻塞 | 不删已持久化 RealtimeItem* | 游标仍可见* | Revert 新建截断文件；旧 marker 回放时 drop user turns |
 | Fork | 不复制活跃 WS | 复制已持久化 items | 新线程重投影 | hydrate 自 suffix |
 
-\*Paginated 下 rollback 语义以 `drop_last_n_user_turns` 为准；sparse realtime 行可能仍留在 timeline（产品层过滤）。
+\*Paginated 下旧 rollback marker 语义以 `drop_last_n_user_turns` 为准；现行撤销是 `thread/revert` 新建文件，sparse realtime 行可能仍留在 timeline（产品层过滤）。
 
 ---
 
@@ -1353,7 +1350,7 @@ stateDiagram-v2
 | 维度 | 决策 |
 |------|------|
 | **状态** | 已采纳 |
-| **决策** | 只追加 `ThreadRolledBack`；客户端负责 git revert |
+| **决策** | 撤销只动历史（旧实现追加 `ThreadRolledBack`；现行 `thread/revert` 新建截断 rollout）；客户端负责 git revert |
 | **后果 (+)** | 无静默磁盘破坏；审计链完整 |
 | **后果 (−)** | 用户期望「撤销代码」时需额外 UX |
 
@@ -1558,11 +1555,11 @@ flowchart LR
 | 历史重建 | `core/src/session/rollout_reconstruction.rs` |
 | Fork / Resume | `core/src/thread_manager.rs` |
 | Truncate 工具 | `core/src/thread_rollout_truncation.rs` |
-| ThreadRollback | `core/src/session/handlers.rs` |
+| Revert（现行撤销） | `thread-store/src/local/revert_thread.rs`；旧 marker 回放 `core/src/session/rollout_reconstruction.rs` |
 | ThreadStore | `thread-store/src/store.rs`, `thread-store/src/local/` |
 | History 分页 | `thread-store/src/local/thread_history/read.rs` |
 | run_turn | `core/src/session/turn.rs` |
-| Realtime | `core/src/realtime_conversation.rs`, `app-server/src/realtime_history.rs` |
+| Realtime | `core/src/realtime_conversation.rs`, `app-server/src/request_processors/realtime_history.rs` |
 | Analytics | `analytics/src/facts.rs`, `analytics/src/lib.rs` |
 | OTEL | `core/otel_init.rs`, `otel/src/trace_context.rs` |
 | 协议 | `protocol/src/protocol.rs` (`ThreadHistoryMode`, `Op`) |
@@ -1585,10 +1582,10 @@ flowchart LR
 | 场景 | 测试位置 |
 |------|----------|
 | 重建算法 | `core/src/session/rollout_reconstruction.rs` tests |
-| Rollback | `core/src/session/tests.rs`, handlers tests |
+| Revert | `thread-store/src/local/revert_thread_tests.rs`；旧 marker 回放 `core/src/session/tests.rs` |
 | Paginated fork | `thread-store/src/local/paginated_fork.rs` tests |
 | Policy 矩阵 | `rollout/src/policy.rs` tests |
-| Realtime 持久化 | `app-server` realtime_history tests |
+| Realtime 持久化 | `app-server/src/request_processors/realtime_history*` tests |
 | Migration | `thread-store/src/local/rollout_migration/` tests |
 
 ---

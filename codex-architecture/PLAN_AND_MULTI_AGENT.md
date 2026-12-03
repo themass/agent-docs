@@ -256,7 +256,7 @@ followup_task(target, message)
 |--|----------------------------------|----------------------------|
 | 目录 | `handlers/multi_agents/` | `handlers/multi_agents_v2/` |
 | 派工 | `spawn_agent`, `send_input` | `spawn_agent`, `send_message`, `followup_task` |
-| 跨线程消息 | `Op::TurnInput` | `Op::InterAgentCommunication`（邮箱） |
+| 跨线程消息 | `local_agent_control.send_input_to_thread()`（HEAD 不经协议 Op；A 基线为 `Op::UserInput`） | `Op::InterAgentCommunication`（邮箱） |
 | 等待 | `wait` | `wait_agent` |
 | 风格 | 偏同步 orchestrator | 偏异步邮箱 + `trigger_turn` |
 

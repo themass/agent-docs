@@ -16,6 +16,7 @@ Prime Agent = **Pi 双环栈** + **Daemon/Worker** + **IPython 主工具** + **J
 | [**RUNTIME_BRIDGES.md**](./RUNTIME_BRIDGES.md) | **Daemon v7** 控制面 + **host.request** 执行面（对照与源码锚点） | 15min |
 | [**GOALS_AND_REFINE.md**](./GOALS_AND_REFINE.md) | **`/goal` 与 `/refine`** 原理 + 各举一例 | 10min |
 | [**EXTERNAL_ARTICLES_SYNTHESIS.md**](./EXTERNAL_ARTICLES_SYNTHESIS.md) | **三篇 Prime + 一篇 Pi 微信文**整合；§11 逐篇摘录 | 25min |
+| [**CHANGES_2026-12.md**](./CHANGES_2026-12.md) | **变更对照**：基线 `d592d5e77`(2026-10-13) → tip `21bc7c01e`(v0.10.7+1, 2026-12-02)；35 项重大变更 + 25 处失效点 | 15min |
 | [_archive/](./_archive/) | 原 PART1–3、ENTITY 等全文 | 改代码深潜 |
 
 | 导航 | [ARCHITECTURE.md](./ARCHITECTURE.md) |

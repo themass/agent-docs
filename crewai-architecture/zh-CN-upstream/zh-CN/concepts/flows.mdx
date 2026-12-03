@@ -1,0 +1,922 @@
+---
+title: Flows（流程）
+description: 学习如何使用 CrewAI Flows 创建和管理 AI 工作流
+icon: arrow-progress
+mode: "wide"
+---
+
+## 概述
+
+CrewAI Flows 是一项强大的功能，旨在简化 AI 工作流的创建和管理。Flows 允许开发者高效地组合和协调编码任务及 Crews，为构建复杂的 AI 自动化提供强大的框架。
+
+Flows 使你能够创建结构化的、事件驱动的工作流。它们提供了一种无缝的方式来连接多个任务、管理状态和控制 AI 应用中的执行流程。通过 Flows，你可以轻松设计和实现充分利用 CrewAI 全部能力的多步骤流程。
+
+**核心优势：**
+
+1. **简化的工作流创建**：轻松链接多个 Crews 和任务以创建复杂的 AI 工作流
+2. **状态管理**：Flows 使在工作流的不同任务之间管理和共享状态变得超级简单
+3. **事件驱动架构**：基于事件驱动模型构建，支持动态和响应式工作流
+4. **灵活的控制流**：在工作流中实现条件逻辑、循环和分支
+
+## 快速入门
+
+让我们创建一个简单的 Flow，你将使用 OpenAI 在一个任务中生成一个随机城市，然后在另一个任务中为该城市生成一个有趣的事实。
+
+```python Code
+from crewai.flow.flow import Flow, listen, start
+from dotenv import load_dotenv
+from litellm import completion
+
+
+class ExampleFlow(Flow):
+    model = "gpt-4o-mini"
+
+    @start()
+    def generate_city(self):
+        print("Starting flow")
+        # 每个 flow state 自动获得唯一 ID
+        print(f"Flow State ID: {self.state['id']}")
+
+        response = completion(
+            model=self.model,
+            messages=[
+                {
+                    "role": "user",
+                    "content": "Return the name of a random city in the world.",
+                },
+            ],
+        )
+
+        random_city = response["choices"][0]["message"]["content"]
+        # 将城市存储在我们的状态中
+        self.state["city"] = random_city
+        print(f"Random City: {random_city}")
+
+        return random_city
+
+    @listen(generate_city)
+    def generate_fun_fact(self, random_city):
+        response = completion(
+            model=self.model,
+            messages=[
+                {
+                    "role": "user",
+                    "content": f"Tell me a fun fact about {random_city}",
+                },
+            ],
+        )
+
+        fun_fact = response["choices"][0]["message"]["content"]
+        # 将有趣的事实存储在我们的状态中
+        self.state["fun_fact"] = fun_fact
+        return fun_fact
+
+
+flow = ExampleFlow()
+flow.plot()
+result = flow.kickoff()
+
+print(f"Generated fun fact: {result}")
+```
+
+![Flow 可视化](/images/crewai-flow-1.png)
+
+在上述示例中，我们创建了一个简单的 Flow，它使用 OpenAI 生成一个随机城市，然后为该城市生成一个有趣的事实。该 Flow 包含两个任务：`generate_city` 和 `generate_fun_fact`。`generate_city` 任务是 Flow 的起点，`generate_fun_fact` 任务监听 `generate_city` 任务的输出。
+
+每个 Flow 实例在其状态中自动接收一个唯一标识符（UUID），这有助于跟踪和管理 flow 执行。状态还可以存储在整个 flow 执行过程中持续存在的额外数据（如生成的城市和有趣的事实）。
+
+当你运行 Flow 时，它将：
+1. 为 flow 状态生成唯一 ID
+2. 生成随机城市并存储在状态中
+3. 生成关于该城市的有趣事实并存储在状态中
+4. 将结果打印到控制台
+
+状态的唯一 ID 和存储的数据对于跟踪 flow 执行和在任务之间维护上下文非常有用。
+
+**注意：** 确保你已设置 `.env` 文件来存储你的 `OPENAI_API_KEY`。此密钥对于向 OpenAI API 进行身份验证是必需的。
+
+### @start()
+
+`@start()` 装饰器标记 Flow 的入口点。你可以：
+
+- 声明多个无条件起点：`@start()`
+- 基于先前的方法或路由器标签限制起点：`@start("method_or_label")`
+- 提供可调用的条件来控制起点何时触发
+
+所有满足条件的 `@start()` 方法将在 Flow 开始或恢复时执行（通常并行）。
+
+### @listen()
+
+`@listen()` 装饰器用于将方法标记为 Flow 中另一个任务输出的监听器。当指定的任务发出输出时，被 `@listen()` 装饰的方法将被执行。该方法可以访问它所监听的任务的输出作为参数。
+
+#### 使用方式
+
+`@listen()` 装饰器可以通过以下几种方式使用：
+
+1. **按名称监听方法**：你可以将要监听的方法名称作为字符串传递。当该方法完成时，监听器方法将被触发。
+
+   ```python Code
+   @listen("generate_city")
+   def generate_fun_fact(self, random_city):
+       # 实现代码
+   ```
+
+2. **直接监听方法**：你可以直接传递方法本身。当该方法完成时，监听器方法将被触发。
+   
+   ```python Code
+   @listen(generate_city)
+   def generate_fun_fact(self, random_city):
+       # 实现代码
+   ```
+
+### Flow 输出
+
+访问和处理 Flow 的输出对于将你的 AI 工作流集成到更大的应用或系统中至关重要。CrewAI Flows 提供了直接的机制来获取最终输出、访问中间结果和管理 Flow 的整体状态。
+
+#### 检索最终输出
+
+当你运行一个 Flow 时，最终输出由最后完成的方法决定。`kickoff()` 方法返回这个最终方法的输出。
+
+以下是如何访问最终输出：
+
+<CodeGroup>
+```python Code
+from crewai.flow.flow import Flow, listen, start
+
+class OutputExampleFlow(Flow):
+    @start()
+    def first_method(self):
+        return "Output from first_method"
+
+    @listen(first_method)
+    def second_method(self, first_output):
+        return f"Second method received: {first_output}"
+
+
+flow = OutputExampleFlow()
+flow.plot("my_flow_plot")
+final_output = flow.kickoff()
+
+print("---- Final Output ----")
+print(final_output)
+```
+
+```text Output
+---- Final Output ----
+Second method received: Output from first_method
+```
+
+</CodeGroup>
+
+![Flow 可视化](/images/crewai-flow-2.png)
+
+在此示例中，`second_method` 是最后完成的方法，因此其输出将是 Flow 的最终输出。`kickoff()` 方法将返回最终输出，然后将其打印到控制台。`plot()` 方法将生成 HTML 文件，这将帮助你理解 flow。
+
+#### 访问和更新状态
+
+除了检索最终输出外，你还可以在 Flow 中访问和更新状态。状态可用于在 Flow 的不同方法之间存储和共享数据。Flow 运行后，你可以访问状态以检索在执行期间添加或更新的任何信息。
+
+以下是如何更新和访问状态的示例：
+
+<CodeGroup>
+
+```python Code
+from crewai.flow.flow import Flow, listen, start
+from pydantic import BaseModel
+
+class ExampleState(BaseModel):
+    counter: int = 0
+    message: str = ""
+
+class StateExampleFlow(Flow[ExampleState]):
+
+    @start()
+    def first_method(self):
+        self.state.message = "Hello from first_method"
+        self.state.counter += 1
+
+    @listen(first_method)
+    def second_method(self):
+        self.state.message += " - updated by second_method"
+        self.state.counter += 1
+        return self.state.message
+
+flow = StateExampleFlow()
+flow.plot("my_flow_plot")
+final_output = flow.kickoff()
+print(f"Final Output: {final_output}")
+print("Final State:")
+print(flow.state)
+```
+
+```text Output
+Final Output: Hello from first_method - updated by second_method
+Final State:
+counter=2 message='Hello from first_method - updated by second_method'
+```
+
+</CodeGroup>
+
+![Flow 可视化](/images/crewai-flow-2.png)
+
+在此示例中，状态由 `first_method` 和 `second_method` 更新。Flow 运行后，你可以访问最终状态以查看这些方法所做的更新。
+
+通过确保返回最终方法的输出并提供对状态的访问，CrewAI Flows 使你可以轻松地将 AI 工作流的结果集成到更大的应用或系统中，同时在 Flow 执行期间维护和访问状态。
+
+## Flow 状态管理
+
+有效管理状态对于构建可靠和可维护的 AI 工作流至关重要。CrewAI Flows 提供了强大的非结构化和结构化状态管理机制，允许开发者选择最适合其应用需求的方法。
+
+### 非结构化状态管理
+
+在非结构化状态管理中，所有状态都存储在 `Flow` 类的 `state` 属性中。这种方法提供了灵活性，使开发者能够动态添加或修改状态属性，而无需定义严格的模式。即使是非结构化状态，CrewAI Flows 也会自动为每个状态实例生成并维护一个唯一标识符（UUID）。
+
+```python Code
+from crewai.flow.flow import Flow, listen, start
+
+class UnstructuredExampleFlow(Flow):
+
+    @start()
+    def first_method(self):
+        # 状态自动包含 'id' 字段
+        print(f"State ID: {self.state['id']}")
+        self.state['counter'] = 0
+        self.state['message'] = "Hello from structured flow"
+
+    @listen(first_method)
+    def second_method(self):
+        self.state['counter'] += 1
+        self.state['message'] += " - updated"
+
+    @listen(second_method)
+    def third_method(self):
+        self.state['counter'] += 1
+        self.state['message'] += " - updated again"
+
+        print(f"State after third_method: {self.state}")
+
+
+flow = UnstructuredExampleFlow()
+flow.plot("my_flow_plot")
+flow.kickoff()
+```
+
+![Flow 可视化](/images/crewai-flow-3.png)
+
+**注意：** `id` 字段会自动生成并在整个 flow 执行过程中保留。你不需要手动管理或设置它，即使在使用新数据更新状态时也会保持。
+
+**关键点：**
+
+- **灵活性**：你可以动态地向 `self.state` 添加属性，无需预定义的约束
+- **简单性**：非常适合状态结构简单或变化很大的直接工作流
+
+### 结构化状态管理
+
+结构化状态管理利用预定义的模式来确保整个工作流的一致性和类型安全。通过使用像 Pydantic 的 `BaseModel` 这样的模型，开发者可以定义状态的确切形状，从而实现更好的验证和开发环境中的自动完成。
+
+CrewAI Flows 中的每个状态都会自动接收一个唯一标识符（UUID）以帮助跟踪和管理状态实例。此 ID 由 Flow 系统自动生成和管理。
+
+```python Code
+from crewai.flow.flow import Flow, listen, start
+from pydantic import BaseModel
+
+
+class ExampleState(BaseModel):
+    # 注意：'id' 字段会自动添加到所有状态
+    counter: int = 0
+    message: str = ""
+
+
+class StructuredExampleFlow(Flow[ExampleState]):
+
+    @start()
+    def first_method(self):
+        # 如果需要，访问自动生成的 ID
+        print(f"State ID: {self.state.id}")
+        self.state.message = "Hello from structured flow"
+
+    @listen(first_method)
+    def second_method(self):
+        self.state.counter += 1
+        self.state.message += " - updated"
+
+    @listen(second_method)
+    def third_method(self):
+        self.state.counter += 1
+        self.state.message += " - updated again"
+
+        print(f"State after third_method: {self.state}")
+
+
+flow = StructuredExampleFlow()
+flow.kickoff()
+```
+
+![Flow 可视化](/images/crewai-flow-3.png)
+
+**关键点：**
+
+- **定义的模式**：`ExampleState` 清晰地概述了状态结构，增强了代码的可读性和可维护性
+- **类型安全**：利用 Pydantic 确保状态属性遵循指定的类型，减少运行时错误
+- **自动完成**：IDE 可以基于定义的状态模型提供更好的自动完成和错误检查
+
+### 在非结构化和结构化状态管理之间选择
+
+- **在以下情况下使用非结构化状态管理：**
+
+  - 工作流的状态简单或高度动态
+  - 灵活性优先于严格的状态定义
+  - 需要快速原型设计，而无需定义模式的开销
+
+- **在以下情况下使用结构化状态管理：**
+  - 工作流需要明确定义且一致的状态结构
+  - 类型安全和验证对你的应用的可靠性很重要
+  - 你希望利用 IDE 功能（如自动完成和类型检查）以获得更好的开发者体验
+
+通过提供非结构化和结构化状态管理选项，CrewAI Flows 使开发者能够构建既灵活又强大的 AI 工作流，满足各种应用需求。
+
+## Flow 持久化
+
+`@persist` 装饰器在 CrewAI Flows 中启用自动状态持久化，允许你在重启或不同的工作流执行之间保持 flow 状态。此装饰器可以应用于类级别或方法级别，为你管理状态持久化提供灵活性。
+
+### 类级别持久化
+
+当在类级别应用时，`@persist` 装饰器自动持久化所有 flow 方法状态：
+
+```python
+@persist  # 默认使用 SQLiteFlowPersistence
+class MyFlow(Flow[MyState]):
+    @start()
+    def initialize_flow(self):
+        # 此方法的状态将自动持久化
+        self.state.counter = 1
+        print("Initialized flow. State ID:", self.state.id)
+
+    @listen(initialize_flow)
+    def next_step(self):
+        # 状态（包括 self.state.id）自动重新加载
+        self.state.counter += 1
+        print("Flow state is persisted. Counter:", self.state.counter)
+```
+
+### 方法级别持久化
+
+为了更细粒度的控制，你可以将 `@persist` 应用于特定方法：
+
+```python
+class AnotherFlow(Flow[dict]):
+    @persist  # 仅持久化此方法的状态
+    @start()
+    def begin(self):
+        if "runs" not in self.state:
+            self.state["runs"] = 0
+        self.state["runs"] += 1
+        print("Method-level persisted runs:", self.state["runs"])
+```
+
+### 工作原理
+
+1. **唯一状态标识**
+   - 每个 flow 状态自动接收唯一 UUID
+   - ID 在状态更新和方法调用之间保持不变
+   - 支持结构化（Pydantic BaseModel）和非结构化（字典）状态
+
+2. **默认 SQLite 后端**
+   - SQLiteFlowPersistence 是默认存储后端
+   - 状态自动保存到本地 SQLite 数据库
+   - 强大的错误处理确保在数据库操作失败时提供清晰的消息
+
+3. **错误处理**
+   - 数据库操作的全面错误消息
+   - 保存和加载期间的自动状态验证
+   - 当持久化操作遇到问题时的清晰反馈
+
+### 重要考虑因素
+
+- **状态类型**：支持结构化（Pydantic BaseModel）和非结构化（字典）状态
+- **自动 ID**：如果不存在，`id` 字段会自动添加
+- **状态恢复**：失败或重启的 flows 可以自动重新加载其先前的状态
+- **自定义实现**：你可以提供自己的 FlowPersistence 实现以满足 specialized 存储需求
+
+### 技术优势
+
+1. **通过低级访问实现精确控制**
+   - 直接访问持久化操作以满足高级用例
+   - 通过方法级别持久化装饰器实现细粒度控制
+   - 内置状态检查和调试功能
+   - 完全可见的状态更改和持久化操作
+
+2. **增强的可靠性**
+   - 系统故障或重启后的自动状态恢复
+   - 基于事务的状态更新以确保数据完整性
+   - 具有清晰错误消息的全面错误处理
+   - 状态保存和加载操作期间的强大验证
+
+3. **可扩展架构**
+   - 通过 FlowPersistence 接口可自定义持久化后端
+   - 支持超越 SQLite 的专业存储解决方案
+   - 与结构化（Pydantic）和非结构化（dict）状态兼容
+   - 与现有 CrewAI flow 模式无缝集成
+
+持久化系统的架构强调技术精度和自定义选项，使开发者能够在受益于内置可靠性功能的同时，保持对状态管理的完全控制。
+
+## Flow 控制
+
+### 条件逻辑：`or_`
+
+Flows 中的 `or_` 函数允许你监听多个方法，并在任何指定方法发出输出时触发监听器方法。
+
+<CodeGroup>
+
+```python Code
+from crewai.flow.flow import Flow, listen, or_, start
+
+class OrExampleFlow(Flow):
+
+    @start()
+    def start_method(self):
+        return "Hello from the start method"
+
+    @listen(start_method)
+    def second_method(self):
+        return "Hello from the second method"
+
+    @listen(or_(start_method, second_method))
+    def logger(self, result):
+        print(f"Logger: {result}")
+
+
+
+flow = OrExampleFlow()
+flow.plot("my_flow_plot")
+flow.kickoff()
+```
+
+```text Output
+Logger: Hello from the start method
+Logger: Hello from the second method
+```
+
+</CodeGroup>
+
+![Flow 可视化](/images/crewai-flow-4.png)
+
+当你运行此 Flow 时，`logger` 方法将由 `start_method` 或 `second_method` 的输出触发。`or_` 函数用于监听多个方法，并在任何指定方法发出输出时触发监听器方法。
+
+### 条件逻辑：`and_`
+
+Flows 中的 `and_` 函数允许你监听多个方法，并仅在所有指定方法都发出输出时触发监听器方法。
+
+<CodeGroup>
+
+```python Code
+from crewai.flow.flow import Flow, and_, listen, start
+
+class AndExampleFlow(Flow):
+
+    @start()
+    def start_method(self):
+        self.state["greeting"] = "Hello from the start method"
+
+    @listen(start_method)
+    def second_method(self):
+        self.state["joke"] = "What do computers eat? Microchips."
+
+    @listen(and_(start_method, second_method))
+    def logger(self):
+        print("---- Logger ----")
+        print(self.state)
+
+flow = AndExampleFlow()
+flow.plot()
+flow.kickoff()
+```
+
+```text Output
+---- Logger ----
+{'greeting': 'Hello from the start method', 'joke': 'What do computers eat? Microchips.'}
+```
+
+</CodeGroup>
+
+![Flow 可视化](/images/crewai-flow-5.png)
+
+当你运行此 Flow 时，仅当 `start_method` 和 `second_method` 都发出输出时，`logger` 方法才会被触发。`and_` 函数用于监听多个方法，并仅在所有指定方法都发出输出时触发监听器方法。
+
+### 路由器
+
+Flow 中的 `@router()` 装饰器允许你基于方法的输出定义条件路由逻辑。你可以基于方法的输出指定不同的路由，从而动态控制执行流程。
+
+<CodeGroup>
+
+```python Code
+import random
+from crewai.flow.flow import Flow, listen, router, start
+from pydantic import BaseModel
+
+class ExampleState(BaseModel):
+    success_flag: bool = False
+
+class RouterFlow(Flow[ExampleState]):
+
+    @start()
+    def start_method(self):
+        print("Starting the structured flow")
+        random_boolean = random.choice([True, False])
+        self.state.success_flag = random_boolean
+
+    @router(start_method)
+    def second_method(self):
+        if self.state.success_flag:
+            return "success"
+        else:
+            return "failed"
+
+    @listen("success")
+    def third_method(self):
+        print("Third method running")
+
+    @listen("failed")
+    def fourth_method(self):
+        print("Fourth method running")
+
+
+flow = RouterFlow()
+flow.plot("my_flow_plot")
+flow.kickoff()
+```
+
+```text Output
+Starting the structured flow
+Third method running
+Fourth method running
+```
+
+</CodeGroup>
+
+![Flow 可视化](/images/crewai-flow-6.png)
+
+在上述示例中，`start_method` 生成一个随机布尔值并将其设置在状态中。`second_method` 使用 `@router()` 装饰器基于布尔值的值定义条件路由逻辑。如果布尔值为 `True`，方法返回 `"success"`，如果为 `False`，方法返回 `"failed"`。`third_method` 和 `fourth_method` 监听 `second_method` 的输出并根据返回值执行。
+
+当你运行此 Flow 时，输出将根据 `start_method` 生成的随机布尔值而变化。
+
+## 在 Flows 中添加智能体
+
+你可以将智能体无缝集成到你的 flows 中，当你需要更简单、专注的任务执行时，这提供了比完整 Crews 更轻量级的替代方案。以下是一个如何在 flow 中使用智能体执行市场研究的示例：
+
+```python
+import asyncio
+from typing import Any, Dict, List
+
+from crewai_tools import SerperDevTool
+from pydantic import BaseModel, Field
+
+from crewai.agent import Agent
+from crewai.flow.flow import Flow, listen, start
+
+
+# 定义结构化输出格式
+class MarketAnalysis(BaseModel):
+    key_trends: List[str] = Field(description="List of identified market trends")
+    market_size: str = Field(description="Estimated market size")
+    competitors: List[str] = Field(description="Major competitors in the space")
+
+
+# 定义 flow 状态
+class MarketResearchState(BaseModel):
+    product: str = ""
+    analysis: MarketAnalysis | None = None
+
+
+# 创建 flow 类
+class MarketResearchFlow(Flow[MarketResearchState]):
+    @start()
+    def initialize_research(self) -> Dict[str, Any]:
+        print(f"Starting market research for {self.state.product}")
+        return {"product": self.state.product}
+
+    @listen(initialize_research)
+    async def analyze_market(self) -> Dict[str, Any]:
+        # 创建用于市场研究的智能体
+        analyst = Agent(
+            role="Market Research Analyst",
+            goal=f"Analyze the market for {self.state.product}",
+            backstory="You are an experienced market analyst with expertise in "
+            "identifying market trends and opportunities.",
+            tools=[SerperDevTool()],
+            verbose=True,
+        )
+
+        # 定义研究查询
+        query = f"""
+        Research the market for {self.state.product}. Include:
+        1. Key market trends
+        2. Market size
+        3. Major competitors
+
+        Format your response according to the specified structure.
+        """
+
+        # 使用结构化输出格式执行分析
+        result = await analyst.kickoff_async(query, response_format=MarketAnalysis)
+        if result.pydantic:
+            print("result", result.pydantic)
+        else:
+            print("result", result)
+
+        # 返回分析以更新状态
+        return {"analysis": result.pydantic}
+
+    @listen(analyze_market)
+    def present_results(self, analysis) -> None:
+        print("\nMarket Analysis Results")
+        print("=====================")
+
+        if isinstance(analysis, dict):
+            # 如果我们得到带有 'analysis' 键的字典，提取实际的分析对象
+            market_analysis = analysis.get("analysis")
+        else:
+            market_analysis = analysis
+
+        if market_analysis and isinstance(market_analysis, MarketAnalysis):
+            print("\nKey Market Trends:")
+            for trend in market_analysis.key_trends:
+                print(f"- {trend}")
+
+            print(f"\nMarket Size: {market_analysis.market_size}")
+
+            print("\nMajor Competitors:")
+            for competitor in market_analysis.competitors:
+                print(f"- {competitor}")
+        else:
+            print("No structured analysis data available.")
+            print("Raw analysis:", analysis)
+
+
+# 使用示例
+async def run_flow():
+    flow = MarketResearchFlow()
+    flow.plot("MarketResearchFlowPlot")
+    result = await flow.kickoff_async(inputs={"product": "AI-powered chatbots"})
+    return result
+
+
+# 运行 flow
+if __name__ == "__main__":
+    asyncio.run(run_flow())
+```
+
+![Flow 可视化](/images/crewai-flow-7.png)
+
+此示例演示了在 flows 中使用智能体的几个关键特性：
+
+1. **结构化输出**：使用 Pydantic 模型定义预期的输出格式（`MarketAnalysis`）确保整个 flow 中的类型安全和结构化数据
+2. **状态管理**：flow 状态（`MarketResearchState`）在步骤之间维护上下文并存储输入和输出
+3. **工具集成**：智能体可以使用工具（如 `WebsiteSearchTool`）来增强其能力
+
+## 在 Flows 中添加 Crews
+
+在 CrewAI 中创建包含多个 crews 的 flow 很简单。
+
+你可以通过运行以下命令生成一个新的 CrewAI 项目，该项目包含创建包含多个 crews 的 flow 所需的所有脚手架：
+
+```bash
+crewai create flow name_of_flow
+```
+
+此命令将生成一个新的 CrewAI 项目，其中包含必要的文件夹结构。生成的项目包括一个已经工作的名为 `poem_crew` 的预制 crew。你可以通过复制、粘贴和编辑它来创建其他 crews，将其用作模板。
+
+### 文件夹结构
+
+运行 `crewai create flow name_of_flow` 命令后，你将看到类似以下的文件夹结构：
+
+| 目录/文件 | 描述 |
+| :--------------------- | :----------------------------------------------------------------- |
+| `name_of_flow/` | flow 的根目录 |
+| ├── `crews/` | 包含特定 crews 的目录 |
+| │ └── `poem_crew/` | "poem_crew" 的目录，包含其配置和脚本 |
+| │ ├── `config/` | "poem_crew" 的配置文件目录 |
+| │ │ ├── `agents.yaml` | 定义 "poem_crew" 智能体的 YAML 文件 |
+| │ │ └── `tasks.yaml` | 定义 "poem_crew" 任务的 YAML 文件 |
+| │ ├── `poem_crew.py` | "poem_crew" 功能的脚本 |
+| ├── `tools/` | flow 中使用的额外工具的目录 |
+| │ └── `custom_tool.py` | 自定义工具实现 |
+| ├── `main.py` | 运行 flow 的主脚本 |
+| ├── `README.md` | 项目描述和说明 |
+| ├── `pyproject.toml` | 项目依赖项和设置的配置文件 |
+| └── `.gitignore` | 指定在版本控制中忽略的文件和目录 |
+
+### 构建你的 Crews
+
+在 `crews` 文件夹中，你可以定义多个 crews。每个 crew 将有自己的文件夹，包含配置文件和 crew 定义文件。例如，`poem_crew` 文件夹包含：
+
+- `config/agents.yaml`：定义 crew 的智能体
+- `config/tasks.yaml`：定义 crew 的任务
+- `poem_crew.py`：包含 crew 定义，包括智能体、任务和 crew 本身
+
+你可以复制、粘贴和编辑 `poem_crew` 来创建其他 crews。
+
+### 在 `main.py` 中连接 Crews
+
+`main.py` 文件是你创建 flow 并将 crews 连接在一起的地方。你可以通过使用 `Flow` 类和装饰器 `@start` 和 `@listen` 来定义执行流程。
+
+以下是如何在 `main.py` 文件中连接 `poem_crew` 的示例：
+
+```python Code
+#!/usr/bin/env python
+from random import randint
+
+from pydantic import BaseModel
+from crewai.flow.flow import Flow, listen, start
+from .crews.poem_crew.poem_crew import PoemCrew
+
+class PoemState(BaseModel):
+    sentence_count: int = 1
+    poem: str = ""
+
+class PoemFlow(Flow[PoemState]):
+
+    @start()
+    def generate_sentence_count(self):
+        print("Generating sentence count")
+        self.state.sentence_count = randint(1, 5)
+
+    @listen(generate_sentence_count)
+    def generate_poem(self):
+        print("Generating poem")
+        result = PoemCrew().crew().kickoff(inputs={"sentence_count": self.state.sentence_count})
+
+        print("Poem generated", result.raw)
+        self.state.poem = result.raw
+
+    @listen(generate_poem)
+    def save_poem(self):
+        print("Saving poem")
+        with open("poem.txt", "w") as f:
+            f.write(self.state.poem)
+
+def kickoff():
+    poem_flow = PoemFlow()
+    poem_flow.kickoff()
+
+
+def plot():
+    poem_flow = PoemFlow()
+    poem_flow.plot("PoemFlowPlot")
+
+if __name__ == "__main__":
+    kickoff()
+    plot()
+```
+
+在此示例中，`PoemFlow` 类定义了一个 flow，它生成句子计数，使用 `PoemCrew` 生成诗歌，然后将诗歌保存到文件。flow 通过调用 `kickoff()` 方法启动。`PoemFlowPlot` 将由 `plot()` 方法生成。
+
+![Flow 可视化](/images/crewai-flow-8.png)
+
+### 运行 Flow
+
+（可选）在运行 flow 之前，你可以通过运行以下命令安装依赖项：
+
+```bash
+crewai install
+```
+
+安装所有依赖项后，你需要通过运行以下命令激活虚拟环境：
+
+```bash
+source .venv/bin/activate
+```
+
+激活虚拟环境后，你可以通过执行以下命令之一来运行 flow：
+
+```bash
+crewai flow kickoff
+```
+
+或
+
+```bash
+uv run kickoff
+```
+
+flow 将执行，你应该在控制台中看到输出。
+
+## 绘制 Flows
+
+可视化你的 AI 工作流可以为你的 flows 的结构和执行路径提供宝贵的见解。CrewAI 提供了一个强大的可视化工具，允许你生成 flows 的交互式图表，使你更容易理解和优化你的 AI 工作流。
+
+### 什么是图表？
+
+CrewAI 中的图表是你的 AI 工作流的图形表示。它们显示各种任务、它们的连接以及它们之间的数据流。这种可视化有助于理解操作顺序、识别瓶颈，并确保工作流逻辑符合你的期望。
+
+### 如何生成图表
+
+CrewAI 提供了两种方便的方法来生成 flows 的图表：
+
+#### 选项 1：使用 `plot()` 方法
+
+如果你直接使用 flow 实例，你可以通过在 flow 对象上调用 `plot()` 方法来生成图表。此方法将创建一个包含 flow 的交互式图表的 HTML 文件。
+
+```python Code
+# 假设你有一个 flow 实例
+flow.plot("my_flow_plot")
+```
+
+这将在你的当前目录中生成一个名为 `my_flow_plot.html` 的文件。你可以在 Web 浏览器中打开此文件以查看交互式图表。
+
+#### 选项 2：使用命令行
+
+如果你在结构化的 CrewAI 项目中工作，你可以使用命令行生成图表。这对于你想要可视化整个 flow 设置的较大项目特别有用。
+
+```bash
+crewai flow plot
+```
+
+此命令将生成一个包含 flow 图表的 HTML 文件，类似于 `plot()` 方法。文件将保存在你的项目目录中，你可以在 Web 浏览器中打开它以探索 flow。
+
+### 理解图表
+
+生成的图表将显示代表 flow 中任务的节点，有向边指示执行流程。图表是交互式的，允许你放大和缩小，并将鼠标悬停在节点上以查看更多详细信息。
+
+通过可视化你的 flows，你可以更清楚地了解工作流的结构，使其更容易调试、优化并向他人传达你的 AI 流程。
+
+### 结论
+
+绘制你的 flows 是 CrewAI 的一个强大功能，增强了你设计和管理复杂 AI 工作流的能力。无论你选择使用 `plot()` 方法还是命令行，生成图表都将为你提供工作流的可视化表示，有助于开发和演示。
+
+## 下一步
+
+如果你有兴趣探索 flows 的其他示例，我们的示例仓库中有各种推荐。以下是四个特定的 flow 示例，每个示例都展示了独特的用例，以帮助你将当前问题类型匹配到特定示例：
+
+1. **电子邮件自动回复 Flow**：此示例演示了一个无限循环，其中后台作业连续运行以自动化电子邮件回复。这是一个很好的用例，适用于需要重复执行而无需手动干预的任务。[查看示例](https://github.com/crewAIInc/crewAI-examples/tree/main/email_auto_responder_flow)
+
+2. **潜在客户评分 Flow**：此 flow 展示了添加人类反馈循环并使用路由器处理不同的条件分支。这是如何将动态决策制定和人工监督纳入你的工作流的优秀示例。[查看示例](https://github.com/crewAIInc/crewAI-examples/tree/main/lead-score-flow)
+
+3. **写书 Flow**：此示例擅长将多个 crews 链接在一起，其中一个 crew 的输出被另一个 crew 使用。具体来说，一个 crew 概述整本书，另一个 crew 根据大纲生成章节。最终， everything 连接起来生成一本完整的书。此 flow 非常适合需要不同任务之间协调的复杂、多步骤流程。[查看示例](https://github.com/crewAIInc/crewAI-examples/tree/main/write_a_book_with_flows)
+
+4. **会议助手 Flow**：此 flow 演示了如何广播一个事件以触发多个后续操作。例如，在会议完成后，flow 可以更新 Trello 板、发送 Slack 消息并保存结果。这是处理单个事件的多个结果的优秀示例，使其成为综合任务管理和通知系统的理想选择。[查看示例](https://github.com/crewAIInc/crewAI-examples/tree/main/meeting_assistant_flow)
+
+通过探索这些示例，你可以深入了解如何利用 CrewAI Flows 来处理各种用例，从自动化重复任务到管理具有动态决策制定和人工反馈的复杂、多步骤流程。
+
+## 运行 Flows
+
+有两种方式可以运行 flow：
+
+### 使用 Flow API
+
+你可以通过创建 flow 类的实例并调用 `kickoff()` 方法来以编程方式运行 flow：
+
+```python
+flow = ExampleFlow()
+result = flow.kickoff()
+```
+
+### 流式 Flow 执行
+
+为了实时查看 flow 执行，你可以启用流式传输以在生成时接收输出：
+
+```python
+class StreamingFlow(Flow):
+    stream = True  # 启用流式传输
+
+    @start()
+    def research(self):
+        # 你的 flow 实现
+        pass
+
+# 迭代流式输出
+flow = StreamingFlow()
+streaming = flow.kickoff()
+for chunk in streaming:
+    print(chunk.content, end="", flush=True)
+
+# 访问最终结果
+result = streaming.result
+```
+
+在 [Streaming Flow Execution](/en/learn/streaming-flow-execution) 指南中了解更多关于流式传输的信息。
+
+## Flows 中的记忆
+
+每个 Flow 都可以自动访问 CrewAI 的统一 [Memory](/concepts/memory) 系统。你可以使用三个内置的便捷方法在任何 flow 方法中直接存储、回忆和提取记忆。
+
+### 内置方法
+
+| 方法 | 描述 |
+| :--- | :--- |
+| `self.remember(content, **kwargs)` | 在记忆中存储内容。接受可选的 `scope`、`categories`、`metadata`、`importance` |
+| `self.recall(query, **kwargs)` | 检索相关记忆。接受可选的 `scope`、`categories`、`limit`、`depth` |
+| `self.extract_memories(content)` | 将原始文本分解为离散的、自包含的记忆语句 |
+
+Flow 初始化时会自动创建一个默认的 `Memory()` 实例。你也可以传递一个自定义实例：
+
+```python
+from crewai.flow.flow import Flow
+from crewai import Memory
+
+custom_memory = Memory(
+    recency_weight=0.5,
+    recency_half_life_days=7,
+    embedder={"provider": "ollama", "config": {"model_name": "mxbai-embed-large"}},
+)
+```

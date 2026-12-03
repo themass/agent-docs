@@ -207,7 +207,7 @@ demo 对照（`examples/crewai-hermes-demo/demo.py`）：
 | **Task** | `task.py` | 工作单 | description、expected_output、agent、context 链 |
 | **LLM** | `llm.py` + `llms/base_llm.py` + `llms/providers/*` | 模型网关 | provider 路由、`call()`、tool calling、streaming |
 | **Memory** | `memory/unified_memory.py` | 统一记忆 | remember/recall、向量存储、LLM 分析 |
-| **AgentExecutor** | `experimental/agent_executor.py` | 内层执行引擎 | **Flow 子类**，ReAct + plan-and-execute |
+| **AgentExecutor** | `agents/agent_executor.py` | 内层执行引擎 | **Flow 子类**，ReAct + plan-and-execute |
 | **PlanningConfig** | `agent/planning_config.py` | Agent 级规划配置 | plan 步数、replan、reasoning_effort |
 | **Skill** | `skills/models.py` + `skills/loader.py` | 外部能力包 | `SKILL.md` 渐进式注入 prompt |
 
@@ -583,7 +583,7 @@ self.agent_executor = self.executor_class(
 
 **抽象**：Agent 的 **真正执行引擎**；**继承 `Flow[AgentExecutorState]`**。
 
-**源码**：`experimental/agent_executor.py`
+**源码**：`agents/agent_executor.py`（3654 行；1.15.29 前位于 `crewai.experimental`）
 
 ```python
 class AgentExecutor(Flow[AgentExecutorState], BaseAgentExecutor):
@@ -610,7 +610,7 @@ def invoke(self, inputs):
 
 **设计要点**：外层 Flow（L0）编排业务阶段；内层 AgentExecutor Flow（L3）编排单 Task 的 LLM 循环。**两层 Flow 嵌套，同一套 runtime**。
 
-**Legacy**：`agents/crew_agent_executor.py` 的 `CrewAgentExecutor` 已 deprecated，默认 `executor_class` 指向 experimental `AgentExecutor`。
+**Legacy**：`CrewAgentExecutor` **已被删除**（`c661df981` #8192 → tag 1.15.29），不是「deprecated」。现在 `agents/__init__.py:37-42` 对 `from crewai.agents import CrewAgentExecutor` 直接 `raise ImportError("CrewAgentExecutor has been removed. Use crewai.agents.agent_executor.AgentExecutor.")`；`Agent.executor_class` 默认即 `AgentExecutor`（`agent/core.py:416-424`，字段描述写明 "CrewAgentExecutor has been removed."）。`experimental/agent_executor.py` 仍存在，但只是 22 行 re-export shim（`db264eca3` #8778 恢复的兼容路径，import 时发 `DeprecationWarning`）。
 
 ---
 
@@ -632,137 +632,145 @@ def invoke(self, inputs):
 
 ### 3.8 Memory — 横切记忆
 
-**抽象**：统一记忆（默认 LanceDB + LLM 分析）。
+> 按 crewAI `1.15.39-1-g83d7407aa` 重写（2026-12-03）。旧版这里的四类记忆图（STM/LTM/Entity + Chroma/SQLite + `ContextualMemory` 调度层）已整体作废：v1.10 起只剩**一个** `Memory` 类。逐条对照见 [CHANGES_2026-12.md](./CHANGES_2026-12.md)；API/算法细节见 [CREWAI_ARCHITECTURE_ANALYSIS.md §7](./CREWAI_ARCHITECTURE_ANALYSIS.md#7-memory-系统设计)。
 
-**源码**：`memory/unified_memory.py`，辅助 `memory/recall_flow.py`（deep recall 复用 Flow）
+**抽象**：单一门面 `Memory`（LanceDB 向量库 + 两条内部 Flow 做 LLM 分析与召回），职责划分靠 **scope 路径**而不是记忆类型。
 
-**关键方法**：`remember()` / `recall()` / `drain_writes()`
+**源码**：`memory/unified_memory.py`（1117 行）；`memory/encoding_flow.py`（写）、`memory/recall_flow.py`（深召回，复用 Flow）、`memory/analyze.py`（4 个 LLM 函数）、`memory/memory_scope.py`（`MemoryScope` / `MemorySlice` 视图）、`memory/types.py`（`MemoryRecord` / `MemoryMatch` / `MemoryConfig` / 打分）、`memory/storage/{backend,factory,lancedb_storage,qdrant_edge_storage}.py`
+
+**关键方法**：`remember()` / `remember_many()` / `recall()` / `forget()` / `update()` / `scope()` / `slice()` / `drain_writes()` / `extract_memories()`
 
 **连接**：
 
-- `Crew.memory=True` → 解析为 `Memory`，`_add_memory_tools()` 注入 Agent
-- `Agent.memory` 可覆盖；否则 fallback 到 crew memory
-- `AgentExecutor._save_to_memory()` 在 task 完成后写入
-- `Flow.memory` 可选，用于 Flow 级记忆
+- `Crew.memory` 默认 **`False`**（`crew.py:258-270`）；`True` → `create_crew_memory()` 造 `Memory(root_scope="/crew/<name>")`（`crew.py:666-701`）
+- `Agent.memory` 默认 `None`，且 **crew 从不给 agent 赋值**；共享靠用时回退 `agent.memory or crew._memory`（`crew.py:1709`、`agent/core.py:830-832`、`agents/agent_builder/base_agent_executor.py:36-38`）
+- memory 解析到就**自动挂两个工具**（`Search memory` / `Save to memory`），无开关（`crew.py:1709-1711`、`_add_memory_tools()` `:1818-1830`）
+- `_save_to_memory()` 在 `AgentFinish` 之后调用（`agents/agent_executor.py:3209`、`:3302`），见下方时序
+- `Flow.memory` 默认 **自动创建** `Memory(root_scope="/flow/<flow名>")`（`flow/runtime/__init__.py:893-897`），除非 `_skip_auto_memory`；但 Flow **不会**自动注入 prompt 或挂工具，只暴露 `Flow.recall()/remember()/extract_memories()`（`:1005-1081`）
+- `@persist` 与 memory **不耦合**：checkpoint 只存 memory 的配置，活实例靠 `bind()` 重建（`crew.py:554-588`）
 
 ```mermaid
 sequenceDiagram
     participant C as Crew
     participant T as Task
-    participant CM as ContextualMemory(调度层)
-    participant STM as Short‑Term‑Memory(Chroma)
-    participant LTM as Long‑Term‑Memory(SQLite)
-    participant EM as Entity‑Memory(Chroma)
+    participant M as Memory(唯一门面)
     participant EX as AgentExecutor
     participant LLM
 
-    Note over C: crew.kickoff()启动，memory=True开启记忆系统
-    loop 遍历Task队列
-        Note over T: =========【读记忆阶段：Task启动前】=========
-        T->>CM: 触发 recall(query=task.description)
-        CM->>STM: 向量检索本轮crew内短期历史
-        CM->>LTM: 跨会话检索长期记忆
-        CM->>EM: 检索实体记忆
-        CM-->>T: 返回合并记忆上下文文本块
-        T->>EX: 将记忆上下文拼入Task Prompt，启动AgentExecutor
-
-        Note over EX: =========Re‑Act工具循环执行阶段=========
-        loop Re‑Act while循环
-            EX->>LLM: LLM思考（Action / Finish）
+    Note over C: crew.kickoff()；memory=True 才建 Memory（默认 False）
+    loop 遍历 Task 队列
+        Note over T: =====读：Task 启动前=====
+        T->>EX: execute_task → _prepare_task_execution
+        EX->>M: recall(query, limit=5)  agent/core.py:835
+        Note right of M: 第一行 drain_writes()（读屏障 :718）<br/>deep 走 RecallFlow：查询分析→多路检索→置信度路由
+        M-->>EX: list[MemoryMatch] → format() 拼成文本
+        EX->>EX: 追加到 task_prompt（en.json:10 模板）→ 再走 Knowledge 检索
+        Note over EX: =====Re‑Act 工具循环=====
+        loop while 循环
+            EX->>LLM: 思考（Action / Finish）
             alt AgentAction
-                EX->>StepExecutor: 调用工具
-                StepExecutor-->>EX: StepObservation
-                EX->>STM: 【写短期记忆】单步交互写入向量库
+                EX->>EX: 模型可主动调工具 "Search memory"(limit=20) / "Save to memory"
             else AgentFinish
-                EX->>EX: break，跳出循环
+                EX->>EX: break
             end
         end
-
-        Note over EX: =========Finalize合成阶段（你前面分析的流程）=========
-        EX->>EX: synthesize / 取最后结果
-        EX-->>T: 返回 TaskOutput（当前任务最终结果）
-
-        Note over T: =========【写长期记忆：Task结束后异步后台写入】=========
-        T->>LTM: LLM提炼洞察事实，后台线程写入SQLite（非阻塞）
-        T->>EM: LLM提取实体，写入实体向量库
+        EX-->>T: TaskOutput
+        Note over T: =====写：任务收尾=====
+        EX->>M: _save_to_memory()：extract_memories(raw) 同步 LLM 提炼
+        Note right of M: 有 root_scope 时写入 {crew root}/agent/{role}<br/>base_agent_executor.py:53-61
+        EX->>M: remember_many(...) 提交到单 worker 池（非阻塞，返回 []）
     end
-
-    Note over C: 全部Task跑完；crew.kickoff finally块，等待全部后台记忆写入完成
-    C->>STM: 本轮短期记忆生命周期结束；STM数据作废
+    Note over C: kickoff 完成 → _drain_memory_writes()（crew.py:1917-1946）<br/>在 CrewKickoffCompletedEvent 之前 + finally
 ```
-## 三者定位对比表
 
-表格
+## 三者定位对比表
 
 | 模块 | 存储介质 | 保存什么内容 | 写入时机 | 生命周期 | 核心目的 |
 | --- | --- | --- | --- | --- | --- |
-| **STM 短期记忆** | ChromaDB 向量库 | 本轮会话内每一步完整交互：思考、工具调用、观测结果 | **每一轮 Re‑Act 工具步骤之后立刻写入** | **仅限当前这一次 `crew.kickoff()`，本轮结束作废** | 克服 LLM 上下文截断；本轮任务内部召回更早的步骤 |
-| **LTM 长期记忆** | SQLite + Embedding 索引 | **提炼后的高层洞察、事实结论、任务成果摘要**（不是原始工具日志） | **整个 Task 完全执行结束，产出 TaskOutput 之后后台异步写入** | 永久磁盘保存，跨多次 `kickoff()` 可用 | 沉淀经验；下次遇到相似任务自动召回历史结论 |
-| **EntityMemory 实体记忆** | ChromaDB 向量库 | **实体‑事实映射表**实体：人名、项目、公司、文件、客户、产品事实：「张三是项目负责人」「项目截止日期是 10 月」 | Task 结束后，和 LTM 一起后台提取写入 | 永久磁盘保存，跨会话 | Agent 记住对象属性；识别同一个实体跨多轮任务的上下文 |
+| **Memory（唯一记忆门面）** | LanceDB 向量库（可选 Qdrant Edge）；`db_storage_path()/memory`（`lancedb_storage.py:91-98`） | `MemoryRecord`：`content` + `scope` + `categories` + `metadata` + `importance` + `source`/`private`（`types.py:20-73`）；写入前先经 LLM `extract_memories` 提炼成离散条目 | Task 结束 `_save_to_memory()`；或模型调 `Save to memory`；或代码 `remember()` | 永久磁盘保存，跨 kickoff；清理只有 `forget()` / `reset()` / `reset_all()`，**无 TTL** | 沉淀经验；下次 kickoff 自动召回（`limit=5`）或让模型自查（`Search memory`） |
+| **scope 路径**（取代 STM/LTM/Entity 分类） | LanceDB `scope` 列（BTREE 索引，`:220`） | 命名空间：`/crew/<name>`、`/crew/<name>/agent/<role>`、`/flow/<name>` | `create_crew_memory()` / `_save_to_memory()` / Flow 自动 | 与记录同寿命 | 隔离边界：`root_scope` + `MemoryScope` / `MemorySlice` 视图 |
+| **`MemorySlice` 视图** | 同上（只是查询视图） | 多 scope 联合 + 可选 category 过滤 | 用户显式 `crew.memory.slice([...])` | 视图对象，无独立数据 | 跨 crew / 跨 agent 的受控读取（**默认 `read_only=True`**，`memory_scope.py:238`） |
+
+> 旧表里的「STM 每步写 Chroma、kickoff 结束作废」与「EntityMemory 实体‑事实映射」两条**没有对应实现**：没有任何代码在 Re‑Act 单步之后写记忆（工具观测结果从不进向量库）；实体信息只能靠 `categories` / `metadata` 自行组织。
+
+框架内的**自动**写入点只有三处（`grep -rn '\.remember(\|\.remember_many('` 去掉视图转发后逐条核对）：
+
+| 写入点 | 触发时机 | 写入形态 |
+|--------|---------|---------|
+| `_save_to_memory`（`agents/agent_builder/base_agent_executor.py:31-70`；调用点 `agents/agent_executor.py:3209`、`:3302`） | Task 的 `AgentFinish` 之后 | `extract_memories(raw)` → `remember_many`；有 `root_scope` 时写到 `{crew root}/agent/{role}` |
+| `_save_kickoff_to_memory`（`agent/core.py:2102-2128`；调用点 `:2079`） | `Agent.kickoff(messages)` 独立路径结束时 | `raw = "Input: …\nAgent: …\nResult: …"`（`:2121`）→ `remember_many(extracted)`（`:2124`，**不做 agent scope 拼接**，与上一行不同） |
+| `_distill_and_store_lessons`（`flow/human_feedback.py:391-435`；调用点 `flow/runtime/__init__.py:3742`） | HITL 人工反馈后提炼「可复用教训」 | `mem.remember_many(lessons, source=learn_source)`（`:435`）——这是唯一带 `source` 的自动写入 |
+
+其余都是显式调用：模型调 `Save to memory` 工具（`tools/memory_tools.py:95,100`）、用户调 `Flow.remember()`（`flow/runtime/__init__.py:1048-1049`）、`LiteAgent` 的 deprecated 路径（`lite_agent.py:661`）。
 ## 长期记忆复用的两大局限（高频踩坑）
 
 ### 局限 1：复用的内容永远是**摘要洞察，不是完整历史会话**
 
-LTM 不会保存：
+写入前 LLM 会**压缩提炼**（`_save_to_memory` 调 `memory.extract_memories(raw)`，`base_agent_executor.py:52`；`extract_memories` 本身是纯 helper、不写库，`unified_memory.py:672-684`），丢掉细节只留结论。写进去的原始 `raw` 长这样（逐字，`:45-50`）：
 
-- 过去一次任务里面全部 AgentAction / StepObservation 工具往返日志
-- 完整原始消息列表 `[{role,content}]`
+```text
+Task: {task.description}
+Agent: {agent.role}
+Expected result: {task.expected_output}
+Result: {output.text}
+```
 
-写入 LTM 之前，LLM 会**压缩提炼**，丢掉细节，只保留核心事实结论。
+即使抽取失败、退化成整条写入，也**不会**保存全部 AgentAction / StepObservation 往返日志，更不保存完整 `messages`（那是 `AgentExecutorState.messages`，不进向量库）。
 
->
-> 如果你想要完整原始对话历史跨 kickoff 复用 → LTM 做不到；只能依靠 Flow‑ChatState 会话存储。
+> 想要完整原始对话跨 kickoff 复用 → Memory 做不到；用 `Flow` + `@persist` 的 ChatState 会话存储。
 
-### 局限 2：没有 session 隔离！LTM 是全局记忆池
+补一条旧的没写的：召回侧也不保证「全」——`en.json:10` 的模板本身就写着 `may be INCOMPLETE`，并要求模型对「有多少 / 列出全部」类问题**自己多调几次 `Search memory`**。这是设计上承认的召回不完备，不是 bug。
 
-长期记忆库**没有内置 session_id 字段**。
-所有会话、所有 crew 运行产生的洞察，全部写入同一个全局记忆库。
-👉 后果：A 会话的记忆，可能被 B 无关会话召回。
+### 局限 2：没有 session 隔离！**默认整个 crew 共享一个记忆池**
 
-如果你想要会话隔离的长期记忆，需要手动二次开发：
+现行记录里**没有 `session_id` 字段**（`types.py:20-73` 是全部字段）。隔离靠的是另外两个机制：
 
-1. 写入记忆时，往记忆 metadata 附加 `session_id`
-2. 检索召回的时候，增加过滤条件 `metadata.session_id == 当前会话id`
+| 机制 | 粒度 | 怎么用 |
+|------|------|--------|
+| `root_scope` + scope 路径 | **命名空间隔离**（真正的隔离边界） | `Memory(root_scope="/tenant/a")`；写入自动 join（`unified_memory.py` 8 处 join 点），`recall`/`forget`/`reset` 默认只作用在 root 内 |
+| `source` + `private` | **记录级可见性** | `private=True` 的记录只对同 `source` 的 recall 可见，除非 `include_private=True`（`types.py:60-73`、过滤在 `unified_memory.py:751-761` / `recall_flow.py:109-118`） |
+
+所以旧结论要改成两句：
+
+1. **不传 `root_scope` 就是全局池**——不同会话、不同 crew（同名时尤其）会互相召回；这不是缺失字段，是默认配置。要做会话隔离，把 session id 放进 **scope**（首选）或 metadata（次选，`metadata_filter` 可过滤，但 LanceDB 侧是 JSON 字符串 + 客户端过滤，`lancedb_storage.py:410-431`）。
+2. **`include_private=True` 会绕过 source 隔离**，看到全部私有记录（`unified_memory.py:751-761`）；`read_only=True` 也**不阻止** `forget()` / `reset()` 删除（`:828-860`、`:1028-1048` 无 read_only 检查）。
 
 ## 4. 写入→复用完整闭环时序
-
-
 
 ```mermaid
 sequenceDiagram
     participant Crew
     participant TaskA as Task(第一次运行)
-    participant LTM
+    participant M as Memory(LanceDB)
     participant TaskB as Task(隔天后再次kickoff)
     participant EX as AgentExecutor
 
     Note over Crew: =====第一轮任务=====
-    Crew->>TaskA: kickoff启动任务A
-    TaskA->>EX: 执行Re‑Act循环，产出结果
-    EX-->>TaskA: TaskOutput完成
-    TaskA->>LTM: 后台提炼洞察写入长期记忆
-
-    Note over Crew: =====关闭程序，隔一段时间，开启全新一次kickoff=====
+    Crew->>TaskA: kickoff 启动任务A
+    TaskA->>EX: 执行 Re‑Act 循环，产出结果
+    EX->>M: extract_memories(raw) → remember_many()（后台单 worker）
+    Crew->>M: _drain_memory_writes() 等写入落地（kickoff 完成前）
+    Note over M: EncodingFlow：批内去重(0.98) → 找相似(0.85) → LLM 出 keep/update/delete 计划 → delete/update/insert
+    Note over Crew: =====关闭程序，隔一段时间，全新一次 kickoff=====
     Crew->>TaskB: 启动任务B（全新进程，全新内存）
-    TaskB->>LTM: recall检索，命中任务A留下的洞察
-    LTM-->>TaskB: 返回历史记忆摘要
-    TaskB->>EX: 将历史记忆注入Prompt，Agent复用过去经验
+    TaskB->>M: recall(query, limit=5) → 命中任务A 留下的记录
+    Note right of M: composite = 0.5·semantic + 0.3·0.5^(age/30d) + 0.2·importance<br/>60 天后 recency 分量只剩 0.075
+    M-->>TaskB: list[MemoryMatch]（按 composite 排序）
+    TaskB->>EX: 追加到 task_prompt，Agent 复用过去经验
 ```
 
 
 
 # 三、一张全景区分四种存储，终结混淆
 
-表格
-
 | 存储 | 能否跨 kickoff 复用 | 存储原始完整消息 | 存储提炼摘要 | 存储实体属性 |
 | --- | --- | --- | --- | --- |
-| AgentExecutor.state.messages | ❌ | ✅ | ❌ | ❌ |
-| STM 短期记忆 | ❌ | 部分交互日志向量 | ❌ | ❌ |
-| LTM 长期记忆 | ✅ | ❌ | ✅洞察结论 | ❌ |
-| EntityMemory 实体记忆 | ✅ | ❌ | ❌ | ✅实体‑属性映射 |
-| Flow‑ChatState.messages | ✅ | ✅完整对话 JSON | ❌ | ❌ |
+| `AgentExecutorState.messages`（`base_agent_executor.py:29`） | ❌ | ✅ | ❌ | ❌ |
+| `Memory` 里 `/crew/<name>/agent/<role>` 的记录 | ✅ | ❌（`extract_memories` 提炼后写入） | ✅ | 只作为 `categories` / `metadata` |
+| `Memory` 里 `root_scope` 外的记录 | 取决于 scope / `MemorySlice` | ❌ | ✅ | 同上 |
+| `Flow` ChatState（`@persist`） | ✅ | ✅ 完整对话 JSON | ❌ | ❌ |
 
+> 「第四种存储 = EntityMemory」已不存在；现在只有 **Memory（一条记录一条 scope）** 与 **Flow ChatState** 两类持久化，加上 run 内的 `state.messages`。Knowledge 向量库（ChromaDB）是第五个地方，但它不属于 Memory 系统（见 [§0.10.1](./CREWAI_ARCHITECTURE_ANALYSIS.md#0101-knowledgerag流程设计)）。
 
 ---
 
@@ -777,7 +785,7 @@ CrewAI 有两条**独立、可叠加**的规划路径，外加第三条 **Proces
 | 开关 | `Crew(planning=True)` | `Agent(planning_config=PlanningConfig(...))` | `process=sequential` / `hierarchical` |
 | 挂载点 | `Crew` | `Agent` | `Crew.process` |
 | 时机 | `prepare_kickoff` 末尾，**任何 Task 执行前** | 每个 Task 的 `AgentExecutor.invoke()` **入口** | kickoff 全程 |
-| 规划 LLM | `Crew.planning_llm`（默认 `gpt-5.4-mini`） | `PlanningConfig.llm` 或 Agent 自己的 `llm` | `manager_llm`（hierarchical） |
+| 规划 LLM | `Crew.planning_llm`（字段默认 `None`，`crew.py:353-362`；未指定时 `CrewPlanner` 兜底 **`gpt-6-luna`**，`planning_handler.py:56`） | `PlanningConfig.llm` 默认 `None`（`planning_config.py:143-149`）→ 回退 Agent 自己的 `llm` | `manager_llm`（hierarchical） |
 | 产物 | 文本 **append** 到各 `task.description` | `state.plan` + `TodoList`（`PlanStep[]`） | Task 列表顺序 / Manager 运行时委托 |
 | 执行中 replan | ❌ 一次性 | ✅ `PlannerObserver` + `handle_replan_now` | Manager 每 Task 运行时决定派谁 |
 | 源码 | `planning_handler.py` / `crew._handle_crew_planning` | `reasoning_handler.py` / `agent_executor.py` | `crew.py` Process 分支 |
@@ -879,7 +887,7 @@ crew = Crew(
     agents=[researcher, writer],
     tasks=[research_task, write_task],
     planning=True,
-    planning_llm="gpt-5.4-mini",  # 可选，默认 gpt-5.4-mini
+    planning_llm="gpt-6-luna",  # 可选；不填则由 CrewPlanner 兜底 gpt-6-luna
 )
 ```
 
@@ -1228,7 +1236,7 @@ sequenceDiagram
 | `PlannerObserver` | 验收本步，决定是否改计划 | 监理 |
 | `finalize` + synthesize | 把各步 result 合成 Task 最终输出 | 写竣工报告 |
 
-**源码锚点**：`experimental/agent_executor.py`（Flow 路由）、`utilities/reasoning_handler.py`（规划）、`agents/step_executor.py`（单步执行）、`agents/planner_observer.py`（验收）。
+**源码锚点**：`agents/agent_executor.py`（Flow 路由）、`utilities/reasoning_handler.py`（规划）、`agents/step_executor.py`（单步执行）、`agents/planner_observer.py`（验收）。
 
 ---
 
@@ -1323,7 +1331,7 @@ _prepare_task_execution()
 → _finalize_task_execution()
 ```
 
-**源码锚点**：`agent/core.py` `execute_task`、`create_agent_executor`；`experimental/agent_executor.py` `invoke`（~2719）。
+**源码锚点**：`agent/core.py:1337` `create_agent_executor`；`agents/agent_executor.py:3132` `invoke`。
 
 ### C. `Flow.kickoff()`
 
@@ -1372,7 +1380,7 @@ Crew 不把这些写死在 Agent 构造里，而在 **每个 Task 执行前** �
 | [CREWAI_ARCHITECTURE_ANALYSIS.md](./CREWAI_ARCHITECTURE_ANALYSIS.md) | 全量架构、§0 能力图、§11 Flow DSL、时序图 |
 | [examples/crewai-hermes-demo](../../examples/crewai-hermes-demo/) | `ConceptsDemoFlow`：L0 Flow + hierarchical Crew（可选 Crew.planning） |
 | [examples/crewai-hermes-demo/CONCEPTS.md](../../examples/crewai-hermes-demo/CONCEPTS.md) | demo 层级对照；LLM 读 Hermes active profile |
-| [OpenHarness 05-plan-mode 对比](../../OpenHarness/docs/framework-comparison/05-plan-mode.md) | 跨框架 Plan / 编排者对比 |
+| [框架对比 05-plan-mode](../框架对比/framework-comparison/05-plan-mode.md) | 跨框架 Plan / 编排者对比；CrewAI 专章已归档 → [_archive §13](../框架对比/framework-comparison/_archive/05-plan-mode.md#13-crewai--三路径规划无-writetodos) |
 
 ---
 
@@ -1387,6 +1395,6 @@ Crew 不把这些写死在 Agent 构造里，而在 **每个 Task 执行前** �
 | Task | `task.py`, `tasks/task_output.py` |
 | LLM | `llm.py`, `llms/base_llm.py`, `llms/providers/` |
 | Memory | `memory/unified_memory.py`, `memory/recall_flow.py` |
-| AgentExecutor | `experimental/agent_executor.py`, `agents/agent_builder/base_agent_executor.py` |
+| AgentExecutor | `agents/agent_executor.py`, `agents/agent_builder/base_agent_executor.py` |
 | PlanningConfig | `agent/planning_config.py` |
 | Skill | `skills/models.py`, `skills/loader.py` |

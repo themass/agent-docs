@@ -11,9 +11,11 @@ crewAI = **声明式 Crew / Task DAG** + **静态 Agent 绑定** + **Task contex
 
 | 模块 | 路径 |
 |------|------|
-| Crew / kickoff | `crewAI/lib/crewai/` |
-| 记忆召回 | `crewAI/lib/crewai/memory/recall_flow.py` |
-| 记忆工具 | `crewAI/lib/crewai/tools/memory_tools.py` |
+| Crew / kickoff | `crewAI/lib/crewai/src/crewai/crew.py` |
+| 记忆门面 | `crewAI/lib/crewai/src/crewai/memory/unified_memory.py` |
+| 记忆写入 / 召回管线 | `.../memory/encoding_flow.py` · `.../memory/recall_flow.py` |
+| 记忆存储 | `.../memory/storage/{lancedb_storage,qdrant_edge_storage,backend,factory}.py` |
+| 记忆工具 | `crewAI/lib/crewai/src/crewai/tools/memory_tools.py` |
 
 ---
 
@@ -22,7 +24,7 @@ crewAI = **声明式 Crew / Task DAG** + **静态 Agent 绑定** + **Task contex
 ```text
 定义 Agent + Task（DAG + context）→ 组装 Crew → Crew.kickoff 同步执行
 Task 为核心单元；无运行时 spawn；流程在 kickoff 前固定
-记忆：Task context 管短期；RecallMemoryTool / RememberTool 管长期
+记忆：一个 `Memory`（LanceDB + scope 路径）；`Search memory` / `Save to memory` 自动挂载；run 内对话不算记忆
 ```
 
 ---
@@ -47,6 +49,8 @@ Task 为核心单元；无运行时 spawn；流程在 kickoff 前固定
 | **选型对照** | [AGENT_PROJECTS §7–§11](../AGENT_PROJECTS_FULL_ARCHITECTURE_COMPARISON.md) |
 | **记忆深潜** | [AGENT_PROJECTS §15.2 crewAI](../AGENT_PROJECTS_FULL_ARCHITECTURE_COMPARISON.md#crewai) |
 | **改 kickoff** | `crewAI/lib/crewai/crew.py` |
+| **版本变更对照** | [CHANGES_2026-12.md](./CHANGES_2026-12.md)（基线 v0.100+ → 现行 1.15.x：重大变更 + 文档失效点） |
+| **记忆章节（已按 1.15.x 重写）** | [§0.10 挂载与流程](./CREWAI_ARCHITECTURE_ANALYSIS.md#010-memory-流程设计) → [§7 API/算法/存储](./CREWAI_ARCHITECTURE_ANALYSIS.md#7-memory-系统设计) → [CORE_ENTITIES §3.8](./CREWAI_CORE_ENTITIES.md#38-memory--横切记忆) → [RUNTIME_PROMPTS §4](./CREWAI_RUNTIME_PROMPTS_ZH.md#4-带记忆的-prompt) |
 
 ---
 

@@ -1,15 +1,15 @@
 # 第六章 · 能力扩展（Skills / 工具 / 模型 / Goal / 子 Agent / 压缩 / 审批）
 
 > **阅读顺序第 7 步**｜先读 [00-顶层设计与实体边界.md](./00-顶层设计与实体边界.md) 与 [ARCHITECTURE_PART1.md](./ARCHITECTURE_PART1.md)  
-> 本章把「主干之外如何扩展能力」写成可落地的长文：**文件型 Skill**、Environment 工具目录、`(provider, model_id)` + AgentHub、Goal 外环、Subagent 深度帽、Compaction、ApproveFn/权限与决策树。  
+> 本章把「主干之外如何扩展能力」写成可落地的长文：**文件型 Skill**、Environment 工具目录、`(provider, model_id)` + MMSP、Goal 外环、Subagent 深度帽、Compaction、ApproveFn/权限与决策树。  
 > 写作标准：[DOC_QUALITY.md](./DOC_QUALITY.md)。权威行为仍以 `packages/core` 与官方 `packages/docs/content/` 为准。
 
 ### 本章要回答的问题
 
-1. 为什么没有插件运行时，领域能力却还能扩展？Skill 进 Prompt 的哪一层、不进哪一层？
-2. 九个内置工具各自**拥有**什么副作用？MCP 何时连、谁收尾？
+1. 有插件机制但**没有可替换的 loop**，领域能力靠什么扩展？Skill 进 Prompt 的哪一层、不进哪一层？
+2. **七个**内置工具工厂各自**拥有**什么副作用？MCP 何时连、谁收尾？
 3. 模型身份为什么必须是二元组？Session 锁模型、Agent 不锁模型意味着什么？
-4. Goal 外环与 ContextEngine 内环怎么叠？谁写 `GOAL.yaml`、谁只读 `status`？
+4. Goal 的多轮与 ContextEngine 内环怎么叠？谁写 `GOAL.json`、谁只读 `status`？（tip 上「外环」不是 core 的 loop，是 `goal` 插件的 stop hook）
 5. Subagent 继承什么、不继承什么？深度帽改哪里？
 6. Compaction 成功时谁换 LLM、谁切 Trace？失败时为什么不能丢历史？
 7. 审批在引擎里 await，但决策由谁做？权限 `r`/`rw` 和 `--approve` 四种模式如何咬合？
@@ -26,8 +26,8 @@
 |------|---------------------|
 | 领域知识可交付、可编辑、可自进化 | `agent_state/skills/<name>/SKILL.md`（文件即事实源） |
 | 副作用可审计、可截断、永不裸抛 | `Environment.executeTool` 统一收尾 |
-| 多厂商模型不渗入引擎 | `LLMInterface` 薄端口 + `@prismshadow/agenthub` |
-| 长目标不必改 ReAct 内核 | Session 外环 `runGoalLoop` + 内环仍是 `ContextEngine` |
+| 多厂商模型不渗入引擎 | `LLMInterface` 薄端口 + **MMSP**（`@prismshadow/mmsp`，`^0.5.12`；旧名 `agenthub` 已废，改名 `290aa75f5` (#917)） |
+| 长目标不必改 ReAct 内核 | `goal` 插件的 stop hook 在**同一个 run 内**注入下一轮 + 内环仍是 `ContextEngine`（core 里没有 `runGoalLoop`，全仓 0 命中） |
 | 可派生子任务且不炸栈 | `run_subagent` + `MAX_SUBAGENT_DEPTH` |
 | 长上下文可续跑 | Compaction（summarize/discard）+ Trace rotate + `createLLM` |
 | Human 可控工具副作用 | `ApproveFn` + 工具 `permission` |
@@ -38,7 +38,7 @@
 |------|------------------------|
 | Cordis / Profile / Bundle 插件树 | 扩展用 Skill 文件 + MCP + 配置；**不是**热插 Driver |
 | 专用「Skill 工具」 | 模型用 `read_file` / Shell 读 `SKILL.md` |
-| core 直连厂商 SDK | 协议翻译在 AgentHub / `GenerativeModel` |
+| core 直连厂商 SDK | 协议翻译在 MMSP / `GenerativeModel` |
 | Environment 做产品审批 | 只有引擎 `approve === allow` 后才 `executeTool` |
 | Goal 另造第二套 transcript | 每轮仍是普通 Task；Trace 仍是真源 |
 | 无限嵌套 Subagent | 默认深度帽 **1**（常量可调，但产品默认如此） |
@@ -69,7 +69,8 @@ PART1 讲清了三接口、Session、ContextEngine、Trace。本章只补「能�
 | **Skill 目录** | `SKILL.md` 正文、可选 `icon.svg`、`reference/` 等附属文件；目录名即权威 id | 进程内服务注册表；工具执行权 | 安装进 `agent_state/skills/` | ContextEngine 私有状态 |
 | **`listInstalledSkills` / 组装 Prompt** | 扫描盘上 Skill、注入元数据行 | 缓存 Skill 正文；替模型执行说明书 | `assembleSystemPrompt` / `skillMetadataSection` | 把 Skill 当插件 hook |
 | **模型** | 决定何时 `read_file` 读正文并遵循 | 「Skill 运行时」对象 | 工具面（`read_file` / Shell） | 假设存在 `invoke_skill` 内置工具 |
-| **`@prismshadow/penguin-skills`** | 内置库 tarball 源文件 | 已安装态（那是 agent_state） | 初始化/安装时拷贝 | Web 直接当执行引擎 |
+| **插件的 `skills` 槽** | 根 `plugins/<plugin>/skills/<name>/`（tip 实测 29 个 SKILL.md 全在 `plugins/` 下） | 已安装态（那是 agent_state） | 初始化/安装时拷贝 | Web 直接当执行引擎 |
+| **`@prismshadow/skills`**（`packages/skills`） | SKILL.md 的解析/校验代码（`src/format.ts`） | **任何 SKILL.md 内容**（包内 0 个）——旧名 `penguin-skills` 已没了 | — | 把它当内容库 |
 
 ### 1.3 形态与 frontmatter
 
@@ -112,31 +113,33 @@ updated: 2026-07-17
 
 源码把「没有专用 Skill 工具」写进初始化注释：
 
-```190:196:packages/core/src/state/agent-state.ts
-    // Only installs the Skills specified by preset (a plain newly created Agent gets none
-    // pre-installed). A default_agent with no preset (e.g. created on first CLI run) still gets
-    // the library's preinstalled set (Skills marked `preinstall: false` stay manual-install) —
-    // the install policy follows Agent identity, not whether creation came from the server or
-    // was done directly via SDK/CLI.
-    // Skills have no dedicated tool: metadata is injected via {{SKILL_METADATA}}, and the model
-    // reads SKILL.md with shell and follows it.
+```packages/core/src/state/agent-state.ts::loadAgentState（无专用 Skill 工具）  L233-235
+  // was done directly via SDK/CLI.
+  // Skills have no dedicated tool: metadata is injected via {{SKILL_METADATA}}, and the model
+  // reads SKILL.md with shell and follows it. Hook packages run at the loop's hook points.
 ```
 
 安装是整目录替换——重装会丢掉新版本不再携带的附属文件：
 
-```450:456:packages/core/src/state/agent-state.ts
+```packages/core/src/state/agent-state.ts::installSkill  L529-541
+/**
  * Installs a Skill into the target Agent: writes `skills/<name>/SKILL.md` verbatim (the full
- * SKILL.md content including frontmatter, ensuring a trailing newline). An optional icon.svg and
- * any auxiliary `files` the SKILL.md references (e.g. `reference/API.md`, subdirectories
- * preserved) are written alongside it. The directory is replaced wholesale first, so reinstalling
- * updates to the latest content and drops files the new version no longer ships — the directory
- * content always matches the Skill being installed. Each file path is checked to stay within the
+ * SKILL.md content including frontmatter, ensuring a trailing newline). An optional icon (a
+ * library skill's is its plugin's icon, stamped by the loader; a user-authored skill's is its
+ * own), written as `icon.<ext>` for its format, and any auxiliary `files` the SKILL.md references
+ * (e.g. `reference/API.md`, subdirectories preserved) are written alongside it; an auxiliary file
+ * named like an icon is not, so the directory holds one icon at most. The directory is replaced
+ * wholesale, so reinstalling updates to the latest content and drops files the new version no
+ * longer ships — an icon of another format included. Each file path is checked to stay within the
  * skill directory before anything is written.
+ * Docs: /docs/skills § "Installation and storage".
+ */
+export async function installSkill(
 ```
 
 元数据注入格式（`{{SKILL_METADATA}}` 的替换值）：
 
-```569:577:packages/core/src/state/agent-state.ts
+```packages/core/src/state/agent-state.ts::skillMetadataSection  L1102-1111
 /**
  * Skill metadata section: the replacement value for `{{SKILL_METADATA}}`, one line per Skill in
  * the form `- \`name\` — description` (just the name when description is empty); an empty array
@@ -151,7 +154,7 @@ export function skillMetadataSection(skills: SkillMetadata[]): string {
 
 默认 Skills 段提示（存进 `system_config.yaml`，Web Skills 页可改文案）明确要求「先读全文再遵循」：
 
-```275:277:packages/core/src/state/default-config.ts
+```packages/core/src/state/default-config.ts::LEGACY_SKILLS_SECTION（= DEFAULT_SKILLS_PROMPT）  L313-315
 export const LEGACY_SKILLS_SECTION = `# Skills
 Skills are reusable instruction packages at \`<app_data_dir>/agents/<agent_id>/agent_state/skills/<skill_name>/SKILL.md\`. When a task matches one below, or the user asks for one (the message may start with a [use_skills] block naming them), read that SKILL.md in full with read_file, then follow it. If a request names a skill without a concrete task, ask the user what they need first.
 ${SKILL_METADATA_PLACEHOLDER}`;
@@ -186,18 +189,18 @@ ${SKILL_METADATA_PLACEHOLDER}`;
 | 正文层 | 模型主动读文件后 | 普通 `tool_call` + `tool_call_output`（读文件结果） |
 
 **固定算法**：没有「Skill 执行器」分支。  
-**扩展点**：加/改 `SKILL.md`；改 `system_config.skills.prompt` 文案；改库包 `packages/skills`。
+**扩展点**：加/改 `SKILL.md`（随插件的 `skills` 槽走）；改 `system_config.skills.prompt` 文案；改解析库 `packages/skills`（`@prismshadow/skills`）。
 
 ### 1.6 内置库分组（直觉，非穷尽）
 
-库分组以 `packages/skills/src/index.ts` 的 `SKILL_GROUPS` 与目录为准。建立直觉即可：
+分组以根目录 `plugins/` 为准（21 个插件目录，每个可带若干 Skill）。建立直觉即可：
 
 | 分组直觉 | 例子 | 备注 |
 |----------|------|------|
 | 软件工程 | `software-engineering` | 最小改动与验证 |
 | 数据 / 分析 | `data-analysis` | 有界证据 |
 | Agent 调优 | `agent-optimization`、`agent-evaluation`、`benchmark-design` | 配合 Benchmark/Snapshot |
-| 基础设施模型 | `vllm`、`ollama`、`llamafactory`、`agenthub-models` | 教模型怎么配本地/网关 |
+| 基础设施模型 | `model-development` 插件里的 vllm / ollama / llamafactory 等 | 教模型怎么配本地/网关 |
 | 产品自身 | `penguin-cli`、`penguin-sdk`、`skill-porting` | 教怎么用 Penguin |
 | 手动装 | `humanizer`、`remote-claude-code` 等 `preinstall: false` | 技能库页安装 |
 
@@ -234,7 +237,7 @@ ${SKILL_METADATA_PLACEHOLDER}`;
 |------|--------|--------------|--------------|
 | **Environment** | 工具端口实现：注册表 + MCP + `executeTool` | 「工具运行时 / sandbox 门面」 | 审批策略中心；ReAct 调度器 |
 | **`executeTool`** | 已批准 tool_call 的唯一副作用入口 | RPC handler | 引擎内部私有方法（它是 Environment 公开契约） |
-| **BuiltinTool** | 九个工厂表里的内置实现 | 内置命令 | MCP 工具 |
+| **BuiltinTool** | **7** 个工厂表里的内置实现（`registry.ts::BUILTIN_TOOL_FACTORIES`） | 内置命令 | MCP 工具 |
 | **`mcp__server__tool`** | MCP 工具进入同一命名空间的命名约定 | 外部插件工具名 | 另一套审批通道 |
 | **permission `r`/`rw`** | 工具定义上的只读/读写标注 | Unix 能力标签 | ApproveFn 本身 |
 
@@ -251,20 +254,21 @@ ${SKILL_METADATA_PLACEHOLDER}`;
 
 PART1 说过：副作用全在 Environment。引擎只决定「何时审批、何时并发、如何保序回填」。`executeTool` 的文件头把契约写死了：
 
-```220:245:packages/core/src/environment/environment.ts
+```packages/core/src/environment/environment.ts::Environment.executeTool  L700-727
+
   /**
    * Executes an approved tool call, streaming `partial_tool_call_output` and a final
    * `tool_call_output`; nested messages carrying origin pass through unchanged. Dispatches by
    * looking up the tool name; any exception collapses into an explanatory output — never throws.
    *
-   * The priority for deciding stop_reason is: user interruption > timeout > tool throw > tool
-   * self-report. Interruption is determined by the `signal` held by Environment, and is
-   * compatible with both a tool self-reporting aborted and an AbortError raised by the
+   * The priority for deciding the result's status is: user interruption > timeout > tool
+   * throw > tool self-report. Interruption is determined by the `signal` held by Environment,
+   * and is compatible with both a tool self-reporting aborted and an AbortError raised by the
    * interruption. An internal abort raised by a timeout does not count as a user interruption —
    * it's finalized as failed, with the timeout reason written into the output.
    * Docs: /docs/tools § "Execution contract".
    */
-  async *executeTool(request: ToolExecutionRequest): AsyncGenerator<OmniMessage> {
+  async *executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord> {
     const payload = request.toolCall.payload;
     // tool_call_id is passed through unchanged, so context_engine and the LLM can associate the
     // request with its result.
@@ -278,26 +282,31 @@ PART1 说过：副作用全在 Environment。引擎只决定「何时审批、�
     // Builtin lookup first; an MCP-prefixed name resolves through the provider (which
     // connects on demand — resolution failures fall through to the unknown-tool reply).
     const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name));
+    if (!tool) {
 ```
 
 子 Agent 审批回调**透传**（不是 Environment 自创策略）：
 
-```299:306:packages/core/src/environment/environment.ts
-    const gen = tool.execute(args, {
-      workspaceDir: this.workspaceDir,
-      toolCallId,
-      signal: ac.signal,
-      // Pass through the parent's approve callback (run_subagent uses it so the child Session
-      // inherits the parent's approval mode; other tools ignore it).
-      ...(request.approve ? { approve: request.approve } : {}),
-    });
+```packages/core/src/environment/environment.ts::Environment.setSubagentApprovalFallback  L573-582
+  /** Attaches the host's session-lifetime fallback approval sink for child sessions (see EnvironmentInterface.setSubagentApprovalFallback). */
+  setSubagentApprovalFallback(approve: ApproveFn): void {
+    this.subagentSessions.setApprovalFallback((toolCall, context) =>
+      this.bgDisposed
+        ? Promise.resolve("deny")
+        : context === undefined
+          ? approve(toolCall)
+          : approve(toolCall, context),
+    );
+  }
 ```
 
 ### 2.4 九个内置工具目录（拥有什么）
 
+> **计数更正**（标题保留以稳住锚点）：tip 实测 `BUILTIN_TOOL_FACTORIES` = **7 个**（L39-47：`read_file`/`edit_file`/`write_file`/`exec_command`/`input_command`/`run_subagent`/`input_subagent`）。旧文写 9 个是把已拆走的图像类工具也算进来了——图像能力现在走 `multimodal-tools` 插件与 `read_file` 的图片通道。
+
 工厂表是「加第十个工具」的唯一登记点：
 
-```36:53:packages/core/src/environment/tools/registry.ts
+```packages/core/src/environment/tools/registry.ts::BUILTIN_TOOL_FACTORIES  L38-47
 /** Tool name -> factory. */
 export const BUILTIN_TOOL_FACTORIES: Record<string, BuiltinToolFactory> = {
   [READ_FILE_NAME]: createReadFileTool,
@@ -307,14 +316,6 @@ export const BUILTIN_TOOL_FACTORIES: Record<string, BuiltinToolFactory> = {
   [INPUT_COMMAND_NAME]: createInputCommandTool,
   [SUBAGENT_NAME]: createSubagentTool,
   [INPUT_SUBAGENT_NAME]: createInputSubagentTool,
-  [READ_IMAGE_NAME]: createReadImageTool,
-  // describe_image: the text-only-model variant of read_image (hands the image to the
-  // configured vision model for description, returns text).
-  // Which tool is used for which model class is declared by the config entry's forModel
-  // annotation; before assembly, selectBuiltinToolsForModel has already filtered out entries
-  // that don't apply to the session's model.
-  [DESCRIBE_IMAGE_NAME]: (definition, services) =>
-    createDescribeImageTool(definition, services?.visionDescriber ?? { modelId: null }),
 };
 ```
 
@@ -381,14 +382,14 @@ ContextEngine（已 await ApproveFn → allow）
 
 ---
 
-## §3 模型与 AgentHub
+## §3 模型与 MMSP
 
 ### 3.1 新词对照
 
 | 名词 | 一句话 | 接近的旧知识 | **不是**什么 |
 |------|--------|--------------|--------------|
 | **`(provider, model_id)`** | 模型身份二元组；任何环节禁止拼串猜测 | 「主键是两列」 | `provider/model` 单字符串；「只给一半让系统猜」 |
-| **AgentHub** | `@prismshadow/agenthub`：厂商协议适配网关 | LLM SDK 路由器 | ContextEngine |
+| **MMSP** | `@prismshadow/mmsp`（外部包，core 依赖 `^0.5.12`）：厂商协议适配网关；旧名 `agenthub` 改名于 `290aa75f5` (#917) | LLM SDK 路由器 | ContextEngine |
 | **GenerativeModel** | core 侧薄适配，实现 `LLMInterface` | Adapter | 业务编排器 |
 | **thinking level** | `none\|low\|medium\|high\|xhigh` | reasoning effort | 模型 id 的一部分 |
 | **session 锁模型** | 创建 Session 时选定，该 Session 内不变 | 连接绑定 | Agent 永久绑定某一模型 |
@@ -400,13 +401,13 @@ ContextEngine（已 await ApproveFn → allow）
 | **Project `.project_config.toml`** | 模型表、凭据、默认模型、可选 `vision_model`、`default_chat.thinking_level` | Trace 正文；ReAct | `PENGUIN_HOME/<project>/` | 手改成「半个引用」 |
 | **Agent `system_config.model`** | Agent 默认 thinking、max_tokens、timeout | 具体厂商 HTTP | Agent State | 把 provider SDK 写进来 |
 | **Session** | 本会话锁定的 `(provider, model_id)`、生效 thinking | 全局模型目录编辑 UI | Agent + Project 表 | 中途静默换模型 |
-| **AgentHub / GenerativeModel** | 协议翻译、流式 token/tool_call | 何时停 Task | 凭据 + modelId | ContextEngine 内写 `if (claude)` |
+| **MMSP / GenerativeModel** | 协议翻译、流式 token/tool_call | 何时停 Task | 凭据 + modelId | ContextEngine 内写 `if (claude)` |
 
 ### 3.3 二元组硬规则（源码）
 
 创建 Session 时半个引用直接抛错——猜 provider 会把凭据发错厂商：
 
-```188:199:packages/core/src/agent.ts
+```packages/core/src/agent.ts::Agent.createSession（二元组校验）  L745-757
   async createSession(opts: CreateSessionOptions = {}): Promise<Session> {
     // Model is validated first (before creating the Workspace, so failure leaves no
     // temporary workspace behind): the reference must be the complete (provider, model_id)
@@ -424,14 +425,15 @@ ContextEngine（已 await ApproveFn → allow）
 
 `run_subagent` 同样强制成对：
 
-```86:92:packages/core/src/environment/tools/run-subagent.ts
+```packages/core/src/environment/tools/run-subagent.ts::createSubagentTool（二元组）  L97-105
+      const provider = typeof args.provider === "string" ? args.provider : undefined;
       // A model is referenced by the complete (provider, model_id) pair — never half of one.
       // Caught here rather than in createSession so the model is told which half it left out.
       if ((modelId === undefined) !== (provider === undefined)) {
         yield* fail(
           "[run_subagent error: `model_id` and `provider` must be given together (a model reference is the pair), or both omitted to inherit the parent session's model]",
         );
-        return { stopReason: "failed" };
+        return { status: "fatal" };
       }
 ```
 
@@ -444,7 +446,7 @@ ContextEngine（已 await ApproveFn → allow）
 | `provider` + `model_id` | 主键 |
 | `context_window` | 压缩阈值与输出上限收敛；不填常按 128k 类假定——**小窗口模型会先撞硬限制** |
 | `max_tokens` | 输出帽 |
-| `client_type` | AgentHub 客户端类型（如 openai 兼容） |
+| `client_type` | MMSP 客户端类型（如 openai 兼容） |
 | `vision` | 是否装配 `read_image` vs `describe_image` |
 | `pricing` 三档 | 用量统计 |
 | `api_key` / `base_url` | 可空 → 回退环境变量（如 `DEEPSEEK_API_KEY`；部分网关回退 `OPENAI_API_KEY`） |
@@ -473,16 +475,28 @@ Session 的 thinking 是三态（见 `CreateSessionOptions` 注释）：
 
 组装层在 bootstrap 解析工具集后，提供 `createLLM(sessionTokens)`：成功压缩后换**新** `GenerativeModel`，带上同一套 system prompt + tools（前缀保持可缓存），并延续 session token 累计：
 
-```838:845:packages/core/src/agent.ts
-    const createLLM = (sessionTokens: TokenCounts): GenerativeModel => {
-      if (llmConfig === null) {
-        throw new Error("createLLM called before the session bootstrap resolved the toolset");
-      }
-      const next = new GenerativeModel(llmConfig);
-      // Carries over the Session's cumulative Token counts, so token_usage.session stays continuous across compaction.
-      next.sessionTokens = sessionTokens;
-      return next;
-    };
+```packages/core/src/agent.ts::Agent.buildRuntime.createLLM  L1455-1475
+      return {
+        // The model attribution in the tool output matches the request's source: both are the entry's upstream model_id.
+        modelId: visionEntry.model_id,
+        // Resolved on each call rather than once here: the same credential rule as the
+        // session model (a keyless entry pointed away from its vendor is refused), and a
+        // refusal is a failed read_file, not a failed Session.
+        createLLM: () =>
+          new GenerativeModel({
+            modelId: visionEntry.model_id,
+            ...entryCredential(visionEntry, this.projectConfig, {}),
+            ...apiKeyResolverFor(visionEntry),
+            tools: [],
+            thinkingLevel: "none",
+            // The describing budget, tightened by the vision entry's own pinned cap when smaller.
+            maxTokens: metaMaxTokens(2048, visionEntry.max_tokens),
+            // Same window derivation as ordinary requests (a formality here: the meta
+            // budget is far below any real window, so the clamp never binds).
+            ...(visionEntry.context_window !== undefined
+              ? { contextWindow: visionEntry.context_window }
+              : {}),
+            sessionId,
 ```
 
 ### 3.8 本节小结
@@ -499,72 +513,74 @@ core 保持薄模型层：换厂商、加 OpenAI 兼容端点，不应改 Contex
 | 名词 | 一句话 | 接近的旧知识 | **不是**什么 |
 |------|--------|--------------|--------------|
 | **Goal 模式** | 同一 Session 上反复跑 Task，直到目标终态 | 「外层 supervisor 循环」 | 另一套 ReAct 引擎 |
-| **`GOAL.yaml`** | Session scratchpad 里的控制信箱 | 状态机 mailbox | Trace 真源；系统每次重写的权威 objective |
-| **`goal_finished`** | 流上恰好一条终态事件 | 工作流 end event | 写回 GOAL.yaml 的系统 status |
+| **`GOAL.json`** | Session scratchpad 里的控制信箱（goal 插件读写） | 状态机 mailbox | Trace 真源；系统每次重写的权威 objective |
+| **`goal_finished`** | server 映射 goal hook 终态得到的一条事件 | 工作流 end event | 写回 GOAL.json 的系统 status（写文件的是 hook，不是 server） |
 | **预算** | 未缓存 input+output（含子 Session）累计上限 | token budget | 硬打断进行中的一轮（耗尽先给 wrap-up） |
 
 ### 4.2 实体边界表
 
 | 实体 | **拥有** | **不拥有** | 依赖谁 | 禁止渗入 |
 |------|----------|------------|--------|----------|
-| **`runGoalLoop`** | 轮次协议、预算计数、硬轮帽、创建时写 GOAL.yaml、只读 status | 单轮 ReAct | `GoalRoundRunner`（Session 单 Task 路径） | 替代 ContextEngine |
-| **`GOAL.yaml`** | 创建时的 objective+active；之后模型可写 complete/blocked | 系统侧 budget_limited/aborted 落盘 | scratchpad 路径 | 被当成「可篡改 objective 真源」 |
-| **ContextEngine** | 每一轮 Task 的内环 | Goal 何时再开火 | 与普通 run 相同 | 解析 GOAL.yaml |
-| **Server `goal_state` 表** | UI 可读的运行态索引 | 对话正文 | Goal 流事件 | 覆盖磁盘协议文件语义 |
+| **`goal` 插件 stop hook**（`plugins/goal/hooks/stop.mjs`） | 轮次协议、预算计数、硬轮帽（`MAX_ROUNDS = 100`）、读 `GOAL.json` 判 continue/终态 | 单轮 ReAct；把插件代码装进 Session 进程 | core 的 hook 运行点（`core/src/hooks/`：stop / pre_tool_use / user_prompt，stdin/stdout JSON） | 替代 ContextEngine |
+| **`goal` 插件 start hook**（`plugins/goal/hooks/start.mjs`，`trigger: "host"`） | 唯一一次写 `GOAL.json`（objective+active+budget+round）；吐 round-1 协议消息作 context | 后续轮次 | server 的 `user_prompt` 触发 | 在普通 prompt 上跑（manifest 限定 host） |
+| **`GOAL.json`** | objective+active；之后模型可写 complete/blocked（只写 `status`） | —— | scratchpad 路径 | 被当成「可篡改 objective 真源」 |
+| **ContextEngine** | 每一轮 Task 的内环 | Goal 何时再开火（core 不认识 goal 这个概念） | 与普通 run 完全相同 | 解析 `GOAL.json` |
+| **Server `runtime/goal-events.ts` + `session-manager.ts::goalStream`** | 把 hook 的 `continue`/`stop` 事件映射为 `goal_round`/`goal_finished` | 对话正文；`GOAL.json` 本身 | Goal hook 事件 | 覆盖磁盘协议文件语义（表已删：`library/db/src/migrations/steps/2026-09-02-drop-goal-state.ts`） |
 
 ### 4.3 入口与分流
 
-`session.run(input, { goal: { budget } })` 是唯一 SDK 入口；Web `/goal`、CLI `/goal[:预算]`、`penguin run --goal`、Server body 带 `goal` 都落到同一选项。Session 顶层分流：
+tip 上 **SDK 没有 `{ goal }` 入口**：`Session.run(newMessages, opts)` 的参数表里没有 goal（见下面代码块）。Goal 模式的入口全在宿主侧：Web `POST /tasks` 带 `goal: { budget }`（`packages/server/src/http/routes/sessions.ts::parseGoalField` L464-480）→ `SessionManager.startGoal`（L1721，先查插件装没装，没装 409）→ 触发插件 start hook → 之后走的就是普通 `run`。CLI 的 `/goal[:预算]`（`packages/cli/src/commands/chat.ts:1063-1085`）也是打这个 HTTP 口。所谓「外环」是 **stop hook 在同一个 run 里注入续轮**，标题里的「外环」得这么读：
 
-```296:308:packages/core/src/session.ts
-  async *run(newMessages: OmniMessage[], opts?: SessionRunOptions): AsyncGenerator<OmniMessage> {
-    if (opts?.goal) {
-      // Rounds run with the caller's per-call options minus `goal` (each round is a plain Task).
-      const { goal, ...roundOpts } = opts;
-      yield* this.runGoal(newMessages, goal, roundOpts);
-      return;
-    }
-    yield* this.runTask(newMessages, opts);
-  }
+（下面这段是本节唯一与 Goal 直接相关的 core 代码——`Session.run` 的 stop-hook 语义说明，注意它通篇不提 goal：）
+
+```packages/core/src/session.ts::Session.run（无 goal 参数）  L619-631
+   *
+   * When the Task ends, the Session's stop hooks are consulted (see hooks/stop-hook.ts):
+   * every answer is recorded as a `hook` event on the stream and in the Trace, and the first
+   * `continue` drives another Task inside this same call, with a pair of its own — its input is
+   * yielded right after that Task's `task_begin`, as a user text message, since a plain run
+   * never yields its own input and hosts render the injected one from the stream. No
+   * `continue`, a cutoff (abort, LLM failure, the max_turns cap) or an aborted signal ends the
+   * call; the return value is the last Task's cutoff, exactly as for a single Task.
+   */
+  async *run(
+    newMessages: AmspRecord[],
+    opts?: SessionRunOptions,
+  ): AsyncGenerator<AmspRecord, RunCutoff | null> {
 ```
 
-### 4.4 `GOAL.yaml` 所有权（写死在注释里）
+### 4.4 `GOAL.json` 所有权（写死在注释里）
 
-```1:17:packages/core/src/goal/goal-file.ts
-/**
- * GOAL.yaml — the goal-mode control file, at `<agentDir>/scratchpad/<sessionId>/GOAL.yaml`
- * (path helper: `goalFilePath` in state/paths.ts; sibling of the model's PLAN.md convention).
- *
- * The system writes this file ONCE, when the goal starts, and never rewrites it:
- * - `objective`: recorded at creation for the model's (and a human's) reference; the
- *   canonical value lives in the loop's memory and is re-stated in every round's [goal]
- *   block, so a tampered file changes nothing.
- * - `status`: the model's only writable field, and only to `complete` / `blocked` — its
- *   mailbox back to the loop, read after every round. System-side endings (budget_limited /
- *   aborted) are reported on the stream (`goal_finished`) and in server state, never written
- *   here: the file always keeps the model's own last write, which is exactly the resume
- *   point an interrupted goal wants.
- *
- * Reading is deliberately tolerant: the model rewrites the file with shell tools, so a parse
- * failure, a missing file, or an out-of-protocol status all normalize to `blocked` — the loop
- * stops and hands back to the user instead of spinning on a broken control channel.
- */
+```plugins/goal/hooks/lib.mjs::GOAL_FILE / MAX_ROUNDS  L1-11
+// Shared by start.mjs and stop.mjs: the Trace reader, the GOAL.json state file, and the
+// round message. Plain Node, builtins only — this file is installed verbatim into an
+// Agent's agent_state/hooks/goal/ and runs wherever the harness runs.
+import fs from "node:fs";
+import path from "node:path";
+
+/** The state file's name inside the Session's scratchpad directory. */
+export const GOAL_FILE = "GOAL.json";
+
+/** Rounds after which an unbudgeted goal is cut off anyway (a runaway backstop, not a knob). */
+export const MAX_ROUNDS = 100;
 ```
 
 路径助手：
 
-```85:96:packages/core/src/state/paths.ts
+```packages/core/src/state/paths.ts::sessionScratchpadDir  L105-118
 /**
- * `<agentDir>/scratchpad/<sessionId>/GOAL.yaml`, the goal-mode control file of one Session
- * (sibling of the model's PLAN.md convention; see goal/goal-file.ts for field ownership).
+ * `<agentDir>/scratchpad/<sessionId>`, one Session's private scratchpad directory. The single
+ * Session-scoped storage root shared by every by-product bound to that Session: input images
+ * saved as path lines, the goal-mode control file, and Environment's truncated-tool-output
+ * recovery files. Deleted together with the Session by the existing scratchpad cleanup path.
  */
-export function goalFilePath(
+export function sessionScratchpadDir(
   root: string,
   projectId: string,
   agentId: string,
   sessionId: string,
 ): string {
-  return path.join(sessionScratchpadDir(root, projectId, agentId, sessionId), "GOAL.yaml");
+  return path.join(scratchpadDir(root, projectId, agentId), sessionId);
 }
 ```
 
@@ -572,56 +588,43 @@ export function goalFilePath(
 
 循环驱动注释把终止源列全了：
 
-```1:31:packages/core/src/goal/goal-loop.ts
-/**
- * Goal-mode loop driver: repeatedly runs Tasks until the goal file says stop. This is the
- * engine room of `session.run(input, { goal })` — Session supplies the per-round Task runner
- * (its own single-Task path, approval/signal/thinking level already applied) and this module
- * owns the round protocol; it is not part of the SDK surface.
- *
- * Each round's `[goal]`-prefixed user message is yielded **before** the round runs — the
- * Task runner never yields its own input, and subscribers need the round input on the stream
- * (the Trace is written by the engine as usual). The final yield is always exactly one
- * `goal_finished` event message carrying the outcome; there is no generator return value.
- *
- * Termination is decided from these sources only:
- * - the goal file's status (`complete` / `blocked`, written by the model; parse failures
- *   normalize to `blocked` — see goal-file.ts),
- * - the loop's own token accounting against the budget (internal counters; the budget
- *   line in each round's block is composed from them, never read from anywhere),
- * - a round the engine cut off rather than finished — a main-session abort (LLM failure,
- *   user interrupt) or a final assistant notice with `stop_reason: "failed"` (the engine's
- *   max_turns cutoff emits exactly that, and no abort event): the model never got to write
- *   the file, so re-firing would loop the same cutoff forever, and
- * - a hard round cap (`maxRounds`, default 100) as a runaway backstop independent of the
- *   budget — without it an unbudgeted goal whose model simply never writes the file would
- *   loop without bound; an explicit -1 disables the cap.
- * All of these stop the loop without re-firing. The loop writes GOAL.yaml exactly once,
- * at creation; afterwards it only READS `status` — every ending leaves the model's own
- * last write on disk (system endings exist only as the `goal_finished` outcome), which is
- * exactly the resume point an interrupted goal wants.
- *
- * Token accounting is incremental, "uncached input + output": every `token_usage` event on
- * the stream — including origin-marked ones from subagent sessions, which are part of the
- * goal's cost — contributes `request.total - request.cache_read`.
- */
+```plugins/goal/hooks/stop.mjs::goal stop hook（文件头）  L1-18
+#!/usr/bin/env node
+// Goal mode's stop hook: consulted after every Task of a run. Reads the Session's Trace to
+// find its GOAL.json and this round's token usage, then either injects the next round's
+// protocol message (the host stamps it `sender: "harness"`) or ends the goal.
+//
+// stdin:  { "hook": "stop", "session_id", "trace_path" }
+// stdout: nothing when no goal is live on this Session; otherwise
+//         { "decision": "continue", "input": "<next round>", "reason", "output": {…} } or
+//         { "decision": "stop", "reason", "output": { status, round, tokens_used, budget } }
+//
+// The decision, first match wins: the file says complete / blocked → that outcome; the Task
+// was cut off (abort, a failure the run gave up on, the max_turns cap — the model never got
+// to write the file) → aborted; the wrap-up round just ran → budget_limited; the round cap →
+// aborted; the budget is reached → one wrap-up round; otherwise → the next round. Every
+// ending is written back with `ended: true` — the model only ever writes `status`, so that
+// flag is what tells a goal this run just ended from one that ended on an earlier run (the
+// hook stays silent for those). A file that no longer parses ends the goal as blocked and is
+// moved aside as GOAL.json.broken.
 ```
 
 | 步骤 | 谁执行 | 内存 | 磁盘 / 流 |
 |------|--------|------|-----------|
-| 启动 | `runGoalLoop` | 记 objective、used、rounds | **唯一一次** `writeGoalFile(active)` |
-| 每轮开始 | loop | — | **先 yield** `[goal]` 用户消息，再 `session.run([input])` |
+| 启动 | start hook（host 触发） | 记 objective、budget、round=1 | **唯一一次** `writeGoal(goalFile, active)` + 吐 round-1 context |
+| 宿主校验 | `SessionManager.startGoal` → `hasGoalHookPackage` | — | 缺 `agent_state/hooks/goal/hooks.json` → **409 `goal_plugin_not_installed`** |
+| 每轮开始 | core（普通 run） | — | 续轮的 input 作为 user text 被 yield（`sender: "harness"`），紧跟该 Task 的 `task_begin` |
 | 轮内 | ContextEngine | 普通 Task 上下文 | Trace 照常 append |
-| 记账 | loop | `used += delta`（含子 origin） | `token_usage` 已在流上 |
-| 轮后读 status | `readGoalStatus` | — | 只读文件；坏通道 → blocked |
-| 预算耗尽 | loop | — | 再跑 **wrap-up** 一轮，然后 `goal_finished`（complete 或 budget_limited） |
-| 结束 | loop | — | 恰好一条 `goal_finished`；**不**把 budget_limited 写进 YAML |
+| 记账 | stop hook | 从 Trace 读本轮 uncached tokens（`lib.mjs::uncachedTokens`） | `token_usage` 已在流上 |
+| 轮后判定 | stop hook（first match wins，见上面头注释） | — | 读文件；解析失败 → blocked 且文件挪成 `GOAL.json.broken` |
+| 预算耗尽 | stop hook | — | `continue` 注入 **wrap-up** 一轮；wrap-up 后再判 → `budget_limited` |
+| 结束 | stop hook → server `goalStream` | — | hook 的 `stop` 事件 → 一条 `goal_finished`（`session-manager.ts` L1862/1884）；`GOAL.json` 由 hook 写回 `ended: true` |
 
 硬轮默认：
 
-```66:67:packages/core/src/goal/goal-loop.ts
-/** Default `maxRounds`: the runaway backstop for goals with no (or a huge) budget. */
-export const GOAL_MAX_ROUNDS = 100;
+```plugins/goal/hooks/lib.mjs::MAX_ROUNDS  L10-11
+/** Rounds after which an unbudgeted goal is cut off anyway (a runaway backstop, not a knob). */
+export const MAX_ROUNDS = 100;
 ```
 
 ### 4.6 图片在 Goal 路径上的特殊折法
@@ -631,17 +634,22 @@ Goal 路径上图片**总是**折成 `[attached image: …]` 路径行（与普�
 ### 4.7 与 ContextEngine 的关系（防误解）
 
 ```text
-session.run(..., { goal })
-   └─ runGoalLoop          ← 外环（产品协议）
-         └─ 每轮 runTask
-               └─ ContextEngine.run / runTurn   ← 内环（固定 ReAct）
+POST /tasks { goal } → startGoal（查插件 → 409 与否）
+   └─ start hook：写 GOAL.json + 注入 round-1 context
+   └─ Session.run(...)                    ← 就是普通 run，core 不认 goal
+         └─ ContextEngine.run / runTurn    ← 内环（固定 ReAct）
+   └─ 每个 Task 结束：stop hook 判 continue / 终态
+         └─ continue → 同一个 run 内注入下一轮；否则 run 收尾
+   └─ server goalStream：continue→goal_round，stop→goal_finished
 ```
 
-调试「Goal 不停」：先看 `GOAL.yaml` status、预算、硬轮上限、主会话 abort / max_turns failed——**不要**先怀疑 `runTurn` 写错了。
+调试「Goal 不停」：先看 `GOAL.json` status、预算、`MAX_ROUNDS`、主会话 abort / max_turns failed，再看 hook 的 `continue` 事件——**不要**先怀疑 `runTurn` 写错了。
+
+Goal = 普通 `run` + stop hook 续轮 + `GOAL.json` 信箱；ContextEngine = 内环，全程不知道 goal 存在。模型只写 `status`，`ended` 由 hook 写回；系统终态走 `goal_finished`，不污染模型的 resume 点。
 
 ### 4.8 本节小结
 
-Goal = Session 外环多 Task + GOAL.yaml 信箱；ContextEngine = 内环。系统写文件一次，此后只读 status；系统终态走 `goal_finished`，不污染模型的 resume 点。
+Goal = 普通 run + goal 插件的两个 hook + `GOAL.json` 信箱；ContextEngine = 内环（不知道 goal 存在）。start hook 写文件一次，stop hook 此后每轮读 status；系统终态走 `goal_finished`，不污染模型的 resume 点。
 
 ---
 
@@ -667,7 +675,7 @@ Goal = Session 外环多 Task + GOAL.yaml 信箱；ContextEngine = 内环。系�
 
 ### 5.3 深度帽
 
-```71:76:packages/core/src/agent.ts
+```packages/core/src/agent.ts::MAX_SUBAGENT_DEPTH  L129-134
 /**
  * Maximum subagent spawn depth. Currently capped at 1 level (a subagent cannot spawn
  * another subagent); the depth mechanism is designed to support multiple levels —
@@ -678,8 +686,11 @@ const MAX_SUBAGENT_DEPTH = 1;
 
 spawn 时检查：
 
-```613:617:packages/core/src/agent.ts
-      async spawn({ agentId, modelId, provider }) {
+```packages/core/src/agent.ts::subagentRunner.spawn（深度帽）  L1228-1236
+      // Spawn and run are separate: the same child Session can run for multiple turns
+      // (continuing via input_subagent appending a prompt); resource cleanup is
+      // consolidated in handle.dispose (called by the managing ManagedSubagentSession).
+      async spawn({ agentId, modelId, provider, thinkingLevel: spawnThinkingLevel }) {
         if (subagentDepth >= MAX_SUBAGENT_DEPTH) {
           throw new Error(
             `subagent depth limit ${MAX_SUBAGENT_DEPTH} reached; not spawning another subagent`,
@@ -743,13 +754,15 @@ Subagent 共享产品语义（工具、审批、Workspace），但是**独立会
 
 ### 6.3 默认配置
 
-```880:885:packages/core/src/state/default-config.ts
+```packages/core/src/state/default-config.ts::defaultSystemConfig.compaction  L1013-1020
+    // Key order is the order a compaction uses them in.
     compaction: {
-      max_context_length: 128000,
+      max_context_length: DEFAULT_MAX_CONTEXT_LENGTH,
       max_session_turns: -1,
       mode: "summarize",
       prompt: DEFAULT_COMPACTION_PROMPT,
-    },
+      max_rounds: DEFAULT_COMPACTION_MAX_ROUNDS,
+      reminder: DEFAULT_COMPACTION_REMINDER,
 ```
 
 生效阈值还会被 `context_window − 2048` 夹住（见 `effectiveMaxContextLength`），避免小窗口模型先撞硬限制。
@@ -764,22 +777,30 @@ Subagent 共享产品语义（工具、审批、Workspace），但是**独立会
 
 `session.compact` 只能在 Task 边界调用；未 bootstrap 的空 Session 是严格 no-op（避免留下「可 resume」假象）：
 
-```569:581:packages/core/src/session.ts
-  /**
+```packages/core/src/session.ts::Session.compact  L1168-1190
    * User-initiated request to compact context (e.g. a CLI command): reuses the automatic
    * compaction flow but skips the threshold check (reason=manual). Only callable at Task
    * boundaries (between runs); streams out paired `compaction` events. The summarize digest
    * becomes the prefix of the next `run`'s input (merged with the next user Prompt). A no-op
    * if compaction isn't configured.
+   * `approve` answers its tool-round calls (see `compactionApprove`); absent, each is denied.
    * Docs: /docs/agent-loop § "Compaction".
    */
-  async *compact(opts?: { signal?: AbortSignal }): AsyncGenerator<OmniMessage> {
-    // Before the first run there is no context to compact: stay a strict no-op, without
-    // bootstrapping — a session that never ran must not leave trace records (meta /
-    // tool_list_ready) behind, or an untouched session would look resumable.
-    if (!this.engine) return;
-    yield* this.engine.compact(opts);
+  async *compact(opts?: { signal?: AbortSignal; approve?: ApproveFn }): AsyncGenerator<AmspRecord> {
+    // Nothing compactable and no engine: stay a strict no-op, without bootstrapping — a
+    // session that never ran must not leave trace records (meta / tool_list_ready) behind,
+    // or an untouched session would look resumable.
+    if (!this.engine && this.compactability() !== "ok") return;
+    if (!(yield* this.ensureEngine(opts?.signal))) return;
+    yield* this.engine!.compact({
+      ...(opts?.signal ? { signal: opts.signal } : {}),
+      approve: this.compactionApprove(opts?.approve),
+    });
   }
+
+  /**
+   * Builds the engine outside a run, for a compaction or a model switch. A Session resumed
+   * after a restart is the case: its history is real and already on disk, and the engine
 ```
 
 `compactability()`：`ok | unsupported | empty | just_compacted`——调用方应据此给反馈，而不是触发静默空压。
@@ -788,50 +809,58 @@ Subagent 共享产品语义（工具、审批、Workspace），但是**独立会
 
 **discard**：
 
-```1255:1264:packages/core/src/engine/context-engine.ts
+```packages/core/src/engine/context-engine.ts::ContextEngine.discardContext  L1771-1790
   /**
    * `discard` compaction: sends no compaction request, simply discards the old context —
    * swaps in a new LLM object and splits a new Trace file, with the next turn's input used
    * unchanged as the new object's first input. Only runs at a Task boundary (deferred by the
    * caller while mid-Task).
    */
-  private async *discardContext(reason: CompactionReason): AsyncGenerator<OmniMessage> {
+  private async *discardContext(
+    reason: CompactionReason,
+  ): AsyncGenerator<AmspRecord, "completed" | "fatal"> {
     yield* this.emitCompactionBegin(reason, "discard");
-    yield* this.emitCompactionEnd(reason, "discard", "completed");
-    await this.startNewContext();
+    return (yield* this.rotate({ reason, mode: "discard" })).status;
   }
+
+  /**
+   * A refused request's answer (see the turn loop), whatever the mode says: the context is
+   * closed by a span that holds no request and ends `completed` with the provider's error, and
+   * the next opens with the hand-off note, built from the closing file (its refusal section
+   * reads that end).
+   */
+  private async *handOffContext(
 ```
 
 **summarize**（要点压缩进注释，务必读源码头）：
 
-```1267:1292:packages/core/src/engine/context-engine.ts
-  /**
-   * `summarize` compaction: appends the compaction Prompt to the **old** LLM object (first
-   * folding in all of this turn's tool results when mid-Task, to keep tool_use/tool_result
-   * pairing), then extracts the `[summary]` and wraps it as `[context_summary]` user text. The
-   * compaction request carries the session's toolset **unchanged** — the request prefix must
-   * stay byte-identical to ordinary turns so the provider's prompt cache remains valid;
-   * compaction runs exactly when the context is largest, where re-billing the whole
-   * transcript uncached costs tens of times more (issue #84 — this is why tools are *not*
-   * omitted and no `tool_choice` override is used). The
-   * compaction request's streamed output is not pushed to the Human output stream (it emits
-   * paired compaction events, plus every attempt's `token_usage` — positioned between the two
-   * events, so the frontend stats and the server's usage records count the compaction's true
-   * spend, rejected attempts included), but it is written
-   * to the old Trace. Compaction succeeds only with a **valid summary** — non-empty extracted
-   * text and no tool calls in the response. Everything short of that is one kind of failure,
-   * handled exactly like an ordinary LLM request's (issue #170): an unusable committed
-   * response (empty summary, or tool calls — answered with synthesized failed outputs and
-   * retried behind a corrective note, see the loop body) and the transport failures
-   * (failed/timeout/malformed) all reconnect under the one `compactionMaxReconnects` budget
-   * (defaulting to the turn loop's budget and ladder — see RETRY_STATUSES); only `auth` stops
-   * without retrying. Once the budget is exhausted the compaction fails; on failure/abort, the original
-   * context and Trace index are kept — it does not fall back to discard. The first **committed**
-   * attempt absorbs `pendingToolOutputs` into the old context's history (issue #85): later
-   * resends carry only the repairs and the Prompt, and the result's `committed` flag tells
-   * the caller the folded input must not be resent even though the compaction did not complete.
+```packages/core/src/engine/context-engine.ts::ContextEngine.summarizeContext  L1817-1842
+   * history the one before it left.
+   *
+   * A committed reply that holds the summary (compactionSummary) opens the next context with it.
+   * Any other has its calls answered — run while a round is left (`maxRounds`) and the gate and
+   * the approval allow — and gets the `reminder` line, at most `maxRounds` times. Once they are
+   * used up, or a request fails for good (refused, cut at the output limit, or transient past the
+   * `compactionMaxReconnects` ladder), the next context opens with `handoff` or the hand-off
+   * note, and the `compaction_end` carries the error pair saying why. A refusal over images is
+   * sent again with the images replaced.
+   *
+   * It ends `completed`, `aborted` (a stop before the next context opens) or `fatal` (none could
+   * be opened). Between the paired events the stream carries each request as runTurn streams a
+   * span (issue #290) and every call with its decision and output; the Prompt and the reminders
+   * stay Trace-only.
    * Docs: /docs/agent-loop § "Compaction".
    */
+  private async *summarizeContext(
+    reason: CompactionReason,
+    folded: AmspRecord[],
+    signal?: AbortSignal,
+    approve: ApproveFn = async () => "deny",
+    handoff?: AmspRecord,
+  ): AsyncGenerator<AmspRecord, CompactionResult> {
+    // Already refreshed: both entries into a compaction — the post-request checkpoint and
+    // `compact()` — re-read the live settings before choosing the mode that lands here, so the
+    // prompt below comes from the same read as that decision rather than a second one.
 ```
 
 | 路径 | 成功时 | 失败时 |
@@ -880,19 +909,32 @@ compaction_begin
 
 接口定义：
 
-```92:98:packages/core/src/interfaces.ts
+```packages/core/src/interfaces/shared.ts::ApproveFn  L66-82
 /**
  * Per-tool approval callback: the Human boundary gives allow/deny for each complete `tool_call`.
- * `context_engine` calls it once per tool call within a turn. Subagents forward the parent's
- * approval callback, so the child Agent **inherits the parent Agent's approval mode**.
+ * `context_engine` calls it once per tool call within a turn, with the call alone. Subagents
+ * forward the parent's approval callback, so the child Agent **inherits the parent Agent's
+ * approval mode**. The third decision, `"forbidden"`, is never a host's answer: `Session.run`
+ * wraps the injected callback with the project sandbox command policy (see
+ * {@link CommandPolicyConfig}). A call a `deny` rule matches answers `"forbidden"` without the
+ * wrapped callback being consulted; a call an `ask` rule matches reaches it with
+ * `context.reason`, which the host answers by asking a person whatever its approval mode. The
+ * context is optional, so a one-argument callback still fits — it then decides an `ask` hit
+ * like any other call.
  * Docs: /docs/interfaces § "ApproveFn".
  */
-export type ApproveFn = (toolCall: OmniMessage<ToolCallPayload>) => Promise<ApprovalDecision>;
+export type ApproveFn = (
+  toolCall: AmspRecord<ToolCallPayload>,
+  context?: ApprovalContext,
+) => Promise<ApprovalDecision>;
 ```
 
 CLI 四种模式：
 
-```16:67:packages/cli/src/approval.ts
+```packages/server/src/cli/approval.ts::APPROVE_MODES / ApprovalMode  L14-24
+/** Valid string values for the `--approve` option (includes the default allow-all, so scripts can specify it explicitly and get the default behavior). */
+const APPROVE_MODES = ["allow-all", "deny-all", "read-only", "always-ask"] as const;
+
 /**
  * Approval mode (derived from APPROVE_MODES, the single source of truth):
  *   - `allow-all`: auto-approve every tool (default mode);
@@ -901,30 +943,6 @@ CLI 四种模式：
  *   - `always-ask`: interactive approval for each call.
  */
 export type ApprovalMode = (typeof APPROVE_MODES)[number];
-// ...
-export function makeApprove(args: {
-  mode: ApprovalMode;
-  toolPermission: (name: string) => "r" | "rw" | undefined;
-  interactivePrompt: ApproveFn;
-}): ApproveFn {
-  const { mode, toolPermission, interactivePrompt } = args;
-  return async (toolCall) => {
-    const name = toolCall.payload.name;
-    switch (mode) {
-      case "allow-all":
-        return "allow";
-      case "deny-all":
-        return "deny";
-      case "read-only":
-        // Auto-approve read-only tools; defer read-write/unknown tools to a human.
-        if (toolPermission(name) === "r") return "allow";
-        return interactivePrompt(toolCall);
-      case "always-ask":
-      default:
-        return interactivePrompt(toolCall);
-    }
-  };
-}
 ```
 
 Project 侧也有同名枚举常量（Web 草稿预填等）：`CHAT_APPROVAL_MODES` in `project-config.ts`。
@@ -967,7 +985,7 @@ Project 侧也有同名枚举常量（Web 草稿预填等）：`CHAT_APPROVAL_MO
   ✗ 不要在 Web 里「模拟」工具副作用
 
 想换模型厂商 / 兼容端点
-  → Project 模型表 + AgentHub 能力
+  → Project 模型表 + MMSP 能力
   ✗ 不要在 ContextEngine 写 provider 分支
 
 想改「允不允许跑」
@@ -991,7 +1009,7 @@ Project 侧也有同名枚举常量（Web 草稿预填等）：`CHAT_APPROVAL_MO
   ✗ 失败时不要自动 discard；不要让 Web 假压缩
 
 想改气泡怎么画
-  → packages/web 订 OmniMessage
+  → packages/web 订 AmspRecord
   ✗ 不要 import ContextEngine 私有方法抄近路
 ```
 
@@ -1011,7 +1029,7 @@ Project 侧也有同名枚举常量（Web 草稿预填等）：`CHAT_APPROVAL_MO
 
 1. **扩展主路径是 Skill 文件**（渐进式元数据 + 按需读正文），不是 Cordis 插件树；文件无缓存，可自进化。  
 2. **工具副作用在 Environment**：约 9 个内置 + MCP；统一超时/截断/失败收敛；审批在 Human/引擎边界。  
-3. **模型在 AgentHub + Project 表**：`(provider, model_id)` 成对；Session 锁模型；`createLLM` 服务压缩换对象。  
+3. **模型在 MMSP + Project 表**：`(provider, model_id)` 成对；Session 锁模型；`createLLM` 服务压缩换对象。  
 4. **Goal / Subagent / Compaction** 都挂在 Session/Engine 产品语义上：外环不取代内环；子 Trace 独立；压缩失败保历史。  
 5. **ApproveFn × permission × mode** 三层咬合；Environment 只执行已允许的调用。  
 6. **改代码先爬决策树**：先文件/配置/表面，再端口，最后才动固定内核。
@@ -1112,7 +1130,7 @@ Penguin 把 Skill 做成可编辑文件，是为了让 Agent **改自己的说�
 
 1. `createSession({ apiKey, baseUrl })` 显式参数  
 2. Project 模型表条目的 `api_key` / `base_url`  
-3. AgentHub 读环境变量  
+3. MMSP 读环境变量  
 
 创建 Session 时即用 bare LLM 构造探活（无网络），把「缺凭据」失败提前到 Session 出现之前，避免留下半截 Trace。
 
@@ -1143,9 +1161,11 @@ resume 注释写明：
 | body | 调用方原文（可含 `[use_skills]`） | strip 后的 objective | wrap-up 模板 |
 | 目的 | 保留用户显式点名 Skill 等机器前缀 | 稳定重注任务 | 预算耗尽收尾 |
 
-objective 的权威在 loop 内存；YAML 里的 objective 仅供参考，篡改文件**不改变**重注文本。
+objective 的权威在 hook 的 `GOAL.json`（每轮由 `lib.mjs::roundMessage` → `objectiveLines` 重注）。**旧说法「权威在 loop 内存」不成立**：tip 上没有常驻外环，每轮的 objective 是从磁盘文件读出来重注的，所以篡改 `GOAL.json` 的 objective **会**改变后续轮的重注文本——这正是 `fileLines`/协议文案要求模型别改写该文件的原因（**实测更正**）。
 
 ### 13.2 终止优先级（调试用）
+
+tip 上这套判定在 **stop hook** 里，first-match-wins（`plugins/goal/hooks/stop.mjs` 头注释，见 §4.5 代码块）：
 
 ```text
 signal aborted（轮间）
@@ -1157,15 +1177,15 @@ signal aborted（轮间）
   → budget → wrap-up → goal_finished
 ```
 
-主会话 abort **优先于**文件里的 status——工作区与 YAML 保持模型最后写入，作为 resume 点。
+主会话 abort（Task 被 cut off）判 `aborted`；工作区与 `GOAL.json` 保持模型最后写入（hook 只补 `ended: true`），作为 resume 点。
 
-### 13.3 Server `goal_state` 与 YAML
+### 13.3 `GOAL.json` 与（已删的）server 表
 
-| | GOAL.yaml | goal_state 表 |
+| | `GOAL.json` | ~~`goal_state` 表~~（migration `2026-09-02-drop-goal-state` 已删） |
 |--|-----------|---------------|
 | 面向 | 模型协议 | UI |
 | complete/blocked | 模型写 | 反映 |
-| budget_limited/aborted | **不写文件** | 可由流更新 UI |
+| budget_limited/aborted | **模型不写**；hook 判出后写回 `status` + `ended: true` | 由 `goal_finished` 事件更新 UI |
 
 ---
 

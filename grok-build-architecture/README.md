@@ -1,7 +1,8 @@
 # Grok Build 架构文档中心
 
 > **项目**: 本仓库 `grok-build/`（Rust workspace）  
-> **上游导读**: [grok-build/doc-cn/DESIGN_THINKING_SERIES.md](../../grok-build/doc-cn/DESIGN_THINKING_SERIES.md)
+> **上游导读**: [grok-build/doc-cn/DESIGN_THINKING_SERIES.md](../../grok-build/doc-cn/DESIGN_THINKING_SERIES.md)  
+> **变更对照（源码 vs 本文档，2026-12-03 核查）**: [CHANGES_2026-12.md](./CHANGES_2026-12.md)
 
 Grok Build = **CLI → core Session → provider / Tool registry / Memory**；**Session FIFO（外层）** + **Turn 内 LLM↔tool（内层）**；**Interjection** 中途改道。
 

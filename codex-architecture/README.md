@@ -2,6 +2,7 @@
 
 > **项目**: [openai/codex](https://github.com/openai/codex)（本仓库路径 `codex/`）  
 > **分析版本**: 本地 checkout（Rust workspace `codex-rs/`，2026-08 快照）  
+> **源码基线**：codex `c3bef1e9cc`（核查 2026-12-03）——本页心智模型与 mermaid 已按该 HEAD 校准；明细见 [CHANGES_2026-12.md](./CHANGES_2026-12.md)  
 > **体例参照**: [`software-agent-sdk/docs`](../../software-agent-sdk/docs/README.md)、[`claude-code-agent/docs/architecture`](../../claude-code-agent/docs/architecture/00-overview.md)
 
 OpenAI Codex CLI 是一个**本地运行的编码 Agent**：TUI / IDE / exec / app-server 共用同一套 `codex-core` 运行时。核心不变量是 **SQ/EQ 协议**（客户端提交 `Op`，运行时异步回 `EventMsg`）以及 **增量、不可改写的模型上下文**。
@@ -18,6 +19,7 @@ OpenAI Codex CLI 是一个**本地运行的编码 Agent**：TUI / IDE / exec / a
 | **同步** | 本 README | 分类大纲与阅读路径 |
 | **源码增补** | [SOURCE_DEEP_DIVE_2026.md](./SOURCE_DEEP_DIVE_2026.md) | 控制面、并发、持久化屏障与恢复深读 |
 | **证据与总结** | [COVERAGE_AND_CHANGES.md](./COVERAGE_AND_CHANGES.md) | 覆盖矩阵、回归入口、验证限制与改动记录 |
+| **变更对照** | [CHANGES_2026-12.md](./CHANGES_2026-12.md) | 2026-08 快照 → 2026-12-03 HEAD 的重大变更与文档失效点清单 |
 
 ### A. 架构分章（按源码模块）
 
@@ -54,13 +56,13 @@ OpenAI Codex CLI 是一个**本地运行的编码 Agent**：TUI / IDE / exec / a
 ## 10 秒心智模型
 
 ```
-客户端 (TUI / IDE / exec / MCP host)
-        │  Submission { id, op: Op }
+客户端 (TUI / IDE / exec / app-server)
+        │  Box<Submission> { id, op: SubmissionOp }  ← 三支: Protocol(Op) | TurnInput | StopWorker
         ▼
  ThreadManager ──创建/恢复──► Session（内存运行时，一 Thread 至多一个 ActiveTurn）
         │
         ▼
- submission_loop → turn_input → spawn_task(RegularTask) → run_turn() Step 循环
+ submission_loop → turn_input::admit → spawn_task(RegularTask) → run_turn() Step 循环
         │
         ▼
  EventMsg 流（TurnStarted / AgentMessage / ExecCommand* / TurnComplete）
@@ -106,7 +108,7 @@ OpenAI Codex CLI 是一个**本地运行的编码 Agent**：TUI / IDE / exec / a
 sequenceDiagram
     participant CLI/TUI
     participant LiveThread
-    participant record_canonical_items
+    participant LiveWriter as thread-store live_writer
     participant RolloutRecorder
     participant mpsc_channel[Bounded mpsc channel]
     participant RolloutWriterTask[Background Writer Task]
@@ -122,8 +124,8 @@ sequenceDiagram
 
     Note over CLI/TUI,FS: 2. 开启一个Turn
     CLI/TUI->>LiveThread: start_turn(user_input)
-    LiveThread->>record_canonical_items: record_canonical_items([TurnStart, UserMessage])
-    record_canonical_items->>RolloutRecorder: send_add_items(items)
+    LiveThread->>LiveWriter: append_items([TurnStart, UserMessage])
+    LiveWriter->>RolloutRecorder: record_canonical_items(items)
     RolloutRecorder->>mpsc_channel: RolloutCmd::AddItems(items)
     Note over LiveThread,mpsc_channel: LiveThread不阻塞，继续执行Agent loop
 
@@ -131,24 +133,24 @@ sequenceDiagram
     loop Agent turn loop
         LiveThread->>LLM: request LLM
         LLM-->>LiveThread: stream response items (reasoning / function_call)
-        LiveThread->>record_canonical_items: record_canonical_items([AgentMessage/FunctionCall])
-        record_canonical_items->>RolloutRecorder: send_add_items
+        LiveThread->>LiveWriter: record_canonical_items([AgentMessage/FunctionCall])
+        LiveWriter->>RolloutRecorder: record_canonical_items
         RolloutRecorder->>mpsc_channel: AddItems
         alt LLM输出FunctionCall
             LiveThread->>MCP: execute tool
             MCP-->>LiveThread: tool output
-            LiveThread->>record_canonical_items: record FunctionCallOutput
-            record_canonical_items->>RolloutRecorder: send_add_items
+            LiveThread->>LiveWriter: record FunctionCallOutput
+            LiveWriter->>RolloutRecorder: record_canonical_items
             RolloutRecorder->>mpsc_channel: AddItems
         end
     end
 
     Note over CLI/TUI,FS: 4. Turn结束，触发强制Flush（源码关键）
-    LiveThread->>record_canonical_items: record_canonical_items([TurnEnd])
-    record_canonical_items->>RolloutRecorder: send_add_items([TurnEnd])
+    LiveThread->>LiveWriter: record_canonical_items([TurnEnd])
+    LiveWriter->>RolloutRecorder: record_canonical_items([TurnEnd])
     RolloutRecorder->>mpsc_channel: AddItems + RolloutCmd::Flush
     RolloutWriterTask->>FS: serialize pending items, write_all + fsync
-    RolloutWriterTask->>StateDB: apply_rollout_item, update sqlite metadata
+    LiveWriter->>StateDB: write_and_project → state::apply_rollout_items（flush-before-projection）
     RolloutWriterTask-->>RolloutRecorder: Flush ack(oneshot)
 
     Note over CLI/TUI,FS: 5. 会话shutdown

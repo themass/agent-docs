@@ -4,6 +4,7 @@
 
 > **版本**: 2.1 · **整理**: 2026-09-01  
 > **源码根**: `codex/codex-rs/`  
+> **源码基线**：codex `c3bef1e9cc`（核查 2026-12-03）——§8 Windows 沙箱与 §0.6/§8.4 Guardian 锚点按该 HEAD 校准  
 > **配套**: [PART1 — 运行时与 Agent Loop](./ARCHITECTURE_PART1.md) · [ENTITY_AND_SEQUENCES — 实体与时序深潜](./ENTITY_AND_SEQUENCES.md)
 
 本文档是 **扩展层（工具 / MCP / Skills / 安全 / Hooks / Plugins）** 的源码级设计说明。PART1 讲 Thread / Session / `run_turn` 主循环；本文讲模型「能调用什么」以及「调用时如何被约束」。函数级时序与 JSON 示例见 [ENTITY_AND_SEQUENCES](./ENTITY_AND_SEQUENCES.md)。
@@ -140,7 +141,7 @@ flowchart TD
     FULL --> FIN
 ```
 
-**源码锚点**: `spec_plan.rs:147-155`（Guardian 分支直接 `finalize`，不注册 MCP）。
+**源码锚点（HEAD 已改机制）**：不再是 `build_tool_router` 里的 if 分支，而是 **`ToolPolicy` 白名单**——`ToolRegistry::with_tool_policy`（`spec_plan.rs:150`）+ 每个注册路径 `tool_policy.allows()`（`registry.rs:567/586/611`、`spec_plan.rs:381`）；白名单 `{exec_command, write_stdin, view_image, exec, wait}`（`ext/guardian-reviewer/src/settings.rs:44-56`）。审查会话的 `mcp_servers` 更早被清空（`ext/guardian-v2/src/sync_reviewer/reviewer_config.rs:36-38`）。详见 [SECURITY §8.1](./SECURITY_ARCHITECTURE.md#81-guardian-为何用最小工具面)。
 
 ### 0.7 扩展层错误传播
 
@@ -1294,10 +1295,10 @@ flowchart LR
 | 平台 | 实现 |
 |------|------|
 | macOS | `sandbox-exec` / Seatbelt |
-| Linux | Landlock + `codex-linux-sandbox` |
-| Windows | `windows-sandbox-rs` |
+| Linux | Landlock + `codex-linux-sandbox`（+ PID namespace） |
+| Windows | **三后端并存**：`windows-sandbox-rs`（受限用户令牌 + WFP + ACL）、`mxc-sandbox`（MXC V1 ProcessContainer）、`windows-sandbox-service`（服务/注册/机器策略） |
 | 远程 | `exec-server` executor 侧沙箱 |
-| 网络 | `network_approval.rs`, managed proxy |
+| 网络 | `network_approval.rs`, managed proxy；类型在 `network-policy-types`，隧道 `tcp-tunnel` |
 
 #### 层 4：Hooks（可变策略）
 
@@ -1331,7 +1332,7 @@ stateDiagram-v2
     FailClosed --> [*]
 ```
 
-常量见 `guardian/mod.rs`：`MAX_CONSECUTIVE_GUARDIAN_DENIALS_PER_TURN = 3`，`GUARDIAN_REVIEW_TIMEOUT = 90s`。
+常量现居 `ext/guardian-reviewer/`：`MAX_CONSECUTIVE_GUARDIAN_DENIALS_PER_TURN = 3`（`circuit_breaker.rs:4`）、`REVIEW_TIMEOUT = 90s`（`lib.rs:95`）；core 只 re-export（`core/src/guardian/mod.rs:82`）。V2 另有异步评分 fast-path（低分直接 fast-approve），见 [SECURITY §8](./SECURITY_ARCHITECTURE.md#8-审批与-guardian)。
 
 ### 8.5 ExecPolicy 规则引擎
 
@@ -1359,7 +1360,7 @@ flowchart LR
 |----|-------------|------|
 | macOS | `sandboxing` + seatbelt | `sandbox-exec` profile |
 | Linux | `codex-linux-sandbox` | Landlock + bubblewrap |
-| Windows | `windows-sandbox-rs` | WFP + ACL + 受限用户 |
+| Windows | `windows-sandbox-rs` **或** `mxc-sandbox` **或** `windows-sandbox-service` | 受限用户令牌 + WFP + ACL；MXC V1 ProcessContainer（`SandboxType::WindowsMxc`，`sandboxing/src/manager.rs:633`，`is_available()` 探测）；service 只做注册/生命周期/机器策略 |
 | 远程 | `exec-server` | executor 侧隔离 |
 
 ```mermaid
@@ -1369,7 +1370,7 @@ flowchart TB
     SEL --> PLAT{"target_os"}
     PLAT --> MAC["seatbelt"]
     PLAT --> LIN["landlock"]
-    PLAT --> WIN["windows-sandbox-rs"]
+    PLAT --> WIN["windows: token / MXC ProcessContainer"]
     PLAT --> REM["exec-server RPC"]
 ```
 
@@ -1821,7 +1822,7 @@ flowchart TD
 | Crate | 职责 |
 |-------|------|
 | `cli` / `tui` / `app-server` / `exec` | 客户端 |
-| `mcp-server` | 对外暴露 Codex 为 MCP server |
+| ~~`mcp-server`~~ | **已删除**（#42993）：不再把 Codex 反向暴露为 MCP server |
 
 ---
 

@@ -18,7 +18,7 @@
 
 ### 白话
 
-`ContextEngine` 是 ReAct 司机。`Session` 在首次 `ensureReady` 成功后才 `new` 它；之后每次普通 Task 的 `run` 都进这里。它只认 OmniMessage，同步写 Trace，只通过 `LLMInterface` 与 `EnvironmentInterface` 碰外部世界。
+`ContextEngine` 是 ReAct 司机。`Session` 在首次 `ensureReady` 成功后才 `new` 它；之后每次普通 Task 的 `run` 都进这里。它只认 AmspRecord（旧名 `OmniMessage` 已在 `c45a56cd3` #1304 退场），同步写 Trace，只通过 `LLMInterface` 与 `EnvironmentInterface` 碰外部世界。
 
 应用代码应依赖 `Session` / `createAgent`，不要业务里直接 new 引擎——除非你在改 core 本身。
 
@@ -51,20 +51,27 @@ flowchart TB
 
 ### 代码
 
-```455:472:packages/core/src/engine/context-engine.ts
+```packages/core/src/engine/context-engine.ts::ContextEngine.run  L627-651
   /**
-   * Runs a Task to completion, streaming out OmniMessage. `newMessages` is this call's
+   * Runs a Task to completion, streaming out AmspRecord. `newMessages` is this call's
    * Prompt (only the newly added input, not the full history — history is maintained by the
    * stateful GenerativeModel); `opts.signal` is the abort signal, `opts.approve` is the
-   * per-tool approval callback.
+   * per-tool approval callback. An empty `newMessages` sends only what is held (see
+   * `hasPendingInput`) — a Retry of a failed or interrupted run — and returns null at once
+   * when nothing is.
    * Docs: /docs/agent-loop § "The loop at a glance".
    */
-  async *run(newMessages: OmniMessage[], opts?: RunOptions): AsyncGenerator<OmniMessage> {
+  async *run(
+    newMessages: AmspRecord[],
+    opts?: RunOptions,
+  ): AsyncGenerator<AmspRecord, RunCutoff | null> {
     // Steering window: only while this generator is being driven. The finally also covers
     // abort/failure exits — anything still queued is discarded (see steeringQueue).
     this.taskRunning = true;
     try {
-      yield* this.runToCompletion(newMessages, opts);
+      // The return value says how the run ended (yield* propagates it): null = ran to
+      // completion; a RunCutoff = ended early, with the terminal record's error pair.
+      return yield* this.runToCompletion(newMessages, opts);
     } finally {
       this.taskRunning = false;
       this.steeringQueue = [];
@@ -98,14 +105,23 @@ Task 运行期间，宿主可 `session.steer(input)` 排队用户消息而不打
 
 ### 代码
 
-```474:494:packages/core/src/engine/context-engine.ts
+```packages/core/src/engine/context-engine.ts::ContextEngine.steer  L653-673
   /**
    * Queues a steering message for the running Task: it is delivered with the next request
    * input as a standalone `[user_steering]` user message — alongside that turn's tool
    * outputs, or alone as the continuation input when the turn produced no tool calls.
-   * ...
+   * `input` is an AmspRecord list, the shape `run` takes a Prompt in: its user text becomes
+   * the block's body and its images ride behind that text, exactly as a Prompt carries them;
+   * on a model without vision they are folded into path lines at delivery (see
+   * deliverSteering). Returns false when no Task is running (the host should then submit the
+   * message as a normal task instead).
+   *
+   * An input with neither text nor images queues nothing and still returns true: `false` is
+   * specifically "send this as a normal task", which would be the wrong advice for an empty
+   * one. Every host guards against this already; the check is here so an empty
+   * `[user_steering]` block can't reach the model through a host that forgets.
    */
-  steer(input: OmniMessage[]): boolean {
+  steer(input: AmspRecord[]): boolean {
     if (!this.taskRunning) return false;
     if (!input.some(carriesSteering)) return true;
     this.steeringQueue.push(input);
@@ -139,40 +155,17 @@ steer 绑定 Task 生命周期；没有 Inbox 两桶。移植旧 harness 功能�
 
 ### 代码
 
-```281:320:packages/core/src/engine/context-engine.ts
-class MergeQueue {
-  private items: OmniMessage[] = [];
-  private producers = 0;
-  private wake: (() => void) | null = null;
-
-  /** Registers a producer. */
-  addProducer(): void {
-    this.producers += 1;
-  }
-
-  /** Deregisters a producer (its stream has finished). */
-  removeProducer(): void {
-    this.producers -= 1;
-    this.signal();
-  }
-
-  /** Pushes a message and wakes the consumer. */
-  push(msg: OmniMessage): void {
-    this.items.push(msg);
-    this.signal();
-  }
-  // ...
-  /** Takes the next message; waits if empty but producers remain; returns null if empty and no producers remain. */
-  async next(): Promise<OmniMessage | null> {
-    for (;;) {
-      if (this.items.length > 0) return this.items.shift()!;
-      if (this.producers === 0) return null;
-      await new Promise<void>((resolve) => {
-        this.wake = resolve;
-      });
-    }
-  }
-}
+```packages/core/src/internal/merge-queue.ts::MergeQueue（已移到 internal/）  L3-12
+/**
+ * Merge queue: lets multiple concurrent producers push AmspRecord entries; a single
+ * consumer pulls and yields them in push order. Finishes once all producers are done and
+ * the queue is drained. It is the engine's merge point for a turn's concurrent streams
+ * (the LLM consumer plus N tool executions — see /docs/message-flow § "The merge point:
+ * MergeQueue"), and the same pump turns a context opener's published records into live
+ * yields (see `pumpOpener`): the engine's post-compaction `openNextContext` and the Session's
+ * first-run bootstrap deliver through one mechanism.
+ */
+export class MergeQueue {
 ```
 
 ### 注释
@@ -198,7 +191,7 @@ class MergeQueue {
 
 1. 产出并 `write` `request_begin`——回放用这对边界判断请求是否发出。
 2. `llm.streamGenerate({ newMessages: input })` 流式返回 partial 与完整消息；每条完整消息（及事件）`push` + `write`。
-3. 每个 **complete 且 `stop_reason === "completed"`** 的 `tool_call`：记入 `callOrder`，立刻 `await approve`（串行）。抛错收敛为 deny。
+3. 每个 **complete 且非 interrupted** 的 `tool_call`（`isCompleteModelMessage && !isInterruptedToolCall`，`context-engine.ts:1511-1515`）：记入 `callOrder`，立刻 `await approve`（串行）。ApproveFn 抛错收敛为 deny。
 4. deny → 合成 aborted 的 `tool_call_output`（文案 `Tool call denied by user.`）；allow → `queue.addProducer()` + 并发 `executeOne`，**不**等待它完成再继续读 LLM 流。
 5. LLM 流结束：取生成器 **return value** `LLMOutcome`，产出 `request_end`（可带 `attempt` / `retry_in_ms`）——**不等待工具**。仍在跑的工具输出可出现在 `request_end` 之后。
 6. 消费者排空 MergeQueue 后，按 `callOrder` 重排 `toolOutputs`，作为 `TurnResult` 返回给上层去组下一轮输入。无 tool_call 则 Task 可结束。
@@ -207,69 +200,40 @@ class MergeQueue {
 
 ### 代码：开场与开流
 
-```953:999:packages/core/src/engine/context-engine.ts
-  /**
+```packages/core/src/engine/context-engine.ts::ContextEngine.runTurn  L1366-1390
    * Runs one LLM turn: consumes the LLM stream, approving each complete tool_call immediately;
    * "allow" runs it concurrently (without blocking further stream consumption/approval), "deny"
    * feeds back an aborted output. partial/complete tool_call_output is yielded in completion
    * order. Returns all of this turn's tool outputs (for the next turn) and whether it was
    * interrupted midway.
+   *
+   * A compaction's requests go through here too (`span`): the same LLM object, frozen config,
+   * toolset and effective thinking level as every turn — a changed tool list would change the
+   * request prefix and invalidate the provider's prompt cache when the context is largest (#84).
    * Docs: /docs/agent-loop § "Lifecycle of a turn".
    */
   private async *runTurn(
-    input: OmniMessage[],
-    approve: ApproveFn,
-    signal?: AbortSignal,
-    thinkingLevel?: ThinkingLevelName,
-    reconnectsSoFar = 0,
-  ): AsyncGenerator<OmniMessage, TurnResult> {
+    input: AmspRecord[],
+    opts: TurnOptions,
+  ): AsyncGenerator<AmspRecord, TurnResult> {
+    const { approve, preToolUse, signal, span = false } = opts;
+    // Which partial kinds of a compaction request carried content (see streamsInSpan).
+    const partials = { text: false, thinking: false };
     const queue = new MergeQueue();
-    const toolOutputs: OmniMessage[] = [];
-    const toolCalls: OmniMessage<ToolCallPayload>[] = [];
+    // Tool outputs are collected in **completion order** (for streaming yield to the frontend);
+    // the tool_calls' **original order** is recorded separately, and reordered back to original
+    // order when fed into the next LLM turn (async tool calls: feedback order is preserved).
+    const toolOutputs: AmspRecord[] = [];
+    const toolCalls: AmspRecord<ToolCallPayload>[] = [];
     const callOrder: string[] = [];
-    // ...
-    queue.addProducer();
-    const drive = (async () => {
-      try {
-        const startEvt = requestBegin();
-        queue.push(startEvt);
-        await this.write(startEvt);
-        const gen = this.llm.streamGenerate({
-          newMessages: input,
-          ...(signal ? { signal } : {}),
-          ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
-        });
 ```
 
 ### 代码：审批后并发派发 + 消费者
 
-```1062:1131:packages/core/src/engine/context-engine.ts
-            let decision: ApprovalDecision;
-            try {
-              decision = await approve(tc);
-            } catch (err) {
-              const message = err instanceof Error ? err.message : String(err);
-              process.stderr.write(`[penguin] approve callback threw: ${message}; denying.\n`);
-              decision = "deny";
-            }
-            // ...
-            if (decision !== "allow") {
-              const denied = toolCallOutput({
-                output: "Tool call denied by user.",
-                toolCallId,
-                stopReason: "aborted",
-              });
-              queue.push(denied);
-              await this.write(denied);
-              toolOutputs.push(denied);
-              continue;
-            }
-            // Approved: run concurrently, without blocking further consumption of the LLM
-            // stream or approval of the next tool.
-            queue.addProducer();
-            void this.executeOne(tc, queue, toolOutputs, signal, approve).finally(() => {
-              queue.removeProducer();
-            });
+```packages/core/src/engine/context-engine.ts::runTurn（并发派发+消费者）  L1540-1556
+            // Approved calls run concurrently, without blocking further consumption of the
+            // LLM stream or approval of the next tool.
+            await this.decideAndRun(tc, queue, toolOutputs, approve, signal, hooked);
           }
         }
       } finally {
@@ -277,27 +241,13 @@ class MergeQueue {
       }
     })();
 
+    // Single consumer: yield merged messages one at a time until all producers are done and
+    // the queue is drained.
     for (;;) {
       const msg = await queue.next();
       if (msg === null) break;
       yield msg;
     }
-    await drive;
-
-    const byId = new Map<string, OmniMessage>();
-    for (const out of toolOutputs) {
-      const id = (out.payload as { tool_call_id?: string }).tool_call_id;
-      if (id !== undefined) byId.set(id, out);
-    }
-    const orderedOutputs: OmniMessage[] = [];
-    const seen = new Set<string>();
-    for (const id of callOrder) {
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const out = byId.get(id);
-      if (out) orderedOutputs.push(out);
-    }
-    return { toolOutputs: orderedOutputs, toolCalls, assistantSegments, outcome };
 ```
 
 ### 注释表
@@ -360,7 +310,7 @@ session.run(prompt, { approve, signal })
 
 ### 本节小结
 
-这三块的共性：**错误与控制面事件都收敛成 OmniMessage / Outcome**，而不是让异常穿透 `session.run` 让宿主无法做 carry-over。
+这三块的共性：**错误与控制面事件都收敛成 AmspRecord / Outcome**，而不是让异常穿透 `session.run` 让宿主无法做 carry-over。
 
 ---
 

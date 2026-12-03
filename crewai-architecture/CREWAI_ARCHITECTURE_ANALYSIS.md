@@ -29,9 +29,9 @@
 | **四层栈：Flow/Crew/Process/Task/Agent/Executor** | §0.3–§0.4、§0.13、§2 | `flow/runtime/`、`crew.py`、`task.py`、`process.py` |
 | **端到端一次 run 怎么走** | §0.14 | 全链路时序图 |
 | Crew 怎么跑完所有 Task | §0.5、§10.2 | `crew.py` → `crews/utils.py` |
-| 单个 Agent 怎么调 tool | §5.0、§5.1 | `experimental/agent_executor.py` |
+| 单个 Agent 怎么调 tool | §5.0、§5.1 | `agents/agent_executor.py` |
 | Sequential vs Hierarchical | §0.5.2、§0.12 | `crew.py` `_get_agent_to_use` |
-| **Hierarchical + Crew.planning 有/无** | [CORE §3.3.1](./CREWAI_CORE_ENTITIES.md#331-hierarchical-完整链路--crewplanning-有无对比)、§0.6.4 | `planning_handler.py` + `crew.py` |
+| **Hierarchical + Crew.planning 有/无** | [CORE §3.3.1](./CREWAI_CORE_ENTITIES.md#331-hierarchical-完整链路--crewplanning-有无对比)、§0.6.13 | `planning_handler.py` + `crew.py` |
 | **主子 Agent / 委托** | §0.12 | `tools/agent_tools/delegate_work_tool.py` |
 | 两种 Planning（Crew vs Agent） | §0.6、§6.5 | `planning_handler.py` / `reasoning_handler.py` |
 | **Memory 何时存/何时取** | §0.10、§7 | `memory/unified_memory.py` |
@@ -72,7 +72,7 @@ crewAI/
 | 层 | 目录 | 职责 |
 |----|------|------|
 | **领域模型** | `agent/`、`task.py`、`crew.py`、`process.py` | Agent / Task / Crew / Process 枚举 |
-| **执行引擎** | `experimental/agent_executor.py`、`agents/crew_agent_executor.py`（deprecated） | ReAct + Plan-and-Execute Flow 图 |
+| **执行引擎** | `agents/agent_executor.py`（1.15.29 起从 `experimental/` 迁来；旧路径只剩 22 行 deprecation shim） | ReAct + Plan-and-Execute Flow 图 |
 | **工作流** | `flow/`（`dsl/`、`runtime/`、`persistence/`） | 用户级 Flow + 共用运行时 |
 | **编排辅助** | `crews/`、`utilities/planning_handler.py`、`utilities/reasoning_handler.py` | kickoff 准备、Crew 预规划、Agent 推理规划 |
 | **横切** | `events/`、`hooks/`、`state/`、`memory/` | 事件总线、拦截、checkpoint、记忆 |
@@ -457,329 +457,222 @@ flowchart TB
 | 规划 Agent | 临时 `Task Execution Planner`（不在 agents[]） | 当前 Task 的 Agent 自身 |
 | 执行中 replan | ❌ | ✅ `PlannerObserver` + `handle_replan_now` |
 | 编排者 | L1 Crew `prepare_kickoff` | L3 AgentExecutor `@router` 图 |
-# CrewAI `agent.plan` 开启后完整源码流程深度解析
+#### 0.6.1 更正记录：本节原有的 `Agent(plan=True)` 伪代码从未对应真实源码（核查 2026-12-03）
 
->
-> 版本范围：crewai >= 0.100.x 新版架构
-> `plan` 参数：`Agent(..., plan=True)`
-> 作用：**Agent 在正式执行任务之前，先生成一份执行计划，再按计划干活**。
-> 默认关闭 `plan=False`；开启 `plan=True` 会在 Agent 执行链路插入一个独立「规划步骤」。
+> 本节原先用一整节「分步源码还原」描述 `Agent(..., plan=True)`：
+> `execute_task()` 里 `if self.plan:` → `self._create_task_plan(task, context)` →
+> `PlannedTask(raw=plan_text)` → `self._append_plan_to_context(...)` → `self.agent_plans.append(...)`。
+> **这套 API 在 crewAI 的任何版本里都不存在，已整段移除。** 核查过程：
 
-## 一、先厘清顶层入口调用链
+| 核查项 | 结果 |
+|---|---|
+| 现行 `Agent` 字段 | grep `plan: bool = Field(` → **0 命中**。真实字段是 `planning_config`（`agent/core.py:347`）、`planning: bool = False`（`:351`）、`reasoning: bool = False`（`:355`，已标 `deprecated=True`） |
+| `_create_task_plan` / `PlannedTask` / `agent_plans` / `_append_plan_to_context` | 对 `HEAD` 与**整个 git 历史**（`git log --all -S`）检索只有两个提交命中：`a82ac951d`、`3d5890896` —— 即把本仓库文档拷进源码仓的 `111111` 污染提交，改动文件正是 `docs/CREWAI_ARCHITECTURE_ANALYSIS.md` **自身**。无任何 Python 实现 |
+| 自称基线 0.100.0 | `src/crewai/agent.py`（463 行）中 `plan` / `planning` / `reasoning` **一次都没出现**；该 tag 也没有 `planning_types.py` / `reasoning_handler.py` / `planner_observer.py` |
+| 能力实际引入点 | `32d7b4a8d Lorenze/feat/plan execute pattern (#4817)`（2026-03-15）一次性引入 `planning`/`reasoning` 字段 + `PlanningConfig` + `planning_types.py` + `planner_observer.py`，**首个正式 tag 1.11.0**；`1.0.0` 的 `agent.py` 只有 `reasoning: bool`（`:165`） |
+| 结论 | 「crewai >= 0.100.x 新版架构」与「`Agent(..., plan=True)`」两个前提**都不成立**；该节描述的是一个不存在的中间态 |
 
-Agent 最终干活的入口方法：`Agent.execute_task()`
+> 原文唯一方向正确的论断——「Plan 不是控制执行的程序，是否按计划执行取决于 LLM」——
+> 实际对应**路径 A（`Crew.planning`）**：计划文本被 append 进 `task.description`
+> （§0.6.8、`crew.py:1500`）。**路径 B 恰恰相反**：`TodoList` 由 Flow 硬调度（§0.6.2 / §0.7）。
+> 本节之后凡出现「`plan=True`」都应读作 `planning=True`（或已废弃的 `reasoning=True`）。
+#### 0.6.2 路径 B 的真实调用栈（`planning` / `reasoning` 开启）
 
-```
+| 参数 | 状态 | 本质 |
+|---|---|---|
+| `Agent.planning_config`（`agent/core.py:347`） | **现行写法** | 传入 `PlanningConfig` 即启用规划（类文档字符串："The presence of a PlanningConfig enables planning"） |
+| `Agent.planning: bool = False`（`:351`） | 现行简写 | 裸开等价于 `PlanningConfig(reasoning_effort="low", max_attempts=1)`（`core.py:485-491`） |
+| `Agent.reasoning: bool = False`（`:355`） | **已 `deprecated=True`** | 触发 `DeprecationWarning` 并转成 `PlanningConfig(**kwargs)`（`core.py:474-483`） |
+| ~~`Agent.plan`~~ | **不存在** | 见 §0.6.1 |
+| `Agent.planning_enabled`（`:496-498`） | 只读属性 | `AgentExecutor.generate_plan` 用它做闸门（`agents/agent_executor.py:582`） |
+
+```text
 Crew.kickoff()
-    └── TaskExecutor._execute_task()
-        └── Agent.execute_task(task: Task, context: str, tools: list[BaseTool])
+  └─ prepare_kickoff(crew, inputs)                      crews/utils.py:243
+  └─ Task 执行 → Agent.execute_task(...)                agent/core.py（入口不变）
+       └─ AgentExecutor.invoke()                       agents/agent_executor.py（Flow，不是 while 循环）
+            ├─ @start() generate_plan                  :572-616
+            │    ├─ 闸门 agent.planning_enabled          :582
+            │    └─ AgentReasoning.handle_agent_reasoning()   utilities/reasoning_handler.py:187
+            │         └─ _execute_planning :244
+            │              ├─ _create_initial_plan :256
+            │              └─ _refine_plan_if_needed :278
+            │         → state.plan / plan_ready          :600-601
+            │         → _create_todos_from_plan          :617-634
+            ├─ @router(generate_plan) check_todos_available   :1280
+            ├─ @router("has_todos") get_ready_todos_method    :1295
+            ├─ @router("single_todo_ready") execute_todo_sequential :1330
+            │    └─ StepExecutor.execute()             agents/step_executor.py:132
+            │         └─ 隔离上下文 _build_isolated_messages :253
+            ├─ @router("step_executed") observe_step_result   :870
+            │    └─ PlannerObserver.observe()          agents/planner_observer.py:113
+            │         （effort="low" → heuristic_observation :88，不多调一次 LLM）
+            └─ low / medium / high 三档 router
+                 → continue_plan | refine_and_continue | replan_now | goal_achieved
 ```
 
-`execute_task` 是整个 Agent 生命周期的主函数，plan 逻辑就在这个函数内部分支判断。
+> ⚠️ **没有 `ReasoningAgentExecutor` 这个类**（全仓 0 命中）。开不开 planning **都走同一个
+> `AgentExecutor` Flow**；差别只在 `generate_plan` 是否产出计划，以及随后走 `has_todos` 分支
+> 还是 `planning_disabled` 分支（`check_todos_available`，`:1280-1293`）。
 
-## 二、源码主干流程（带源码位置逻辑）
+组件 → 真实源码位置：
 
-### 文件路径参考（crewai 仓库）
+| 组件 | 位置 | 关键方法 |
+|------|------|----------|
+| `AgentReasoning` | `utilities/reasoning_handler.py:107` | `handle_agent_reasoning()` :187 |
+| `StepExecutor` | `agents/step_executor.py:69` | `execute()` :132；隔离消息 :253 |
+| `PlannerObserver` | `agents/planner_observer.py:39` | `observe()` :113 · `heuristic_observation()` :88 · `apply_refinements()` :236 |
+| `TodoList` / `TodoItem` | `utilities/planning_types.py:45 / :27` | `get_ready_todos()` :133 · `replace_pending_todos()` :182 |
 
-`crewai/agent/agent.py` → `execute_task()`
-`crewai/agent/agent_executor.py` → AgentExecutor（LLM 调用、工具循环）
+> 「PR#6618 是 `PlannerObserver` 的开发提交」**未验证**：`git log --all --grep 6618` 0 命中。
+> 本仓库可复现的引入提交是 `32d7b4a8d (#4817)`（2026-03-15）。
 
-### 开启 plan=True 的完整时序
+`TodoItem` / `StepObservation` 真实字段（旧表写的 `step_id`、`risk_level` 均 0 命中）：
 
-```
-1. 接收任务：task + 上下文context
-2. 【分支判断】if self.plan is True:
-    ├─ 2.1 构造规划专用 Prompt（Planning Prompt）
-    ├─ 2.2 调用 LLM，生成 Task Execution Plan（执行计划）
-    ├─ 2.3 将生成好的计划注入到任务上下文中
-    └─ 2.4 把计划附加给 agent 内部状态 self.agent_plans
-3. 进入标准 AgentExecutor 循环（ReAct 工具调用循环）
-    ├─ 3.1 LLM思考（Thought）
-    ├─ 3.2 可选：调用工具 action
-    ├─ 3.3 工具返回结果 observation
-    └─ 3.4 循环直到返回最终答案 Final Answer
-4. 返回任务结果
-```
+| 对象 | 字段（源码行） |
+|---|---|
+| `TodoItem`（`planning_types.py:27-42`） | `id`(uuid4) · `step_number` · `description` · `tool_to_use` · `status: pending\|running\|completed\|failed`（`TodoStatus` `:10`） · `depends_on: list[int]` · `result` |
+| `StepObservation`（`:212-283`） | `step_completed_successfully` · `key_information_learned` · `remaining_plan_still_valid` · `suggested_refinements: list[StepRefinement]` · `needs_full_replan` · `replan_reason` · `goal_already_achieved` |
 
->
-> 关键点：**Plan 不是用来控制 Agent 执行步骤的程序 / 脚本，Plan 只是一段附加进上下文的文本提示。Agent 不会严格强制按计划执行，只是 “看见计划，参考它干活”**
-> ❗ **没有硬代码校验 Agent 有没有遵守计划**。是否按计划执行，完全取决于 LLM 本身。
+两条 planning 路径的分工（**都在源码里，非虚构**）：
 
----
+| | 路径 A `Crew.planning` | 路径 B `Agent.planning_config` |
+|--|------------------------|-------------------------------|
+| 开关 | `Crew(planning=True)`（`crew.py:349`） | `Agent(planning_config=…)`（`core.py:347`） |
+| 规划者 | 临时 `CrewPlanner` + 临时 planning Agent（`planning_handler.py:38` / `:83`，role = `"Task Execution Planner"` `:89`） | 该 Task 的 Agent 自身（`reasoning_handler.py:107`） |
+| 规划 LLM | `Crew.planning_llm` 默认 `None`（`crew.py:353-362`）；兜底在 `CrewPlanner` 内：`planning_agent_llm or "gpt-6-luna"`（`planning_handler.py:56`；1.15.5 同处为 `"gpt-5.4-mini"`） | `PlanningConfig.llm` 默认 `None`（`planning_config.py:143-149`）→ 回退 Agent 自己的 LLM（`planner_observer.py:69` `_resolve_llm`） |
+| 产物落点 | **写回 `task.description`**：`task._append_model_text(plan)`（`crew.py:1500`，`task.py:1220-1223`） | **只写 `state`**；注释明令 "Do NOT mutate task.description"（`agent_executor.py:607-609`） |
+| 时机 | `prepare_kickoff` 中 `setup_agents` 之后、任何 Task 执行之前（`crews/utils.py:375-377`） | 每次 `invoke` 的 `@start` |
+| 约束力 | 软：只是 prompt 文本 | 硬：Flow 按 `TodoList` 逐条派活 |
+| 运行中 replan | ❌ | ✅ 三档 `reasoning_effort` |
+#### 0.6.3 状态模型 `AgentExecutorState`
 
-## 三、分步拆解每一步源码逻辑
-
-### 步骤 1：execute_task 入口，plan 判断分支
-
-伪源码还原：
-
-```python
-def execute_task(self, task: Task, context: str = "", tools: list[BaseTool] = None):
-    # 省略记忆、回调、日志初始化
-    planned_task = None
-
-    if self.plan:
-        # ========== PLAN 开启分支 ==========
-        planned_task = self._create_task_plan(task, context)
-        # 将生成的计划追加到上下文，传给后续执行循环
-        context = self._append_plan_to_context(context, planned_task)
-        # 保存计划到agent实例，可后续读取
-        self.agent_plans.append(planned_task)
-
-    # ========== 标准 ReAct Agent 执行器 ==========
-    result = self.agent_executor.invoke({
-        "task": task,
-        "context": context,
-        "tools": tools
-    })
-    return result
-def _create_task_plan(self, task: Task, context: str):
-    # 1.加载内置规划提示词模板
-    planning_prompt = self.i18n.slice("planning").format(
-        role=self.role,
-        goal=self.goal,
-        backstory=self.backstory,
-        task=task.description,
-        expected_output=task.expected_output,
-        context=context or ""
-    )
-    # 2.单独一轮LLM调用，让AI生成一份分步todo清单
-    plan_text = self.llm.call(planning_prompt)
-    # 3.把这份todo文本存进agent实例的数组
-    planned_task = PlannedTask(raw=plan_text)
-    self.agent_plans.append(planned_task)
-    return planned_task
-```
-
-### 步骤 2：`_create_task_plan(task, context)` —— 生成计划
-
-内部行为：
-
-1. 加载内置的 planning prompt 模板（crewai 内置提示词）
-   模板核心内容大意：
->
-> " 基于下面任务，创建一份详细分步执行计划。列出你需要完成哪些步骤，需要使用哪些工具，最终如何达成目标。不要执行任务本身，**只输出计划**。"
-2. 填充变量：agent.role、agent.goal、agent.backstory、task.description、expected_output、传入的上下文
-3. 使用 agent.llm 单独发起一次 LLM 请求，**一次独立大模型调用**
-4. 接收 LLM 返回的文本，即为「计划文本」，封装成 `PlannedTask` 对象
-
->
-> ⚠️ 一次额外 LLM 开销！开启 plan = True，会**多消耗一轮 token**。
-
-### 步骤 3：`_append_plan_to_context` 将计划注入上下文
-
-把刚刚生成的计划文本，追加到传给 AgentExecutor 的 prompt 上下文里。
-示例追加后上下文片段：
-
-```
-=== 执行计划 ===
-1. 第一步：使用搜索工具查找行业最新数据
-2. 第二步：整理数据，对比增长率
-3. 第三步：撰写结论报告
-=== 任务开始 ===
-原始任务描述：xxx
-```
-
-### 步骤 4：AgentExecutor 进入 ReAct 循环（计划不会被解析成代码）
-
-AgentExecutor 就是标准的 ReAct 循环：
-Thought → Action → Observation → Thought → ... → Final Answer
-此时 LLM 只是**读到了计划文本**，框架没有：
-
-- 解析计划成步骤列表
-- 没有按计划一步步调度执行
-- 没有校验是否完成计划每一条
-- 失败不会自动重试计划步骤
-
-👉 **Plan = 前置提示增强，不是确定性工作流**
-
----
-
-## 四、plan=True vs plan=False 对比表
-
-表格
-
-| 维度 | plan=False (默认) | plan=True |
-| --- | --- | --- |
-| LLM 调用轮次 | 1 轮起（ReAct 循环） | **+1 次额外规划 LLM 调用** |
-| 执行前规划 | 无 | 先生成一份分步计划文本 |
-| 计划约束力 | 无 | **软约束，LLM 自主决定要不要遵守** |
-| 上下文输入 | 任务 + 背景 | 任务 + 背景 + 生成的执行计划 |
-| 适用场景 | 简单任务、快速执行 | 复杂长任务，需要 Agent 先理清思路再动手 |
-## 一、两个特性严格区分
-
-表格
-
-| 参数 | 版本 | 本质 |
-| --- | --- | --- |
-| `agent.plan=True` | 0.100.x 旧稳定版 | **一次性前置文本规划，无循环、无观测、无重规划**，生成计划之后就扔掉调度权，交给普通 ReAct 循环，没有 Todo 对象，没有 Observer，没有 replan。也就是我上一轮讲解的链路。 |
-| `agent.reasoning=True` | Edge / 开发版 | **闭环规划执行引擎，完整 Plan‑Execute‑Observe‑Replan 循环，就是你时序图画出来的整套架构**。内部引入了全套结构化 Todo、独立 StepExecutor、PlannerObserver 观测器、动态重规划分支。 |
-
->
-> 这也就是你之前反馈我讲解「缺少 TodoList」的根本原因：我一直拿旧`plan`的源码给你解释，而你分析的源码对象，是**全新 reasoning 推理引擎**。
-
-## 二、你的时序图，逐组件映射真实源码类名
-
-你的时序图 6 个参与者，一一对应新版推理引擎内部模块：
-
-1. **Task**：顶层任务对象，来自 `crewai.task.Task`
-2. **Agent**：`crewai.agent.Agent`，`execute_task`入口不变
-3. **AgentExecutor**：新版推理模式下的主控调度器（不再是传统 ReAct 执行器），负责 TodoList 循环调度
-4. **AgentReasoning**：规划核心模块，源码位置：`crewai.agent.reasoning`，负责`generate_plan`，输出结构化 `TodoList`（带`pending/ready/completed`状态的结构化对象，不是纯文本字符串）
-5. **StepExecutor**：单条 Todo 子步骤隔离执行器，**每一条 todo 单独开启会话、隔离上下文**，避免全局记忆污染
-6. **PlannerObserver**：观测校验组件，负责`observe_step_result`，评估步骤结果风险等级 (low/medium/high)，判断是否触发`replan`重规划分支，PR#6618 正是这个观测器的开发提交记录GitHub
-
-## 三、1:1 还原源码真实调用栈（reasoning=True 开启时）
-
-```
-Crew.kickoff()
-    └── TaskExecutor._execute_task()          # 最外层调度层（之前我们讨论的第一层execute_task）
-        └── Agent.execute_task()               # Agent干活入口（第二层execute_task）
-            └── if agent.reasoning == True:
-                └── 启动 ReasoningAgentExecutor（新版规划调度主控，不再走旧ReAct AgentExecutor）
-                    ├─ AgentReasoning.generate_plan() → 生成结构化 TodoList
-                    └── loop(遍历ready状态todo):
-                        ├─ StepExecutor.execute(todo) 隔离上下文执行单步
-                        ├─ 返回 step_result
-                        ├─ PlannerObserver.observe_step_result(step_result)
-                        ├─ if medium/high风险 → 触发 replan
-                        │    └── AgentReasoning.handle_replan_now() → 更新todo清单，得到新pending todos
-                        └─ mark todo completed，取下一条循环
-```
-
->
-> 最关键分叉点：
->
->
-> - `reasoning=False`：执行 → **传统 ReAct AgentExecutor（无 todo 调度循环）**
-> - `reasoning=True`：执行 → **ReasoningAgentExecutor，也就是你时序图的整套闭环引擎**
-
-## 四、`reasoning=True` vs 老 `plan=True`，完整对比表
-
-表格
-
-| 对比项 | `plan=True`（旧版，0.100 稳定） | `reasoning=True`（Edge 新版，你的时序图） |
-| --- | --- | --- |
-| 生成产物 | 纯文本计划字符串，无结构化对象 | 结构化 `TodoList` 对象，每条 todo 带 step_id、status、risk_level |
-| 调度循环 | 无专门循环，计划仅附加进 prompt；ReAct 自由执行 | 外层专门循环遍历 Todo 清单，一条一条调度 StepExecutor 执行 |
-| 上下文 | 全局共享上下文，所有步骤记忆互通 | **每条 todo 执行上下文隔离** |
-| 观测校验 | 无 Observer 模块，无结果评估 | 独立`PlannerObserver`校验每一步输出 |
-| 重规划能力 | ❌ 全程不可修改计划，一次性生成 | ✅ 运行途中随时触发 replan，动态增删修改待办清单 |
-| 计划约束力 | 软约束，LLM 可以无视计划 | 强调度约束，由 Executor 驱动 todo 进度 |
-
-## 五、两个 execute‑task 函数，在 reasoning 新链路中的位置
-
-1. `TaskExecutor._execute_task()`：**完全不受影响，仍然是最上层的任务调度入口**，它只负责选出 agent，然后调用 agent.execute_task。
-2. `Agent.execute_task()`：**这里是开关分叉点**，在这个函数内部判断`self.reasoning`布尔标记，然后二选一：
-    - False：走传统 ReAct 执行链路；
-    - True：启动整套 AgentReasoning 闭环引擎，也就是你画出来的整套时序。
-## 状态模型 `AgentExecutorState`
+> 逐项核对自 `agents/agent_executor.py:165-200`（1.15.39）；本节结论保留，补上行号。
 
 所有运行时上下文全部收敛到这个 Pydantic State 对象，Flow 无额外局部变量。
 
-表格
+| 字段 | 用途 | 源码 |
+| --- | --- | --- |
+| `messages` | LLM 对话历史消息列表 | `:173` |
+| `iterations` | ReAct 迭代轮次计数器 | `:174` |
+| `current_answer` | 上一轮 LLM 输出 `AgentAction / AgentFinish` | `:175` |
+| `is_finished` | 是否已经产出最终答案 | `:176` |
+| `ask_for_human_input` / `use_native_tools` | HITL 标记 / 原生工具开关 | `:177` / `:178` |
+| `pending_tool_calls` | 原生函数调用模式下待执行工具列表 | `:179` |
+| `plan` | 生成的文本执行计划（`str \| None`） | `:180` |
+| `plan_ready` | 计划是否生成成功 | `:181` |
+| `todos: TodoList` | 拆解后的执行步骤清单（Plan‑and‑Execute 核心） | `:184` |
+| `replan_count` | 动态重规划次数计数器 | `:187` |
+| `last_replan_reason` | 最近一次重规划触发原因 | `:190` |
+| `observations` | 每步完成后的观测字典 `{step_number: StepObservation}` | `:193` |
+| `execution_log` | 审计调试日志（源码注释明确 **NOT used for LLM calls**） | `:197` |
 
-| 字段 | 用途 |
-| --- | --- |
-| `messages` | LLM 对话历史消息列表 |
-| `iterations` | ReAct 迭代轮次计数器 |
-| `current_answer` | 上一轮 LLM 输出 `AgentAction / AgentFinish` |
-| `is_finished` | 是否已经产出最终答案 |
-| `pending_tool_calls` | 原生函数调用模式下待执行工具列表 |
-| `plan` | AgentReasoning 生成的文本执行计划 |
-| `plan_ready` | 计划是否生成成功 |
-| `todos: TodoList` | 拆解后的执行步骤清单（Plan‑and‑Execute 核心） |
-| `replan_count` | 动态重规划次数计数器 |
-| `last_replan_reason` | 最近一次重规划触发原因 |
-| `observations` | 每一步完成后的 LLM 观测结果字典 `{step_number: StepObservation}` |
-| `execution_log` | 审计调试日志（**不会喂给 LLM**） |
-
-## 三、完整 Flow 状态跳转流程图（Mermaid）
+#### 0.6.4 完整 Flow 状态跳转流程图（Mermaid）
 
 
 
 ```mermaid
 flowchart TD
-    A[start: generate_plan 生成计划] --> B{check_todos_available}
+    A["@start() generate_plan :572"] --> B{"check_todos_available :1280"}
 
-    B -->|planning_disabled / no todos| C[initialize_reasoning<br/>进入传统ReAct]
-    B -->|has_todos| D[get_ready_todos_method<br/>查找依赖就绪的步骤]
+    B -->|has_todos| D{"get_ready_todos_method :1295"}
+    B -->|"no_todos / planning_disabled"| C["initialize_reasoning :1603"]
 
-    D -->|all_todos_complete| Z[finalize 收尾合成答案]
-    D -->|needs_replan| REP[handle_replan_now]
-    D -->|single_todo_ready| E[execute_todo_sequential<br/>单步串行执行]
-    D -->|multiple_todos_ready| F[execute_todos_parallel<br/>多步骤并行执行]
+    D -->|single_todo_ready| E["execute_todo_sequential :1330"]
+    D -->|multiple_todos_ready| F["execute_todos_parallel :1447"]
+    D -->|all_todos_complete| Z
+    D -->|needs_replan| REP["handle_replan_now :1238"]
 
-    %% 串行路径
-    E -->|step_executed| OBS[observe_step_result 观测结果]
-    OBS -->|low| LOW[handle_step_observed_low]
-    OBS -->|medium| MED[handle_step_observed_medium]
-    OBS -->|high| HIGH[decide_next_action]
+    E -->|step_executed| OBS{"observe_step_result :870"}
+    E -->|todo_injected| C
+    OBS -->|step_observed_low| LOW["handle_step_observed_low :937"]
+    OBS -->|step_observed_medium| MED["handle_step_observed_medium :1009"]
+    OBS -->|step_observed_high| HIGH["decide_next_action :1075"]
 
     LOW -->|continue_plan| D
     LOW -->|replan_now| REP
-
     MED -->|continue_plan| D
     MED -->|replan_now| REP
-
-    HIGH -->|continue_plan| D
-    HIGH -->|refine_and_continue| RF[handle_refine_and_continue<br/>微调后续步骤] --> D
+    HIGH -->|goal_achieved| GA["handle_goal_achieved :1212"]
     HIGH -->|replan_now| REP
-    HIGH -->|goal_achieved| GA[handle_goal_achieved<br/>提前终止] --> Z
+    HIGH -->|refine_and_continue| RF["handle_refine_and_continue :1159"]
+    HIGH -->|continue_plan| D
+    GA --> Z
+    RF --> D
 
-    %% 并行路径
-    F --> PAR[parallel_todos_complete]
-    PAR -->|needs_replan| REP
+    F --> PAR{"after_parallel_execution :1585"}
     PAR -->|has_todos| D
     PAR -->|all_todos_complete| Z
+    PAR -->|needs_replan| REP
+    REP -->|has_todos| D
+    REP -->|all_todos_complete| Z
 
-    %% ReAct 传统循环链路
-    C --> CI[continue_iteration]
-    CI --> MI[check_max_iterations]
-    MI -->|force_final_answer| FF[ensure_force_final_answer]
-    MI -->|continue_reasoning| LLM1[call_llm_and_parse<br/>文本模式LLM调用]
-    MI -->|continue_reasoning_native| LLM2[call_llm_native_tools<br/>原生工具调用]
+    C -->|initialized| CI["continue_iteration :2513"]
+    CI --> MI{"check_max_iterations :2519"}
+    MI -->|force_final_answer| FF["ensure_force_final_answer :1618"]
+    MI -->|continue_reasoning| LLM1["call_llm_and_parse :1642"]
+    MI -->|continue_reasoning_native| LLM2["call_llm_native_tools :1723"]
+    FF -->|agent_finished| Z
 
-    %% 文本工具调用分支
-    LLM1 --> RA[route_by_answer_type]
-    RA -->|execute_tool| TOOL[execute_tool_action]
-    TOOL -->|todo_satisfied| TC[mark_todo_complete] --> D
-    TOOL -->|todo_not_satisfied| INC[increment_and_continue] --> C
+    LLM1 -->|parsed| RA{"route_by_answer_type :1905"}
+    LLM1 -->|parser_error| PARSER["recover_from_parser_error :3093"]
+    LLM1 -->|context_error| CONTEXT["recover_from_context_length :3116"]
+    RA -->|execute_tool| TOOL["execute_tool_action :1919"]
+    RA -->|todo_satisfied| TC["mark_todo_complete :2565"]
     RA -->|agent_finished| Z
+    TOOL -->|tool_completed| CK{"check_todo_completion :2534"}
+    TOOL -->|tool_result_is_final| Z
+    CK -->|todo_satisfied| TC
+    CK -->|todo_not_satisfied| INC["increment_and_continue :2645"]
+    TC --> CM{"check_more_todos :2626"}
+    CM -->|has_todos| D
+    CM -->|all_todos_complete| Z
+    CM -->|needs_replan| REP
 
-    %% Native Function Calling 分支
-    LLM2 --> NT[execute_native_tool]
-    NT -->|todo_satisfied| TC
-    NT -->|todo_not_satisfied| INC
-
-    %% 重规划分支
-    REP --> RN[handle_replan_now] --> D
-
-    %% 解析错误/上下文超长恢复分支
-    LLM1 -->|parser_error| PARSER[recover_from_parser_error] --> CI
-    LLM1 -->|context_error| CONTEXT[recover_from_context_length] --> CI
+    LLM2 -->|native_tool_calls| NT["execute_native_tool :2009"]
+    LLM2 -->|native_finished| Z
+    LLM2 -->|todo_satisfied| TC
+    LLM2 -->|continue_reasoning| LLM1
     LLM2 -->|context_error| CONTEXT
+    NT -->|native_tool_completed| CN{"check_native_todo_completion :2497"}
+    NT -->|tool_result_is_final| Z
+    CN -->|todo_satisfied| TC
+    CN -->|todo_not_satisfied| INC
+    INC -->|initialized| CI
+    PARSER -->|initialized| CI
+    CONTEXT -->|initialized| CI
+
+    Z["finalize :2663<br/>@listen(or_(all_todos_complete, agent_finished,<br/>tool_result_is_final, native_finished)) :2655"]
 ```
 
+> 图上每个节点 = 一个真实 `@start/@router/@listen` 方法，每条边标签 = 该方法的
+> `Literal[...]` 返回值（`agents/agent_executor.py`，逐条核对）。
+> **旧图错在这几处**：`execute_tool_action` 返回 `tool_completed` / `tool_result_is_final`
+> 而非 `todo_satisfied`（判定由独立的 `check_todo_completion` `:2534` 做）；
+> `execute_todo_sequential` 还会走 `todo_injected`；native 分支缺 `native_tool_completed` /
+> `native_finished` / `continue_reasoning` 三条出口；并行分支漏了 `after_parallel_execution`
+> 这个节点（旧图把它当边标签）；`recover_*` 与 `increment_and_continue` 都路由回
+> `initialized`，而不是直接回到循环顶。
 
 
-## 四、Plan‑and‑Execute 三大推理强度（`reasoning_effort`）
+
+#### 0.6.5 三大推理强度（`reasoning_effort`）
 
 代码核心的分层决策逻辑，由 `agent.planning_config.reasoning_effort` 控制：
 
-### 1. `low`
+##### 1. `low`
 
 - **无额外 LLM 观测调用**，使用启发式 `heuristic_observation`
 - 步骤失败**默认继续往下跑**；只有观测标记 `needs_full_replan=True` 才触发重规划
 - 最低 Token 开销
 
-### 2. `medium`
+##### 2. `medium`
 
 - 每一步后调用 LLM 做观测（PlannerObserver）
 - **仅步骤失败并且标记需要重规划时才 replan**
 - 不支持计划微调 (refine)、不支持提前目标达成检测
 
-### 3. `high`（最强自适应）
+##### 3. `high`（最强自适应）
 
 完整决策流水线，观测完成后可选择：
 
@@ -795,7 +688,7 @@ flowchart TD
 > - refine：仅修改**pending 未执行的 todo 描述文本**，已完成结果保留，无完整计划重生成，低成本
 > - replan：调用 Planner LLM，生成一套全新剩余任务清单
 
-## 五、并行步骤执行 `execute_todos_parallel` 关键点
+#### 0.6.6 并行步骤执行 `execute_todos_parallel` 关键点
 
 ```
 @router("multiple_todos_ready")
@@ -811,87 +704,110 @@ async def execute_todos_parallel(self)
 >
 > 这就是 Plan‑and‑Execute 的隔离特性：每个步骤独立执行，消息不会互相污染。
 
-### 并行禁用条件（`_should_parallelize_native_tool_calls`）
+##### 并行禁用条件（`_should_parallelize_native_tool_calls`）
 
 只要待执行工具满足任一条件就强制串行：
 
 1. `result_as_answer=True`：工具输出即最终答案，可以短路结束
 2. 设置了 `max_usage_count`：有调用次数上限
 
+#### 0.6.7 Planning 相关类图（逐符号核对版）
+
 ```mermaid
 classDiagram
     direction TB
-%%===== 顶层基础 =====
     class BaseModel["pydantic.BaseModel"]
-
-%%===== 枚举 =====
     class Process{
         <<enumeration>>
         sequential
         hierarchical
     }
 
-%%===== ReAct动作值对象 =====
+%%===== ReAct 值对象（agents/parser.py:26 / :37）=====
     class AgentAction{
+        +str thought
         +str tool
-        +Dict tool_input
-        +str log
+        +str tool_input
+        +str text
+        +str result
     }
     class AgentFinish{
-        +Dict return_values
-        +str log
+        +str thought
+        +str output
+        +str text
     }
+%%===== 原生工具调用信封（events/types/llm_events.py:177）=====
     class ToolCall{
         +str id
-        +str tool_name
-        +Dict args
+        +FunctionCall function
+        +str type
+        +int index
     }
 
-%%===== 工具层 =====
-    class BaseTool{
-        +str name
+%%===== 计划与待办（utilities/planning_types.py）=====
+    class PlanStep{
+        +int step_number
         +str description
-        +_run(*args) str
+        +str tool_to_use
+        +list_int depends_on
+    }
+    class TodoItem{
+        +str id
+        +int step_number
+        +str description
+        +str tool_to_use
+        +TodoStatus status
+        +list_int depends_on
+        +str result
+    }
+    class TodoList{
+        +list_TodoItem items
+        +get_ready_todos()
+        +replace_pending_todos(new_items)
+        +mark_completed(step_number, result)
+        +mark_failed(step_number, result)
+    }
+    class StepObservation{
+        +bool step_completed_successfully
+        +str key_information_learned
+        +bool remaining_plan_still_valid
+        +list_StepRefinement suggested_refinements
+        +bool needs_full_replan
+        +str replan_reason
+        +bool goal_already_achieved
+    }
+    class AgentExecutorState{
+        +list messages
+        +int iterations
+        +plan / plan_ready
+        +TodoList todos
+        +int replan_count
+        +str last_replan_reason
+        +dict observations
+        +list execution_log
     }
 
-%%===== 记忆、知识库、回调 =====
-    class Memory
-    class KnowledgeSource
-    class CallbackHandler{
-        +on_step_start()
-        +on_step_end()
-    }
-
-%%===== 输出对象 =====
-    class TaskOutput
-    class CrewOutput
-    class Plan
-
-%%===== 规划顶层前置生成器 =====
-    class CrewPlanner{
-        +create_plan(crew:Crew) Plan
-    }
-
-%%==================== 【核心深层执行流水线组件 你截图缺失部分】 ====================
+%%===== 执行三件套 =====
     class AgentExecutor{
-        +Agent agent
-        +List~BaseTool~ tools
-        +CallbackHandler callbacks
-        +invoke(inputs:dict) dict
-        +_react_loop() AgentFinish
+        +AgentExecutorState state
+        +generate_plan() start
+        +invoke(inputs) dict
     }
     class AgentReasoning{
-        +Any llm
-        +generate_thought(context) AgentAction
+        +handle_agent_reasoning() AgentReasoningOutput
     }
     class StepExecutor{
-        +execute_step(action:AgentAction) str
-        +fire_step_callbacks()
+        +execute() StepResult
     }
     class PlannerObserver{
-        +Plan runtime_plan
-        +on_step_finished(step_result)
-        +update_plan()
+        +observe() StepObservation
+        +heuristic_observation() StepObservation
+        +apply_refinements()
+    }
+    class CrewPlanner{
+        +_handle_crew_planning() PlannerTaskPydanticOutput
+        +_create_planning_agent() Agent
+        +_create_tasks_summary() str
     }
 
 %%===== 顶层业务模型 =====
@@ -899,47 +815,67 @@ classDiagram
         +str description
         +Agent agent
         +TaskOutput output
-        +execute() TaskOutput
+        +execute_sync() TaskOutput
+        +_append_model_text(text)
     }
     class Agent{
         +str role
-        +List~BaseTool~ tools
-        +AgentExecutor agent_executor
-        +execute_task(task:Task) TaskOutput
+        +PlanningConfig planning_config
+        +bool planning
+        +bool reasoning_deprecated
+        +planning_enabled() bool
+        +execute_task() TaskOutput
     }
     class Crew{
-        +List~Agent~ agents
-        +List~Task~ tasks
+        +List_Agent agents
+        +List_Task tasks
         +Process process
         +bool planning
+        +planning_llm
         +kickoff() CrewOutput
-        +_run_planning() Plan
+        +_handle_crew_planning()
     }
+    class Memory
+    class BaseTool
+    class TaskOutput
+    class CrewOutput
 
-%%===== 继承关系 =====
-    BaseModel <|-- Agent
+%%===== 继承 =====
     BaseModel <|-- Task
     BaseModel <|-- Crew
-    BaseModel <|-- Plan
-    BaseModel <|-- AgentAction
-    BaseModel <|-- AgentFinish
+    BaseModel <|-- TodoItem
+    BaseModel <|-- TodoList
+    BaseModel <|-- PlanStep
+    BaseModel <|-- StepObservation
+    BaseModel <|-- AgentExecutorState
+    BaseModel <|-- CrewPlanner
+%%  注意：AgentAction / AgentFinish 是 @dataclass（parser.py:25 / :36），不继承 BaseModel
 
-%%===== 聚合 & 调用关联 【核心流水线链路】 =====
+%%===== 真实关联 =====
     Task "*" -- "1" Agent : assigned to
-    Agent "1" -- "1" AgentExecutor : runtime‑contains
-    AgentExecutor "1" --> "1" AgentReasoning : invokes for thinking
-    AgentExecutor "1" --> "1" StepExecutor : dispatches single execution step
-    StepExecutor "*" ..> "*" AgentAction : receives action
-StepExecutor "1" o-- "*" BaseTool : calls tool
-AgentExecutor "1" o-- "0..1" PlannerObserver : optionally attach(planning=True)
+    Crew "1" o-- "*" Task
+    Crew "1" o-- "*" Agent
+    Agent "1" ..> "1" AgentExecutor : invoke 时构造
+    AgentExecutor "1" *-- "1" AgentExecutorState
+    AgentExecutor ..> AgentReasoning : generate_plan
+    AgentExecutor ..> StepExecutor : _ensure_step_executor :714
+    AgentExecutor o-- PlannerObserver : _ensure_planner_observer :733
+    AgentExecutor ..> TodoList : state.todos
+    TodoList "1" o-- "*" TodoItem
+    PlanStep ..> TodoItem : _create_todos_from_plan :617
+    PlannerObserver ..> StepObservation : observe / heuristic
+    Crew ..> CrewPlanner : crews/utils.py:377
+    CrewPlanner ..> Task : _append_model_text crew.py:1500
+    Agent ..> Memory : 见 §7.3
 
-%%===== Crew顶层规划关系 =====
-Crew "1" -- "1" CrewPlanner : uses(pre‑plan)
-CrewPlanner "1" *-- "1" Plan : generate initial plan
-PlannerObserver -- Plan : observe & update runtime‑plan
-```
+> 与旧图的差异全部是**删除虚构**：`Plan` 类、`CallbackHandler`、`KnowledgeSource`、
+> `AgentExecutor._react_loop`、`AgentReasoning.generate_thought`、`StepExecutor.execute_step` /
+> `fire_step_callbacks`、`PlannerObserver.runtime_plan` / `on_step_finished` / `update_plan`、
+> `Crew._run_planning`、`CrewPlanner.create_plan`、`Task.execute` —— 全部 0 命中。
+> crewAI 不使用 `CallbackHandler` 体系：跨切面通知走 `crewai_event_bus`（`events/` 包）与
+> `BaseAgent.callbacks: list[SerializableCallable]`（`agents/agent_builder/base_agent.py:367`）。
 
-#### 0.6.1 Crew.plan 时序（路径 A）
+#### 0.6.8 `Crew.planning` 时序（路径 A）
 
 ```mermaid
 sequenceDiagram
@@ -958,7 +894,7 @@ sequenceDiagram
     Prep-->>Crew: ready _execute_tasks
 ```
 
-#### 0.6.2 Agent.plan 时序（路径 B）
+#### 0.6.9 `Agent.planning_config` 时序（路径 B）
 
 > **完整五张时序图**：[CREWAI_CORE_ENTITIES.md §3.9.7](./CREWAI_CORE_ENTITIES.md#397-agentplan-完整时序小白版)（端到端 / 规划 / 单步循环 / replan / 收尾 / ReAct 回退）。**LLM 调用点与两层 loop 详图**见本文 **§0.7**。
 
@@ -990,161 +926,74 @@ sequenceDiagram
 
     EX-->>Task: AgentFinish / TaskOutput
 ```
-```mermaid
-sequenceDiagram
-    participant T as Task
-    participant A as Agent
-    participant AE as AgentExecutor
-    participant AR as AgentReasoning
-    participant SE as StepExecutor
-    participant PO as PlannerObserver
-    participant Tool as BaseTool
 
-    T->>A: execute_task(task)
-    A->>AE: invoke(task prompt)
-    %% ReAct 循环开始
-    loop ReAct Think‑Act Loop
-        AE->>AR: request reasoning
-        AR-->>AE: return AgentAction(思考结果)
-        AE->>SE: dispatch action
-        SE->>Tool: execute tool call
-        Tool-->>SE: tool result
-        SE->>CallbackHandler: fire on_step_end
-        %% 如果开启planning，观察者接收单步事件
-        alt planning == True
-            SE->>PO: notify step‑finished event
-            PO->>PO: update runtime Plan
-        end
-        SE-->>AE: step result
-    end
-    AE-->>A: AgentFinish / final result
-    A-->>T: TaskOutput
-```
-```python
-def kickoff(self) -> None:
-    """
-    主执行控制器
-    修改 self.state: current_answer / is_finished / plan / todos / replan_count
-    """
-    # ===================== 阶段 1：Agent‑Self‑Plan 前置规划阶段 =====================
-    # 【仅 reasoning=True 才进入】
-    if self.agent.reasoning:
-        # 循环生成 Agent 私有计划直到计划就绪
-        while not self.state.plan_ready:
-            # 调用 AgentReasoning，让LLM生成分步执行计划
-            plan_output = self._reason_generate_plan()
+> **更正（2026-12-03）**：此处原本接了第二张同主题时序图与一段 55 行的
+> `def kickoff(self)`「主执行控制器」伪代码，含 `_reason_generate_plan` /
+> `_validate_self_plan` / `_react_get_next_action` / `_need_replan`。`AgentExecutor`
+> **没有 `kickoff` 方法**，这四个方法在全仓与整个 git 历史中均 0 命中（唯一命中的是
+> §0.6.1 说的 `111111` 污染提交）。真实流程见 §0.6.11 与 §0.7.1。
+#### 0.6.10 两条路径对比（planning 开 / 关）
 
-            # 写入运行时状态
-            self.state.plan = plan_output
-            self.state.todos = TodoList(plan_output.steps)
-
-            # 校验计划是否完整可行
-            self.state.plan_ready = self._validate_self_plan(plan_output)
-
-            # 计划不合格：循环重来，再次生成计划
-            if not self.state.plan_ready:
-                self.state.replan_count += 1
-
-    # ===================== 阶段 2：Re‑Act 主循环（永远执行） =====================
-    while (
-        not self.state.is_finished
-        and self.state.iterations < self.max_iterations
-    ):
-        # 2.1 推理步骤
-        # 如果 reasoning=True：LLM 会读取 self.state.plan + todos 作为上下文约束
-        action = self._react_get_next_action()
-
-        # 2.2 判断是否完成任务
-        if isinstance(action, AgentFinish):
-            self.state.current_answer = action
-            self.state.is_finished = True
-            break
-
-        # 2.3 StepExecutor 执行工具动作
-        observation = self._step_executor.execute(action)
-
-        # 2.4 【动态重规划分支 reasoning=True 独有能力】
-        # 工具返回结果异常 / 计划失败，触发中途重新规划
-        if self.agent.reasoning and self._need_replan(observation):
-            self.state.last_replan_reason = observation
-            self.state.plan_ready = False   # 重置计划就绪标记
-            # 跳回前置规划逻辑，重新生成plan
-            continue
-
-        # 2.5 保存观测结果，迭代计数，进入下一轮Re‑Act循环
-        self.state.observations[self.state.iterations] = observation
-        self.state.execution_log.append(observation)
-        self.state.iterations += 1
-
-```
-## 总览对比表
-
-表格
-
-| 对比维度 | `reasoning=False` (默认 标准 ReAct) | `reasoning=True` (Plan‑Then‑ReAct) |
-| --- | --- | --- |
-| **前置规划循环** | ❌ 跳过阶段 1，直接进入 Re‑Act 循环 | ✅ 先跑一轮前置循环，生成 Agent 私有分步计划，`state.plan`、`state.todos`被填充 |
-| **LLM 思考上下文** | 仅接收原始任务 Prompt、历史工具观测记录 | 思考时**额外带上已经生成好的 plan + todos 待办清单**，LLM 需要按照计划推进任务 |
-| **运行时重规划 replan** | ❌ 没有重规划分支；计划失效只能靠 ReAct 自己摸索调整 | ✅ 执行途中检测到计划不可行，可以随时触发重规划，重置 plan，生成新执行路线 |
-| `self.state` 相关字段 | `plan=None`、`plan_ready=False`、`todos`为空全程不变 | `plan`、`todos`、`replan_count`、`last_replan_reason` 被全程读写维护 |
-| 循环结构 | 单层循环：Re‑Act 循环 | 双层嵌套逻辑：前置 Plan 循环 + Re‑Act 循环 + ReAct 内可跳转回 Plan 生成 |
-| 任务拆解责任 | LLM 在每一轮 ReAct 思考中**即时、临时**拆解任务 | Agent**提前一次性把任务拆成 todo 步骤清单**，后续执行以清单为导航 |
-| 失败恢复策略 | ReAct 自由调整下一步动作，没有导航锚点 | 发现路线走不通 → 主动重新生成一份全新计划 |
+| 对比维度 | 关闭 planning（默认） | 开启 planning（`planning=True` 或 `PlanningConfig`） |
+|---|---|---|
+| 前置规划 | `generate_plan` 立即 return（`agent_executor.py:582-583`） | `AgentReasoning.handle_agent_reasoning()`（`reasoning_handler.py:187`） |
+| `state.plan` / `plan_ready` | 恒为 `None` / `False` | 被写入（`:600-601`） |
+| `state.todos` | 空 `TodoList` | `PlanStep` → `TodoItem` 全量列表（`:617-634`） |
+| 执行导航 | 无锚点，每轮 ReAct 现想 | `get_ready_todos_method`（`:1295`）按 `depends_on` 逐条派活 |
+| 单步后观测 | 无 | `StepObservation`（`planning_types.py:212`）；是否调 LLM 由 `reasoning_effort` 决定 |
+| 重规划 | 无 | `replan_now`（`:1238`）· `refine_and_continue`（`:1159`）· `goal_achieved`（`:1212`） |
+| 循环结构 | `initialize_reasoning → check_max_iterations → call_llm_*` 一条链 | 同一条链 + todo 驱动分支；**不是** 外层 while 套内层 while |
+| 计划落点 | — | 只进 `state`；源码禁止改 `task.description`（注释 `:607-609`） |
 
 ---
 
-# 四、两条执行路径完整时序
+#### 0.6.11 两条路径的真实形态（同一个 Flow，不是两套执行器）
 
-## 路径 1：`reasoning=False`（纯原生 Re‑Act）
+**路径 1 —— 默认（planning 关闭）**
 
-```python
-kickoff()
-    ↳ 跳过前置规划
-    ↳ Re‑Act while‑loop:
-        ├─ AgentReasoning → 基于历史即时思考下一步
-        ├─ StepExecutor → 调用工具，拿到观测
-        └─ 循环直到 AgentFinish / 到达最大迭代
+```text
+generate_plan :572                  # planning_enabled=False → 直接 return（:582-583）
+  → check_todos_available :1280     # → "planning_disabled"
+  → initialize_reasoning :1603      # @router(or_("todo_injected","no_todos","planning_disabled"))
+  → continue_iteration :2513 → check_max_iterations :2519
+       ├─ continue_reasoning        → call_llm_and_parse :1642（文本 ReAct）
+       ├─ continue_reasoning_native → call_llm_native_tools :1723（原生工具调用）
+       └─ force_final_answer        → ensure_force_final_answer :1618 → finalize
 ```
 
->
-> LLM 没有一份提前写好的分步路线，**走一步看一步**。
+`state.plan` 全程 `None`、`state.todos` 保持空 `TodoList()` —— 走一步看一步。
 
-## 路径 2：`reasoning=True` (Plan‑Then‑React + 动态重规划)
+**路径 2 —— `planning=True` / `PlanningConfig`**
 
-```python
-kickoff()
-    # 前置规划循环（一次或多次迭代）
-    ↳ while(not plan_ready):
-        └─ AgentReasoning 生成本地分步计划
-    # Re‑Act主循环
-    ↳ while(not finished):
-        ├─ AgentReasoning(带着plan+todos) →下一步行动
-        ├─ StepExecutor执行工具
-        ├─ 【检测是否需要重规划】
-            ├─ 是 → plan_ready=False → continue，跳回生成新计划
-            └─ 否 → 保存观测，下一轮循环
+```text
+generate_plan :572 → AgentReasoning.handle_agent_reasoning()
+  → state.plan / plan_ready（:600-601）→ state.todos = TodoList(items=…)（:617-634）
+  → check_todos_available → "has_todos"
+  → get_ready_todos_method :1295
+       ├─ single_todo_ready    → execute_todo_sequential :1330 → step_executed
+       ├─ multiple_todos_ready → execute_todos_parallel :1447 → parallel_todos_complete
+       ├─ all_todos_complete   → finalize :2663
+       └─ needs_replan         → handle_replan_now :1238
+  → observe_step_result :870 → low / medium / high
+       → continue_plan | refine_and_continue | replan_now | goal_achieved
 ```
-更新todo list列表
-```mermaid
-flowchart LR
-    A[kickoff启动<br/>reasoning=True] --> B[AgentReasoning生成plan]
-    B --> C[self.state.todos = TodoList&lpar;plan.steps&rpar;<br/>初始写入，全部Pending]
-C --> D[Re‑Act循环开始]
-D --> E[AgentReasoning→Action]
-E --> F[StepExecutor执行工具]
-F --> G[评估observation结果]
-G -->|完成| H[todos.mark_completed&lpar;&rpar;]
-G -->|失败| I[todos.mark_failed&lpar;&rpar;]
-G -->|需要重规划| J[plan_ready=False → 跳回生成新plan]
-J --> C
-H --> K{是否AgentFinish?}
-I --> K
-K -->|否| D
-K -->|是| L[循环结束，TodoList冻结]
+
+> **不存在「前置 while 循环」。** 原文把路径 2 写成 `while(not plan_ready)` + `while(not finished)`
+> 双层循环。现行实现是 LangGraph 式 Flow：计划生成只有一次 `@start`，重规划靠 `replan_now` /
+> `needs_replan` 两条路由回到 `has_todos`，由 `replan_count` 与 `_get_max_replans()`（:759）封顶。
+
+todo 状态机（`utilities/planning_types.py`）：
+
+```text
+pending → running → completed / failed              TodoStatus :10
+mark_running :85 / mark_completed :93 / mark_failed :102
+依赖判定 _dependencies_satisfied :113（completed 或 failed 都算「已结束」，避免永久阻塞下游）
+get_ready_todos :133 → 决定本轮串行还是并行
+replace_pending_todos :182 → replan 时只替换 pending，保留 completed / failed / running
 ```
 ---
 
-#### 0.6.3 叠加协作（A + B 同一次 kickoff）
+#### 0.6.12 叠加协作（A + B 同一次 kickoff）
 
 ```text
 prepare_kickoff:  CrewPlanner → task.description 含 Crew 级计划
@@ -1153,9 +1002,9 @@ _execute_tasks:   每个 Task → AgentExecutor
                   → 生成 Agent 级 TodoList → StepExecutor 逐步执行
 ```
 
-与 OpenHarness 对比文档：[05-plan-mode.md §13](../../OpenHarness/docs/framework-comparison/05-plan-mode.md#13-crewai--三路径规划无-writetodos)。
+横向对比见本仓库 [框架对比 05-plan-mode.md §13](../框架对比/framework-comparison/_archive/05-plan-mode.md#13-crewai--三路径规划无-writetodos)——该 CrewAI 专章已随长版一起归档，其中的「三路径」口径与 §0.6 不一致（现行只有路径 A `Crew.planning` 与路径 B `Agent.planning_config`，§13.3 的「路径 ③ Process 编排」不是一条独立规划路径），以 §0.6 为准。
 
-#### 0.6.4 Hierarchical + Crew.planning（有/无对比摘要）
+#### 0.6.13 Hierarchical + Crew.planning（有/无对比摘要）
 
 | | 无 `Crew.planning` | 有 `Crew.planning` |
 |---|-------------------|-------------------|
@@ -1190,7 +1039,7 @@ sequenceDiagram
 
 ### 0.7 AgentExecutor 内 Flow 详图（ReAct vs Plan-and-Execute + LLM 调用）
 
-> **与 §0.6 的关系**：§0.6.2 是路径 B 的**时序**；本节补 §0.6 图里没画出来的 **LLM 调用点** 与 **两层 loop**。
+> **与 §0.6 的关系**：§0.6.9 是路径 B 的**时序**；本节补 §0.6 图里没画出来的 **LLM 调用点** 与 **两层 loop**。
 > **注意**：本节仅指 `Agent(planning_config=...)`（L3），不是 `Crew.planning`（L1 kickoff 前 enrich）。
 
 #### 0.7.1 路由简图（仅 Flow `@router`，无 LLM）
@@ -1267,7 +1116,7 @@ flowchart TD
 
 | 组件 | 路径 |
 |------|------|
-| Flow 路由 | `experimental/agent_executor.py`（`@start` / `@router` / `@listen`） |
+| Flow 路由 | `agents/agent_executor.py`（`@start` / `@router` / `@listen`） |
 | 规划 | `utilities/reasoning_handler.py` → `handle_agent_reasoning` |
 | 单步执行 | `agents/step_executor.py` → `execute` / `_execute_text_parsed` |
 | 观察 | `agents/planner_observer.py` → `observe` |
@@ -1306,11 +1155,11 @@ Plan 路径上下文边界：
 | 有 planning 但 `generate_plan` 未产出 steps | `check_todos_available` → `no_todos` → ReAct |
 | Legacy `todo_injected`（旧模式注入 todo 到 messages） | ReAct + 可选 `mark_todo_complete` |
 
-与 §0.6.2 时序图对照阅读：[CREWAI_CORE_ENTITIES.md §3.9.7](./CREWAI_CORE_ENTITIES.md#397-agentplan-完整时序小白版)。
+与 §0.6.9 时序图对照阅读：[CREWAI_CORE_ENTITIES.md §3.9.7](./CREWAI_CORE_ENTITIES.md#397-agentplan-完整时序小白版)。
 
 ### 0.8 正交维度速查（读晕时回来对表）
 
-与 [05-plan-mode §1.5](../../OpenHarness/docs/framework-comparison/05-plan-mode.md#15-正交四维plan--编排者--执行单元--execute) 对齐：
+与 [框架对比 05-plan-mode.md §1.5](../框架对比/framework-comparison/_archive#15-正交四维plan--编排者--执行单元--execute) 的 O/X taxonomy 对齐（现行精简版把同一维度收在 [§3 正交四维](../框架对比/framework-comparison/05-plan-mode.md#3-正交四维选型用) 但不再编号，下表沿用归档版编号）：
 
 | 维度 | CrewAI 典型落点 |
 |------|-----------------|
@@ -1338,25 +1187,57 @@ Plan 路径上下文边界：
 
 ### 0.10 Memory 流程设计
 
-**三种挂载方式**（可组合）：
+> **本节已按现行源码重写**：crewAI `1.15.39-1-g83d7407aa`，核查日期 2026-12-03。旧版描述的「短期 / 长期 / 实体 / 外部」四类记忆体系在 v1.10 已被整体删除，逐条失效对照见 [CHANGES_2026-12.md](./CHANGES_2026-12.md)。
 
-| 挂载 | 谁持有 | 典型用途 |
-|------|--------|----------|
-| `Crew(memory=True)` | `crew._memory` | 多 Task 共享；任务结束批量 extract/save |
-| `Agent(memory=Memory(...))` | `agent.memory` | 单 Agent kickoff / 每 agent 私有 scope |
-| `Flow` 继承 | `flow.memory` | 跨 `@listen` 阶段 recall（`Flow.recall()`） |
+**一句话**：v1.15 只有**一个** `Memory` 类（`memory/unified_memory.py`，1117 行）+ **一个** LanceDB 向量库。四类记忆、`ContextualMemory` 调度层、Chroma/SQLite 记忆后端**都不存在**（`grep -rn "class LongTermMemory\|ShortTermMemory\|EntityMemory\|ExternalMemory"` → 0 命中）。原来靠「记忆类型」划分职责，现在改由 **scope 路径** + **`MemoryScope` / `MemorySlice` 视图**承担。
+
+**四种挂载形态**：
+
+| 挂载 | 字段类型与默认 | 谁创建 | root scope |
+|------|----------------|--------|-----------|
+| `Crew(memory=True)` | `bool \| Memory \| MemoryScope \| MemorySlice \| None`，默认 **`False`**（`crew.py:258-270`） | `create_crew_memory()`（`@model_validator(mode="after")`，`crew.py:666-701`） | `/crew/<sanitize_scope_name(name)>` |
+| `Crew(memory=<实例>)` | 同上 | 用户自配 | **不覆盖**用户给的 root_scope（`crew.py:695-698`） |
+| `Agent(memory=...)` | 同类型，默认 **`None`**（`agents/agent_builder/base_agent.py:385-399`） | `resolve_memory()`（`:639-651`；`True` → `Memory(llm=self.llm)`） | 无；写入时挂到 `{crew root}/agent/<role>`（`agents/agent_builder/base_agent_executor.py:57-58`） |
+| `Flow` | `Memory \| MemoryScope \| MemorySlice \| None`，默认 `None`，**类型里没有 `bool`**（`flow/runtime/__init__.py:613-620`） | `_flow_post_init` **自动创建**（`:893-897`），除非 `_skip_auto_memory` | `/flow/<definition.name>` |
+
+> 默认值不对称，是常见踩坑点：**Crew 默认关，Flow 默认开**。
+
+**旧 → 新 关键差异**：
+
+| 旧文档说法 | 现行事实 | 证据 |
+|-----------|---------|------|
+| 四类记忆 + `ContextualMemory` 调度层 | 单一 `Memory`；scope 树代替类型划分 | `ls memory/`、`memory/unified_memory.py:86` |
+| 存 Chroma（短期/实体）+ SQLite（长期） | LanceDB 默认；可选 `"qdrant-edge"`；SQLite 只剩 kickoff 输出 | `memory/unified_memory.py:92-95`、`:237-256`、`memory/storage/kickoff_task_outputs_storage.py:20` |
+| `LongTermMemory.save()/search()` | `remember()` / `remember_many()` / `recall()` / `update()` / `forget()` | `unified_memory.py:435-909` |
+| 记忆类型自动隔离 | 用 `root_scope` + `/agent/<role>` 路径隔离；另有 `source` + `private` 可见性隔离 | `crew.py:676`、`base_agent_executor.py:58`、`memory/types.py:60-73` |
+| 写记忆是「后台线程」（未说细节） | 单 worker 线程池 + 读屏障，见下 | `unified_memory.py:170-174`、`:718` |
 
 **Crew 路径（最常见）**：
 
 ```text
-kickoff 开始
-  → create_crew_memory()  # Crew 校验后创建 unified Memory
-  → _add_memory_tools()   # 可选 recall/remember 工具并入 task tools
-  → 每个 Task 完成
-       → AgentExecutor._save_to_memory(AgentFinish)
-       → crew 侧 drain / task 级 extract（视配置）
+Crew 构造期
+  → _ensure_memory_kind 给 legacy dict 回填 memory_kind 判别式（memory/memory_scope.py:20-36）
+  → create_crew_memory()：memory is True →
+       Memory(embedder=build_embedder(crew.embedder), llm=crew._memory_llm(),
+              root_scope=f"/crew/{sanitize_scope_name(name)}")            # crew.py:674-694
+  → 存入 PrivateAttr _memory（crew.py:219）；**从不赋值给 agent.memory**
+kickoff
+  → 每个 Task：Agent._prepare_task_execution（agent/core.py:708-734）
+       └─ _retrieve_memory_context（:803-869）
+            memory = agent.memory or crew._memory                         # :830-832
+            matches = memory.recall(task.description, limit=5)            # :835
+            task_prompt += "# Memories from past conversations:\n…"       # :837-841
+  → _prepare_tools → _add_memory_tools：memory 解析到就**自动**挂 Search memory / Save to memory
+       （crew.py:1709-1711、:1818-1830；没有 opt-in/opt-out 开关）
+  → AgentExecutor Re-Act 循环
+  → AgentFinish → _save_to_memory（base_agent_executor.py:31-70）
+       跳过条件：memory 为 None / 无 task / memory.read_only / 输出是 Delegate work to coworker
+       extracted = memory.extract_memories("Task:…\nAgent:…\nResult:…")   # :52  LLM 抽取
+       memory.remember_many(extracted, agent_role=…,
+                            root_scope=f"{base}/agent/{sanitize(role)}")   # :58-62  提交后台，立即返回
 kickoff 结束
-  → _drain_memory_writes()
+  → _create_crew_output 内、发 CrewKickoffCompletedEvent **之前**：_drain_memory_writes()（crew.py:1992 → 1917-1946）
+  → 异常路径兜底：kickoff()/akickoff() 的 finally（crew.py:1101、:1323）
 ```
 
 ```mermaid
@@ -1364,47 +1245,103 @@ sequenceDiagram
     participant C as Crew
     participant A as Agent
     participant EX as AgentExecutor
-    participant M as Memory
-    participant P as Prompts
+    participant M as Memory(单一)
+    participant DB as LanceDB
 
-    C->>C: memory=True → create_crew_memory()
-    C->>A: execute_task (tools 含 recall?)
-    A->>P: build prompt
-    P->>M: recall(query) 可选注入
-    M-->>P: 相关记忆片段
-    A->>EX: invoke → tool loop
+    C->>C: memory=True → create_crew_memory()（root_scope=/crew/x）
+    C->>A: execute_task（tools 自动含 Search memory / Save to memory）
+    A->>M: recall(task.description, limit=5)
+    M->>M: drain_writes() 读屏障
+    M->>DB: 向量检索（scope 前缀 /crew/x）
+    DB-->>M: (record, score)
+    M-->>A: MemoryMatch[]（composite 重排）
+    A->>A: task_prompt += "# Memories from past conversations:"
+    A->>EX: Re-Act 工具循环
     EX-->>A: AgentFinish
-    A->>M: extract_memories(output) → remember
-    C->>C: _drain_memory_writes()
+    A->>M: extract_memories(output) → remember_many(root_scope=/crew/x/agent/role)
+    M--)M: 提交 memory-save 单线程池（EncodingFlow，立即返回）
+    C->>M: _drain_memory_writes()（发 CrewKickoffCompletedEvent 前）
+    M->>DB: 后台编码：去重→合并→delete/update/insert
 ```
 
-**与 Flow.state 的区别**：`Flow.state` 是 **同一次 flow run 内的 Python 状态**；`Memory` 是 **跨 run 持久化**（向量库 / 配置的后端）。业务编排常用 Flow.state 传中间产物，Memory 做长期偏好/事实。
+**写入是异步的，读取有屏障**（旧文档只说「后台线程」，这里是精确机制）：
 
-详见 **§7**；Memory / Knowledge 导读见 [06-memory.md](../../OpenHarness/docs/framework-comparison/06-memory.md)（深潜 · CREWAI、knowledge_CREWAI）；源码：`unified_memory.py`、`knowledge/`、`agent/utils.py`、`utilities/agent_utils.py`。
+| 机制 | 现行实现 | 证据 |
+|------|---------|------|
+| 执行器 | `ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory-save")` → 同一 `Memory` 实例的所有写入（含 LLM 调用）**全局串行** | `unified_memory.py:170-174` |
+| contextvar 传播 | `ctx = copy_context()` → `ctx.run(fn, ...)`，事件总线 scope / hooks 可跨线程续上 | `:310-314` |
+| 池已关闭兜底 | `except RuntimeError:` → 在调用线程**同步执行**，包成已完成 Future，不登记 pending | `:315-323` |
+| `remember()` | 同一个池，但 `future.result()` **阻塞** | `:490-501` |
+| `remember_many()` | **非阻塞，且永远返回 `[]`**——不能把返回值当写入结果 | `:566`、`:584` |
+| 读屏障 | `recall()` 第一行 `drain_writes()`；内部用 `future.exception()` 阻塞而**不重抛** | `:718`、`:355-368` |
+| 失败上报 | done-callback 里 emit `MemorySaveFailedEvent`，整个回调用 `except Exception: pass` 包住（退出期安全） | `:329-353` |
+
+**与 Flow.state 的区别**（旧结论仍成立）：`Flow.state` 是**同一次 flow run 内的 Python 状态**；`Memory` 是**跨 run 持久化**。补充两点：`@persist` 只持久化 flow state，与 `Memory` **无耦合**（`flow/persistence/decorators.py`）；Flow 侧唯一自动写记忆的路径是 HITL 的 `learn`（`flow/human_feedback.py:342`、`:404`、`:433`）。
+
+**Flow 路径与 Crew 的三点差异**：
+
+| | Crew | Flow |
+|---|---|---|
+| 默认 | 关（`False`） | 开（自动 `Memory(root_scope="/flow/…")`） |
+| 是否自动注入 prompt / 挂工具 | 是 | **否**——只暴露 `Flow.recall()` / `remember()` / `extract_memories()` 给用户手调（`flow/runtime/__init__.py:1005-1081`） |
+| drain 时机 | `_create_crew_output` + finally | `FlowFinishedEvent` 前（`:1687`、`:2555`）+ finally（`:2587`）+ `_emit_flow_failed`（`:2749`） |
+
+详见 **§7**；Memory / Knowledge 导读见 [06-memory.md](../框架对比/framework-comparison/06-memory.md)（该导读按 M1–M5 分层做横切，**其 §4「框架设计画像」表未收录 crewAI**——crewAI 的对应画像见本节与 §7）。现行源码：`memory/unified_memory.py`、`memory/encoding_flow.py`、`memory/recall_flow.py`、`memory/analyze.py`、`memory/memory_scope.py`、`memory/types.py`、`memory/storage/{backend,factory,lancedb_storage,qdrant_edge_storage}.py`、`translations/en.json`。
+
+---
 
 ### 0.10.1 Knowledge（RAG）流程设计
 
-**与 Memory 正交**：`knowledge_sources` 索引 **静态文档 chunk**；每个 Task 前 **LLM 改写 query → 向量检索 → append `task_prompt`**。不进 `messages`，不写回 Memory。
+> 按 crewAI `1.15.39-1-g83d7407aa` 校准（2026-12-03）。`file:line` 相对 `crewAI/lib/crewai/src/crewai/`。
 
-| 挂载 | 构造 | collection | 检索 |
-|------|------|------------|------|
-| `Crew(knowledge_sources=...)` | `create_crew_knowledge()` → `add_sources()` | `knowledge_crew` | `crew.query_knowledge()` |
-| `Agent(knowledge_sources=...)` | `set_knowledge()` | `knowledge_{role}` | `agent.knowledge.query()` |
+**与 Memory 正交**：`knowledge_sources` 索引 **静态文档 chunk**；每个 Task 前 **LLM 改写 query → 向量检索 → append 到 `task_prompt` 尾部**。不进 `messages`，**不写回 Memory**（`Memory.remember()` 无任何 knowledge 调用点）。
 
-**Task 内顺序**（`agent/core.py` `execute_task`）：
+| 挂载 | 构造 | collection 名 | 检索入口 |
+|------|------|---------------|----------|
+| `Crew(knowledge_sources=...)` | `create_crew_knowledge()`（`@model_validator(mode="after")`，`crew.py:713-733`）→ `Knowledge(...).add_sources()` | **`knowledge_crew`**（`collection_name="crew"`，`crew.py:726`；前缀在 `knowledge/storage/knowledge_storage.py:71-73`） | `Crew.query_knowledge()`（`crew.py:2190-2199`）/ `aquery_knowledge()`（`:2200-2208`） |
+| `Agent(knowledge_sources=...)` | `set_knowledge(crew_embedder)`（`agent/core.py:604-621`） | **`knowledge_<role>`**（`collection_name=self.role`，`agent/core.py:617`） | `agent.knowledge.query()` |
+| 两者都没有 collection 名 | — | **`knowledge`**（无 collection_name 时的兜底，`knowledge_storage.py:73`） | — |
+
+**Task 内顺序**（`Agent.execute_task`，`agent/core.py`，逐行）：
 
 ```text
-_prepare_task_execution → _retrieve_memory_context (Memory)
-  → handle_knowledge_retrieval (Knowledge)
-  → _finalize_task_prompt (Skill / tools)
-  → AgentExecutor
+:1038  task_prompt = self._prepare_task_execution(task, context)
+            └─ :734  return self._retrieve_memory_context(task, task_prompt)   ← Memory
+:1041  task_prompt = handle_knowledge_retrieval(...)                          ← Knowledge（agent + crew 两级都查）
+:1053  task_prompt = self._finalize_task_prompt(task_prompt, tools, task)      ← Skill / tools
 ```
 
-默认存储：**ChromaDB**（`KnowledgeStorage`）；默认检索：`KnowledgeConfig`（`results_limit=5`, `score_threshold=0.6`）。
+即 **Memory 先、Knowledge 后**，两者都是往同一个 `task_prompt` 尾部追加（`agent/utils.py:163-181`：先 `task_prompt += agent.agent_knowledge_context`，再 `+= agent.crew_knowledge_context`——所以 agent 私有知识在前，crew 共享知识在后）。异步路径同构（`:1198 → :1201 → :1206`）。
 
-深潜：[06-memory.md](../../OpenHarness/docs/framework-comparison/06-memory.md)（深潜 · knowledge_CREWAI §3.2、CREWAI §1.6 压缩与 prompt 拼装）；与 Skill 对比见该文 §5 与本文 §0.11。
+**改写 query 这一步**（`agent/core.py:1618-1650` `_get_knowledge_search_query`）：模板取自 i18n，**不是硬编码**：
 
----
+| 键（`translations/en.json`） | 内容 |
+|---|---|
+| `knowledge_search_query`（`:35`） | `The original query is: {task_prompt}.` |
+| `knowledge_search_query_system_prompt`（`:36`） | 「rewrite the user query so that it is optimized for retrieval from a vector database… Do not include any other text than the rewritten query… There will be some extra context provided that might need to be removed such as expected_output formats structured_outputs and other instructions.」 |
+
+LLM 不是 `BaseLLM` 时记 warning 并放弃改写（`:1632-1636`）。检索失败发 `KnowledgeSearchQueryFailedEvent`；**`HookAborted` 上抛终止任务，其它异常降级为「无知识」**（`agent/utils.py:190-206`）。
+
+**默认参数**：`KnowledgeConfig`（`knowledge/knowledge_config.py:12-16`）= `results_limit=5`、`score_threshold=0.6`；`get_knowledge_config()` 直接 `model_dump()`（`agent/utils.py:113-122`），未配置时传 `{}` → 落到 `Knowledge.query(query, results_limit=5, score_threshold=0.6)` 的默认值（`knowledge/knowledge.py:135-137`）。
+
+**默认存储：仍是 ChromaDB**（这点与 Memory 不同，Memory 已换 LanceDB，Knowledge 没换）：
+- `KnowledgeStorage._init_client` 直接用 `crewai.rag.chromadb.config.ChromaDBConfig`（`knowledge/storage/knowledge_storage.py:10-11,79-88`）；
+- 无 embedder 时走进程级 RAG client，默认配置模块 `crewai.rag.chromadb.config`（`rag/config/constants.py:8` → `rag/config/utils.py:40-59,62-82`）；
+- 可插拔 seam：`set_knowledge_storage_factory()`（`knowledge/storage/factory.py:35-45`，注释自陈与 `crewai_core.lock_store.set_lock_backend` 同构，只对**之后构造**的 `Knowledge` 生效，显式 `storage=` 实例永远优先）；`rag/` 下另有 `qdrant/` provider。
+
+**`knowledge_sources` 传 dict 列表已被支持**：`_resolve_knowledge_sources`（`BeforeValidator`，`crew.py:371-378`）按 `source_type` 查 `_KNOWN_SOURCES` 反序列化，未知 tag 直接 `ValueError`（`knowledge/knowledge.py:34-56`）——旧文档若说「必须传实例」已不实。
+
+**与 Memory 的边界（常被混）**：
+
+| | Memory | Knowledge |
+|---|---|---|
+| 内容来源 | 运行时写入（`_save_to_memory` / `Save to memory` 工具） | 启动时索引的静态文件 |
+| 向量库 | LanceDB（默认）/ Qdrant Edge | ChromaDB（默认）/ rag provider |
+| 注入位置 | `en.json:10` 片段 → `{input}` 内 | 直接 append 到 `task_prompt` |
+| 写回 | 有 | **无** |
+| 相似度阈值 | `min_score`（存储层）+ composite（重排） | `score_threshold=0.6` |
+
+深潜与跨框架对照见 [06-memory.md](../框架对比/framework-comparison/06-memory.md)。
 
 ### 0.11 Skill 流程设计
 
@@ -1460,7 +1397,7 @@ Manager/Agent 调用 Delegate work to coworker
 - **主子（Hierarchical）**：外层编排者是 Manager；Worker **不**直接接 Task 循环，只被委托调用。
 - **平级（Sequential + delegation）**：各 Task 仍由绑定 agent 执行；delegation 是 loop 内的 **可选 shortcut**。
 
-与 OpenHarness 对比：[04-multi-agent.md](../../OpenHarness/docs/framework-comparison/04-multi-agent.md)（CrewAI = MA4 + 委托工具，非 MA1 `task` thread）。
+横向对比：[框架对比 04-multi-agent.md](../框架对比/framework-comparison/04-multi-agent.md)（现行版第 64 行即「crewAI | MA4 | Process 定义 | —」；CrewAI = MA4 + 委托工具，非 MA1 `task` thread）。
 
 ### 0.13 Flow、Crew、Agent 引用与调用关系
 
@@ -1573,7 +1510,7 @@ crew.py                      kickoff → _execute_tasks
 crews/utils.py               prepare_kickoff / prepare_task_execution
 task.py                      execute_sync
 agent/core.py                execute_task → create_agent_executor
-experimental/agent_executor.py  invoke → generate_plan / ReAct routers
+agents/agent_executor.py      invoke（:3132）→ generate_plan / ReAct routers
 utilities/prompts.py         skill + memory 块进 system
 memory/unified_memory.py     recall / extract / remember
 knowledge/knowledge.py       add_sources / query（Task 前 RAG）
@@ -1588,7 +1525,7 @@ knowledge/knowledge.py       add_sources / query（Task 前 RAG）
 | §3–4 | Agent 模型、Prompt 组装 | L2 细节 |
 | §5 | AgentExecutor loop、Native tools | L3 细节 |
 | §6 | MCP、Hooks、Checkpoint、Planning 展开 | 横切 |
-| §7–8 | Memory、Knowledge、Skill 源码级 | §0.10–§0.11 深潜；Knowledge 见 [06-memory.md](../../OpenHarness/docs/framework-comparison/06-memory.md) |
+| §7–8 | Memory、Knowledge、Skill 源码级 | §0.10–§0.11 深潜；跨框架分层见 [框架对比 06-memory.md](../框架对比/framework-comparison/06-memory.md)，CrewAI 的 Knowledge/Memory 源码细节在已归档的 [_archive/06-memory.md](../框架对比/framework-comparison/_archive/06-memory.md) |
 | §9 | Tools | L3 工具层 |
 | §10 | Crew kickoff、Process | L1 深潜 |
 | §11 | 事件总线、用户 Flow、**@router 分支** | L0 深潜 |
@@ -1606,7 +1543,7 @@ CrewAI 是一个**多智能体协作框架**,专注于让多个 Agent 协同工�
 - **角色驱动设计**:每个 Agent 有明确的 role(角色)、goal(目标)、backstory(背景故事)
 - **多 Agent 协作**:支持 Sequential(顺序)、Hierarchical(层级)；Task 级 `async_execution` 并行（**非**独立 `Process.parallel`）
 - **工具生态系统**:丰富的内置工具和自定义工具支持
-- **记忆系统**:短期记忆(对话历史)+ 长期记忆(向量数据库)
+- **记忆系统**:单一 `Memory` 门面 + LanceDB 向量库，按 scope 路径隔离（§0.10 / §7）；run 内对话在 `AgentExecutorState.messages`，不属于记忆库
 - **技能系统**:可复用的 Skills 模块
 - **人类反馈循环**:Human-in-the-loop 机制
 - **MCP 集成**:Model Context Protocol 支持
@@ -1765,7 +1702,7 @@ graph TB
 | **Process** | `process.py` | L1 策略：每 Task 用哪个 Agent 执行 |
 | **Task** | `task.py` | L1 工作单：description、`context[]`、`task.agent` |
 | **Agent** | `agent/core.py` | L2 执行者：`execute_task(task)` |
-| **AgentExecutor** | `experimental/agent_executor.py` | L3 内层 Flow：ReAct / plan-and-execute |
+| **AgentExecutor** | `agents/agent_executor.py` | L3 内层 Flow：ReAct / plan-and-execute |
 
 ---
 
@@ -2209,7 +2146,7 @@ crew.kickoff()
 #### 5.0.3 初始消息如何构建（`_setup_messages`）
 
 ```python
-# crew_agent_executor.py / agent_executor.py（逻辑相同）
+# agents/agent_executor.py（旧 crew_agent_executor.py 已删除，非「逻辑相同」的两份实现）
 
 # SystemPromptResult（有 system + user 两段）
 messages.append(format_message_for_llm(system_prompt, role="system"))  # + cache breakpoint
@@ -2774,7 +2711,7 @@ if hasattr(output, "__iter__"):  # CrewStreamingOutput
 #### 6.5 Planning（三路径，无 `write_todos`）
 
 > **完整流程 + 协作图**：[`CREWAI_CORE_ENTITIES.md` §3.9](./CREWAI_CORE_ENTITIES.md#39-planning-双轨详解crewplan-vs-agentplan)
-> **横向对比（源码级）**：[05-plan-mode.md §13](../../OpenHarness/docs/framework-comparison/05-plan-mode.md#13-crewai--三路径规划无-writetodos)
+> **横向对比（源码级）**：[框架对比 05-plan-mode.md §13（已归档）](../框架对比/framework-comparison/_archive/05-plan-mode.md#13-crewai--三路径规划无-writetodos) —— 其中「三路径」的第 ③ 条与 §0.6 现行两路径口径不符，以 §0.6 为准。
 
 CrewAI 的 Plan **不是** deepagents 式 Middleware todo，而是三条可叠加路径：
 
@@ -2796,7 +2733,7 @@ flowchart LR
     OUT --> APP[task.description += plan]
 ```
 
-- 规划者：`Agent(role="Task Execution Planner")`，`llm=planning_llm`（默认 `gpt-5.4-mini`）
+- 规划者：`Agent(role="Task Execution Planner")`（`planning_handler.py:89`），`llm = planning_agent_llm or "gpt-6-luna"`（`:56`；1.15.5 及以前此处是 `gpt-5.4-mini`）
 - **不在** `crew.agents[]`；规划完即弃
 - 输出按 `task_number` 写入对应 `task.description`
 - **执行中不 replan**
@@ -2901,125 +2838,338 @@ agent = Agent(..., guardrail=valid_json, guardrail_max_retries=2)
 
 ## 7. Memory 系统设计
 
-> **流程总览**：§0.10（何时存/取、与 Flow.state 区别）。本节为 API 与存储细节。
-> **Knowledge RAG**（与 Memory 正交）：§0.10.1、[06-memory.md](../../OpenHarness/docs/framework-comparison/06-memory.md)。
-> **应急压缩 + Memory/Knowledge 拼 prompt**：[06-memory.md §1.6](../../OpenHarness/docs/framework-comparison/06-memory.md#16-压缩流程与-memoryknowledge-注入-prompt)。
+> **本节已按现行源码整体重写**：crewAI `1.15.39-1-g83d7407aa`（源码仓 clean，核查日期 2026-12-03）。所有 `file:line` 相对 `crewAI/lib/crewai/src/crewai/`。
+> 旧版本节描述的四类记忆（短期 / 长期 / 实体 / 外部）+ Chroma/SQLite 已在 **v1.10 删除**，其引用的 `memory/long_term_memory/long_term_memory.py` 在**任何版本都不存在**。逐条对照见 [CHANGES_2026-12.md](./CHANGES_2026-12.md)。
+> **流程总览**：§0.10（何时存/取、挂载形态、与 Flow.state 区别）。本节为 API、算法与存储细节。
 
-### 7.1 记忆类型
+现行记忆体系只有 **一个门面 + 两条 Flow + 一个向量库**：
+
+```text
+Memory (unified_memory.py, 1117 行)          ← 唯一门面，用户只跟它打交道
+  ├── EncodingFlow (encoding_flow.py, 517)   ← 写入管线（去重 → 相似度 → LLM 分析 → 合并落地）
+  ├── RecallFlow   (recall_flow.py, 388)     ← 深召回管线（查询分析 → 多路检索 → 置信度路由 → 合成）
+  ├── analyze.py (391)                       ← 4 个 LLM 分析函数（save/query/consolidation/extract）
+  ├── memory_scope.py (382)                  ← MemoryScope / MemorySlice 视图（取代「记忆类型」）
+  ├── types.py (380)                         ← MemoryRecord / MemoryMatch / ScopeInfo / MemoryConfig / 打分
+  └── storage/                               ← backend.py(Protocol) + factory.py + LanceDB + Qdrant-edge
+```
+
+---
+
+### 7.1 记忆类型 → 记忆作用域
+
+旧版的「短期/长期/实体/外部」四类型**已不存在**（`grep -rn "class LongTermMemory\|ShortTermMemory\|EntityMemory\|ExternalMemory"` → 0 命中；`memory/` 目录下只有 `__init__/analyze/encoding_flow/memory_scope/recall_flow/types/unified_memory/utils` + `storage/`）。
+
+现行用**三个正交维度**取代类型划分：
 
 ```mermaid
 graph TB
-    subgraph "Short-term Memory 短期记忆"
-        ConversationHistory[对话历史<br/>Messages List]
+    subgraph SCOPE["维度一：scope 路径树（取代记忆类型）"]
+        R["/ （根）"]
+        RC["/crew/&lt;crew名&gt;<br/>create_crew_memory() crew.py:676"]
+        RA["/crew/&lt;crew名&gt;/agent/&lt;role&gt;<br/>base_agent_executor.py:57-58"]
+        RF["/flow/&lt;flow名&gt;<br/>flow/runtime/__init__.py:894-897"]
+        R --> RC --> RA
+        R --> RF
     end
-
-    subgraph "Long-term Memory 长期记忆"
-        EntityMemory[Entity Memory<br/>实体记忆]
-        ShortTermMemory[Short-term Memory<br/>最近对话摘要]
-        LongTermMemory[Long-term Memory<br/>向量数据库]
+    subgraph VIEW["维度二：视图（读写边界）"]
+        MS["MemoryScope(root_path)<br/>单 scope，read_only 委托底层"]
+        ML["MemorySlice(scopes[], categories)<br/>多 scope 联合，read_only 默认 <b>True</b>"]
     end
-
-    ConversationHistory -->|超出窗口| ShortTermMemory
-    ShortTermMemory -->|定期保存| LongTermMemory
-    EntityMemory --> LongTermMemory
+    subgraph VIS["维度三：记录级可见性"]
+        PV["private: bool + source: str<br/>types.py:60-73"]
+    end
+    VIEW --> SCOPE
 ```
+
+**一条记录长什么样**（`memory/types.py:20-73`，这就是全部字段——没有「类型」字段）：
+
+| 字段 | 类型 / 默认 | 校验 | 行 |
+|------|-------------|------|----|
+| `id` | `str(uuid4())` | — | `:23-26` |
+| `content` | `str`，**必填** | — | `:27` |
+| `scope` | `"/"` | 不做规范化（不自动 `normalize_scope_path`） | `:28-31` |
+| `categories` | `[]` | — | `:32-35` |
+| `metadata` | `{}` | — | `:36-39` |
+| `importance` | `0.5` | `ge=0.0, le=1.0` → 越界 `ValidationError` | `:40-45` |
+| `created_at` | `datetime.utcnow()`（**naive**） | — | `:46-49` |
+| `last_accessed` | `datetime.utcnow()` | — | `:50-53` |
+| `embedding` | `None` | **`exclude=True, repr=False`** → 不进 `model_dump`/JSON（省 token） | `:54-59` |
+| `source` | `None` | 溯源 + 隐私过滤键 | `:60-66` |
+| `private` | `False` | 仅同 `source` 的 recall，或 `include_private=True` 时可见 | `:67-73` |
+
+**「短期记忆」现在由谁承担**：不是向量库里的某个类型，而是 (a) `AgentExecutorState.messages`（run 内对话）、(b) `_save_pool` 未 drain 的待写队列、(c) `recall(depth="shallow")` 的当次检索缓存。旧的「STM 每轮写 Chroma、kickoff 结束作废」机制**整体不存在**，相应生命周期讨论已作废。
+
+**`MemoryScope` / `MemorySlice`**（`memory/memory_scope.py`）：
+
+| | `MemoryScope`（`:39-226`） | `MemorySlice`（`:229-382`） |
+|---|---|---|
+| 判别式 | `memory_kind: Literal["scope"]`（`:44`） | `Literal["slice"]`（`:234`） |
+| 字段 | `root_path = "/"`（`:46`） | `scopes: list[str] = []`（`:236`）、`categories: list[str] \| None`（`:237`）、**`read_only: bool = True`**（`:238`） |
+| `read_only` 语义 | **property，委托底层 `Memory.read_only`**（默认 `False`）→ Scope 自身没有独立只读开关（`:88-91`） | 自己的字段，**默认只读** |
+| 有 | `remember` / `remember_many` / `recall` / `extract_memories` / `forget` / `list_scopes` / `info` / `tree` / `list_categories` / `reset` / `subscope` / `bind` | `remember`（`scope` **必填位置参数**，不做边界校验）/ `recall` / `extract_memories` / `list_scopes` / `info` / `list_categories` / `bind` |
+| **缺** | `update`、`list_records`、`reset_all`、`close`、`drain_writes`、全部 async 变体、`slice()` | `forget`、`tree`、`reset`、`update`、`list_records`、async |
+| `remember` 的 `scope` 默认 | `"/"`（`:107`）——≠ `Memory.remember` 的 `None` | 必填 |
+
+`MemorySlice.recall()` 的多 scope 语义（`:295-327`）：**串行**跑 N 次完整 `Memory.recall`（每次 `limit × 2` 过采样），按 `record.id` 去重、按已有 composite score 二次降序、凑满 `limit` 即 break。**不重新打分**（composite 跨 scope 可比）。副作用：deep 模式下 N 个 scope = N 次独立查询分析 LLM 调用 + N 次 `drain_writes()`。
+
+**legacy 兼容 shim**：`_ensure_memory_kind`（`:20-36`）给 pre-1.14.6 的 dict 回填判别式（有 `scopes` → slice，有 `root_path` → scope，否则 memory），挂在 `Crew`/`Agent`/`Flow` 的 `BeforeValidator` 上（`crew.py:264`、`base_agent.py:391`、`flow/runtime/__init__.py:618`）。反序列化出来的 view 靠 `bind(memory)` 重绑活实例（`crew.py:555-583`、`base_agent.py:466-476`），未绑定调用会 `RuntimeError: MemoryScope is not bound to a Memory; call .bind(memory) after restore.`
+
+**scope 字符串工具**（`memory/utils.py`）：
+
+| 函数 | 规则 | 调用方 |
+|------|------|--------|
+| `sanitize_scope_name(name)` `:8-36` | 小写 + `[^a-z0-9_-] → -` + 折叠连字符 + strip；空 → `"unknown"` | crew 根（`crew.py:674-676`）、agent 叶子（`base_agent_executor.py:8,57`）、flow 根（`flow/runtime/__init__.py:894-897`） |
+| `normalize_scope_path(path)` `:39-64` | 折叠 `//`、补前导 `/`、去尾 `/` | 仅被 `join_scope_paths` 调用 |
+| `join_scope_paths(root, inner)` `:67-103` | 两者都有 → `root/inner`；只有一个用它；都无 → `/` | `unified_memory.py` 8 处、`encoding_flow.py:333,373` |
 
 ---
 
 ### 7.2 记忆检索与存储
 
-```python
-# crewai/memory/long_term_memory/long_term_memory.py
+#### 7.2.1 门面 API（`memory/unified_memory.py`）
 
-class LongTermMemory:
-    """
-    长期记忆系统
+**没有的 API**（旧文档或常见猜测里会出现，实际 `grep` 零命中）：`share()`、`optimize()`、`count()`、`add()`、`search()`、`save()`；`MemoryScope.update()`；`MemorySlice.forget()`。`count()` 只存在于存储协议（`storage/backend.py:168`），门面未暴露。
 
-    使用向量数据库存储和检索记忆
-    """
+| 方法 | 同步性 | 语义要点 | 行 |
+|------|--------|---------|----|
+| `remember(content, scope=None, categories=None, metadata=None, importance=None, source=None, private=False, agent_role=None, root_scope=None) -> MemoryRecord \| None` | **阻塞**（提交到 save 池后 `future.result()`） | `read_only` 早退 `None`；per-call `root_scope` 覆盖实例值 | `:435-526` |
+| `remember_many(contents, …) -> list[MemoryRecord]` | **非阻塞，且永远返回 `[]`**（`:584`） | 不能把返回值当写入结果；要记录只能 `remember()` 或事后 `list_records()` | `:528-584` |
+| `recall(query, scope=None, categories=None, limit=10, depth="deep", source=None, include_private=False) -> list[MemoryMatch]` | sync | 首行 `drain_writes()` 读屏障；`depth: Literal["shallow","deep"]` | `:686-826` |
+| `forget(scope, categories, older_than, metadata_filter, record_ids) -> int` | sync | 条件删除；**`read_only=True` 时仍会删除** | `:828-860` |
+| `update(record_id, content=None, scope=None, categories=None, metadata=None, importance=None) -> MemoryRecord` | sync | 记录不存在 → `ValueError("Record not found: …")`；给了 `content` 就重新 embed；**不做 root_scope join**（不一致点） | `:862-909` |
+| `scope(path)` / `slice(scopes, categories=None, read_only=True)` | sync | 造视图；`slice` 默认只读 | `:911-931` |
+| `list_scopes(path=None)` / `list_records(scope=None, limit=200, offset=0)` / `info(path=None)` / `tree(path=None, max_depth=3)` / `list_categories(path=None)` | sync | 观测类；`tree` 每层子节点截断 `[:20]` | `:933-1026` |
+| `reset(scope=None)` / `reset_all()` | sync | `reset` 持 `_reset_lock` 且先 `drain_writes()`；有 `root_scope` 时只清 root 内 | `:1028-1048` |
+| `extract_memories(content) -> list[str]` | sync | **纯 helper，不写库**（LLM 抽取离散记忆） | `:672-684` |
+| `drain_writes()` / `close()` | sync | 见 7.2.2 | `:355-375` |
+| `aextract_memories` / `aremember` / `aremember_many` / `arecall` | async **壳** | 全部 `return self.<sync>()`，**不 offload 到线程**；且缺 `root_scope` 参数（`aremember` 还缺 `agent_role`） | `:1050-1117` |
 
-    def __init__(self, storage: VectorStorage):
-        self.storage = storage
+**构造旋钮**（`Memory(...)` 字段，`:86-164`）：`llm`（默认 `"gpt-6-luna"`，`str` 时惰性建 `LLM`，失败抛 `RuntimeError` 附修复清单）、`storage`（默认 `"lancedb"`）、`embedder`（`None` → 默认 OpenAI `text-embedding-3-large`）、`recency_weight/semantic_weight/importance_weight`（`0.3/0.5/0.2`）、`recency_half_life_days`（30）、`consolidation_threshold`（0.85）、`consolidation_limit`（5）、`default_importance`（0.5）、`confidence_threshold_high/low`（0.8/0.5）、`complex_query_threshold`（0.7）、`exploration_budget`（1）、`query_analysis_threshold`（**200**）、`read_only`（False）、`root_scope`（None）。
 
-    def save(self, content: str, metadata: dict):
-        """
-        保存记忆
+`MemoryConfig`（`types.py:135-286`，自陈「not part of the public API」）与上面基本同名，两处例外：
 
-        Args:
-            content: 记忆内容
-            metadata: 元数据（scope, categories, importance）
-        """
+| 旋钮 | 状态 | 证据 |
+|------|------|------|
+| `recall_oversample_factor`（默认 2） | **死旋钮**：全仓只有定义处，**无任何读取者**；真实过采样用模块常量 `_RECALL_OVERSAMPLE_FACTOR = 2` | `types.py:17,266-267` vs `recall_flow.py:104`、`memory_scope.py:313` |
+| `batch_dedup_threshold`（默认 0.98） | **有读取者但调不动**：`Memory` 无同名字段，`model_post_init` 也不传 → 永远 0.98 | `types.py:203` → `encoding_flow.py:128`；`unified_memory.py:213-226` 未包含 |
+| `query_analysis_threshold` | **默认值两处不一致**：`Memory` 200 / `MemoryConfig` 250。走 `Memory()` 的是 200；250 只在裸 `MemoryConfig()`（内部 Flow 的 `config or MemoryConfig()`）生效 | `unified_memory.py:144` vs `types.py:276` |
 
-        # 1. 提取离散的记忆语句
-        memories = extract_memories(content)
+#### 7.2.2 并发与后台写
 
-        # 2. 为每个记忆生成嵌入
-        for memory_text in memories:
-            embedding = self.embedder.embed(memory_text)
+```text
+remember()  ─┐
+remember_many() ─┤→ _submit_save(fn, ...)  （整体在 with _reset_lock: 内，:309）
+                 │   ctx = contextvars.copy_context()          :310
+                 │   _save_pool.submit(ctx.run, fn, *args)     :312-314
+                 │   except RuntimeError → 在调用线程同步执行（包成已完成 Future，不登记 pending）:315-323
+                 └→ _on_save_done 回调：出队 + 有异常则 emit MemorySaveFailedEvent（外层 except Exception: pass）:329-353
 
-            # 3. 存储到向量数据库
-            self.storage.add(
-                vector=embedding,
-                text=memory_text,
-                metadata=metadata,
-            )
-
-    def search(self, query: str, limit: int = 5) -> list[dict]:
-        """
-        搜索相关记忆
-
-        Args:
-            query: 查询文本
-            limit: 返回结果数量
-
-        Returns:
-            相关记忆列表
-        """
-
-        # 1. 分析查询
-        analysis = analyze_query(query)
-
-        # 2. 生成多个查询变体
-        queries = analysis.recall_queries or [query]
-
-        # 3. 并行搜索
-        results = []
-        for q in queries:
-            embedding = self.embedder.embed(q)
-            matches = self.storage.search(
-                vector=embedding,
-                limit=limit,
-                filters=analysis.suggested_scopes,
-            )
-            results.extend(matches)
-
-        # 4. 去重和排序
-        unique_results = deduplicate(results)
-        return sorted(unique_results, key=lambda x: x.score, reverse=True)[:limit]
+_save_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="memory-save")   :170-174
 ```
+
+| 事实 | 含义 |
+|------|------|
+| 单 worker | 同一 `Memory` 实例上所有写入（含 LLM 调用与存储写）**全局串行**；`EncodingFlow` 内部那个 10-worker 池只是这一个线程里的再并行 |
+| `remember()` 阻塞 / `remember_many()` 非阻塞 | 前者 `future.result()`（`:490-501`），后者提交即返回 |
+| 读屏障 | `recall()` 第一行 `drain_writes()`（`:718`）；内部用 `future.exception()` 阻塞而**不重抛**（`:368`） |
+| 外部 drain 点 | `Crew._drain_memory_writes()`（`crew.py:1917-1946`；在 `CrewKickoffCompletedEvent` 之前 + `kickoff/akickoff` 的 finally）、`Flow._drain_memory_writes()`（`flow/runtime/__init__.py:1051-1066`，注释说明必须在 `FlowFinishedEvent` 前，否则 save span orphan） |
+| 退出期 | `_background_encode_batch` 仅当 `RuntimeError` 文案含 `"cannot schedule new futures"` 时静默返回 `[]`，其他仍抛（`:646-655`） |
+
+存储侧并发：**读不加锁、写加跨进程锁**（`b8d794267`）。`crewai_core.lock_store.lock` 在 `REDIS_URL` 存在且 redis 可导入时用 `portalocker.RedisLock`，否则 tempfile 文件锁，默认超时 **120s**（`lib/crewai-core/src/crewai_core/lock_store.py:36,80-120`）。LanceDB 锁名 `lancedb:<abs path>`（`lancedb_storage.py:117`）。
+
+#### 7.2.3 写入管线 `EncodingFlow`（5 步）
+
+```text
+@start batch_embed                 :112-119   一次 embed_texts(全部 content)
+  ↓
+intra_batch_dedup                  :121-140   批内近重：阈值 config.batch_dedup_threshold(0.98)
+                                               后来者 dropped=True（只丢，不合并内容）
+  ↓
+parallel_find_similar              :154-221   storage.search(scope_prefix=root[/item.scope],
+                                               limit=consolidation_limit=5)
+                                               搜索失败 → warning + 视为新记忆（不抛）
+  ↓
+parallel_analyze                   :223-363   按 (字段齐否 × 有相似否) 分 4 组，0/1/2 次 LLM
+  ↓
+execute_plans                      :387-517   delete → update → insert（顺序固定）
+```
+
+**4 组 LLM 调用**（`:283-326`；`fields_provided = scope is not None and categories is not None and importance is not None`，`has_similar = top_similarity >= 0.85`）：
+
+| 组 | 条件 | LLM 次数 | 备注 |
+|----|------|---------|------|
+| A | 字段齐 + 无相似 | **0** | 走 `_apply_defaults`，直接 insert |
+| B | 字段齐 + 有相似 | 1 | `analyze_for_consolidation` |
+| C | 缺字段 + 无相似 | 1 | `analyze_for_save` |
+| D | 缺字段 + 有相似 | **2（并发）** | save + consolidation |
+
+字段解析优先级（`:328-355`）：`item.scope` **优先于** LLM 的 `suggested_scope`；`categories`/`importance` 调用方给了就不被 LLM 覆盖；`metadata` 则是 **LLM 抽取的键覆盖调用方同名键**（`dict(item.metadata or {}, **analysis.extracted_metadata)`）。
+
+> 副作用：`MemoryScope.remember()` 把 `scope` 默认成 `"/"` 并显式下传 → `scope is not None` 成立但 categories/importance 仍缺 → 走 C/D 组仍调 LLM，而 LLM 的 `suggested_scope` 又被 `:331` 丢弃。
+
+**落地顺序与已知缺陷**（`:387-517`）：
+
+1. `storage.delete(record_ids=[…])`（`:469-471`）
+2. 逐条 `storage.update(MemoryRecord(id=…, content=new_content, scope/categories/metadata/importance/created_at=existing…, last_accessed=now, embedding=…))`（`:473-490`）
+   - ⚠ **未传 `source` / `private`** → 回落默认 `None` / `False`：被合并的私有记录会变成公开共享记录。
+3. `storage.save(records)` 一次批量 insert（`:492-497`）
+
+⚠ **注释与代码矛盾**（写文档必须注意）：`:442-445` 写着「Hold the write lock for the entire delete + update + insert sequence… The lock is reentrant (RLock)」，但该文件里 `store_lock` **零命中**——`c5a8fef11` 已删掉 `with self._storage.write_lock:`。实际原子性只靠 (a) save 池单 worker 串行、(b) 后端每个操作各自持跨进程锁。**无事务**：delete 成功后 update/insert 抛异常不回滚，只 emit `MemorySaveFailedEvent`。
+
+**去重发生在 LLM 层，不在存储层**：批内 0.98（近重丢弃）+ 跨记录 0.85（触发 consolidation，由 LLM 出 `keep/update/delete` 计划，prompt 要求「Be conservative: prefer 'keep' when unsure」，`translations/en.json:75`）。
+
+#### 7.2.4 召回管线 `RecallFlow` 与打分
+
+```text
+Memory.recall()
+  ├─ drain_writes()                                        :718  读屏障
+  ├─ scope join（root_scope + scope）                       :720-724
+  ├─ depth=="shallow" → 单次向量检索（无过采样、无 LLM、无时间过滤）+ composite 重排   :739-772
+  └─ depth=="deep"    → RecallFlow.kickoff()                :773-792
+        @start analyze_query_step   :184-247   len(query) < 200 → 不调 LLM，recall_queries=[query]
+                                               否则 analyze_query → recall_queries[:3] + 一次批量 embed
+        filter_and_chunk            :249-270   suggested_scopes 或 storage.list_scopes → [:20]
+        search_chunks → _do_search  :272-275   (embeddings × scopes) 笛卡尔积，
+                                               limit × _RECALL_OVERSAMPLE_FACTOR(=2)，
+                                               时间过滤 + 私有过滤，最多 4 线程
+        @router decide_depth        :277-295   置信度路由（见下）
+        recursive_exploration       :297-341   内联 prompt（memory 层唯一内联 prompt），
+                                               budget -= 1，"missing" → evidence_gaps
+        re_search / re_decide_depth :343-351   同一批 query_embeddings/scopes → 不改 confidence
+        synthesize_results          :353-388   按 record.id 去重 + composite 排序 + [:limit]
+                                               evidence_gaps 只挂 final_results[0]
+```
+
+**置信度路由**（`:277-295`，逐条）：
+
+```python
+if analysis and analysis.complexity == "complex" and confidence < 0.7:
+    if exploration_budget > 0: return "explore_deeper"
+if confidence >= 0.8: return "synthesize"
+if exploration_budget > 0 and confidence < 0.5: return "explore_deeper"
+return "synthesize"
+```
+
+`confidence` = 各 (query, scope) 命中**第一条**的 composite score 取 max（`:140-142,181`）。`exploration_budget = 0` 时永远只有一轮向量搜索。
+
+> 「未验证」：`explore_deeper → re_search → re_decide_depth` 的再入依赖 Flow 运行时的 listener 重触发，**全仓测试对 `explore_deeper` 零命中**——宜写成「设计上支持 1 轮加深，但该分支未被测试覆盖」。
+
+**复合分数公式**（`memory/types.py:345-380`，这是排序的真正依据）：
+
+```python
+decay     = 0.5 ** (age_days / recency_half_life_days)              # 半衰期默认 30 天
+composite = semantic_weight * semantic_score                        # 0.5
+          + recency_weight    * decay                               # 0.3
+          + importance_weight * record.importance                   # 0.2
+# match_reasons: 永远含 "semantic"；decay > 0.5 → "recency"；importance > 0.5 → "importance"
+```
+
+算例（默认权重）：semantic 0.8、importance 0.5、刚写入 → `0.4 + 0.3 + 0.1 = 0.80`；60 天（2 个半衰期，decay 0.25）→ `0.4 + 0.075 + 0.1 = 0.575`，与测试 `tests/memory/test_unified_memory.py:728-742` 一致（断言 `0.55 <= score <= 0.60` 且 `"recency" not in reasons`）。权重不要求和为 1，分数无上界裁剪。
+
+**注意两级分数不是一回事**：存储层只按 `min_score` 过滤原始相似度（LanceDB 是 `1/(1+distance)`，Qdrant 是 cosine 原值，跨后端阈值不可比）；composite 在**已按存储分数截断的候选集内**重排，不是全局重排。
+
+#### 7.2.5 存储后端
+
+| | LanceDB（默认） | Qdrant Edge（可选，需 extras） |
+|---|---|---|
+| 选择 | `storage="lancedb"`；**任意其它字符串被当作路径** `LanceDBStorage(path=…)`（`unified_memory.py:251-254`） | `storage="qdrant-edge"`（`:243-246`），extras `qdrant-edge = ["qdrant-edge-py>=0.6.0"]`（`lib/crewai/pyproject.toml:130-131`） |
+| 默认路径 | `$CREWAI_STORAGE_DIR/memory` 或 `db_storage_path()/memory`（`lancedb_storage.py:91-98`） | `…/memory/qdrant-edge/{central, worker-<pid>}`（`qdrant_edge_storage.py:104-115`） |
+| 列/载荷 | 11 列：`id/content/scope/categories_str(JSON)/metadata_str(JSON)/importance/created_at(str)/last_accessed(str)/source/private/vector`（`:272-287`） | `record_id/content/scope/**scope_ancestors(list)**/categories(原生数组)/metadata(原生对象)/importance/created_at/last_accessed/source/private`（`:192-214`） |
+| 索引 | **仅 1 个**：`create_scalar_index("scope", BTREE)`（`:220`）。**无向量索引、无 FTS、无 ANN 调参**（`nprobe`/`refine_factor`/IVF_PQ 源码零命中） | 3 个 payload keyword 索引：`scope_ancestors`/`categories`/`record_id`（`:169-183`） |
+| 检索 | `table.search(vec).where(scope LIKE).limit(limit*3 if categories/metadata else limit)`；**categories/metadata 在 Python 侧后过滤**（因为是 JSON 字符串列）（`:410-431`） | `scope_ancestors` keyword 精确命中做前缀；**categories 服务端 `MatchAny` 过滤**（`d29a4a0ac`，注释解释客户端后过滤会漏掉排名靠后的匹配项）（`:333-355`） |
+| score | `1/(1+distance)`（`:426`） | Qdrant cosine 原值（`:363,380`） |
+| update | **delete + add**（非原子，两次写）（`:362-363`）；`save()` 纯 append，无 upsert | **upsert 同 point id**（`:523`） |
+| 多进程 | 跨进程锁 + Lance commit 冲突重试（5 次，0.2s 起指数退避，`:40-41,153-178`） | **write-local/sync-central**：写只落 `worker-<pid>`，读扇出两 shard（local 无条件覆盖），`atexit` → `close()` → `flush_to_central()`；启动时 `_cleanup_orphaned_shards()` 用 `os.kill(pid,0)` 回收死进程数据（`:818-872`） |
+| async | `asave/asearch/adelete` **直接调同步方法**（签名兼容，不卸阻塞，`:668-703`） | 用 `asyncio.to_thread`（真线程化，`:874-914`） |
+| 可插拔 | `set_memory_storage_factory(factory)`（进程级，`storage/factory.py:33-45`）；factory 只对**字符串 spec** 生效，不认识的 spec 必须返回 `None` 让内置接管；**显式传实例永远优先**（`unified_memory.py:237-256`）。同型兄弟 seam：knowledge / rag / flow persistence（`891902632`） |
+
+**存储层没有的能力**（常被误认为有）：TTL / 自动过期（grep `ttl|expire` 零命中，只有显式 `forget(older_than=…)` 与 `reset()`）、FTS/混合检索、向量 ANN 索引、记录级 `updated_at`、访问**次数**（只有 `last_accessed` 时间戳）。
+
+**已知截断与陷阱**：
+
+| 陷阱 | 事实 | 证据 |
+|------|------|------|
+| 50k 扫描上限 | `_SCAN_ROWS_LIMIT = 50_000` → `get_scope_info`/`list_scopes`/`list_categories`/`count(scope)` 的统计在超 50k 行时被截断；`list_records` 已改走原生 `order_by` 不受限 | `lancedb_storage.py:34,489,514-543` |
+| `older_than` 被忽略 | LanceDB 走 `record_ids` 快路径时 `older_than` 静默忽略；Qdrant 对应条件包含它 | `lancedb_storage.py:444` vs `qdrant_edge_storage.py:460` |
+| filter 注入已修 | `40bb2d3b5` 引入 `_sql_str` / `_scope_prefix_filter`（转义 `'` `\` `%` `_`，Lance 只支持 `\` 作 LIKE escape）；此前 `o'brien`、`/metrics/100%`、`/a_b` 会误匹配或语法破坏 | `lancedb_storage.py:44-63`；回归 `tests/memory/test_lancedb_filter_escaping.py` |
+| `update` 序列化失败会删旧记录（已修） | `78cc9d9e9` 把构造 row 提到 delete **之前**，不可 JSON 序列化的 metadata 不再先删旧记录 | `:344-363`；`tests/memory/test_lancedb_update.py:12-34` |
+| `list_records` 排序（已修） | `6ae4fb51e` 改为 LanceDB 原生 `ColumnOrdering(created_at, desc)`（此前是 `_scan_rows` + Python sort + 切片） | `:537-541`；`tests/memory/test_unified_memory.py:201-295` |
+| 维度迁移硬失败 | `EmbeddingDimensionMismatchError(ValueError)`——**故意不用 `RuntimeError`**，因为 save 管线把 `RuntimeError` 当解释器关闭信号静默丢弃（`backend.py:11-41`）；缺 embedding 会被**零向量填充**（静默降级） | `backend.py:17-21`、`lancedb_storage.py:333-335` |
+| 私有过滤只在客户端 | 两个后端都不在 where 里过滤 `private`/`source`；由 `unified_memory.py:751-761` / `recall_flow.py:109-118` 处理，注释明确规避 `None == None` 泄露；`include_private=True` 会**绕过 source 隔离**看到全部私有记录 | 同上 |
+| compaction ≠ VACUUM | 每次 `save()` 产生一个新 fragment，`compact_every=100` 默认，后台 daemon 线程 `lancedb-compact`；`optimize()` 是同步逃生舱但**无生产调用点** | `:73,226-256,652-661` |
+| Qdrant point id 有损 | UUID → `int % (2**63-1)`；非 UUID 只取前 8 字节哈希；`record_id` 才是真身 | `qdrant_edge_storage.py:53-63` |
+
+#### 7.2.6 `kickoff_task_outputs_storage.py`（不是语义记忆）
+
+同名目录下的 `KickoffTaskOutputsSQLiteStorage`（`:20`）与记忆检索无关，是 kickoff 输出重放用的 SQLite：
+
+- 路径 `db_storage_path()/latest_kickoff_task_outputs.db`（与 `memory/` **同级**，不在其内，`:26-27`）；锁名 `sqlite:<realpath>`（`:29`）；`journal_mode=WAL`（`:45`）
+- 表 `latest_kickoff_task_outputs(task_id PK, task_key, expected_output, output JSON, task_index, inputs JSON, was_replayed, timestamp)`（`:48-58`），唯一一处在线加列迁移（缺 `task_key` → `ALTER TABLE`，`:61-70`）
+- `2c24b95ea` 修的是连接泄漏：`with sqlite3.connect(…)` 只 commit 不 close，Windows 上库文件被锁（WinError 32）→ 现外包 `contextlib.closing`（5 处，`:44,101,146,187,228`）
+- `update()` 的 `SET` 是**动态拼列名**（非参数化，源码带 `# nosec # noqa: S608`，`:160`）
+- 生命周期：`TaskOutputStorageHandler` 持有；`crewai reset-memories --kickoff-outputs` 清它
 
 ---
 
 ### 7.3 记忆在 Prompt 中的注入
 
-```markdown
-# 来自过去对话的记忆：
+**注入位置**：不是独立占位符，而是**追加到已格式化的 `task_prompt` 尾部**，整串再填进 `slices.task` 的 `{input}`（`translations/en.json:9`）。因此 **memory 文本在 `{input}` 里面**，任务模板里没有 `memory` 占位符。`formatted_task_instructions`（`en.json:29`）与 memory 无关（结构化输出 converter 用）。
 
+**现行模板原文**（`translations/en.json:10`，键 `slices.memory`；旧文档那份中文译文的**后半句被漏掉了**）：
+
+```text
+# Memories from past conversations:
 {memory}
 
-重要：上述记忆是自动选择的，可能不完整。如果任务涉及计数、列出或求和（例如"多少"、"总计"、"列出所有"），你必须使用 Search memory 工具进行多次不同查询后再回答——不要仅依赖上面显示的记忆。在给出最终计数之前，枚举你找到的每个不同项目。
+IMPORTANT: The memories above are an automatic selection and may be INCOMPLETE. If the task involves counting, listing, or summing items (e.g. 'how many', 'total', 'list all'), you MUST use the Search memory tool with several different queries before answering — do NOT rely solely on the memories shown above. Enumerate each distinct item you find before giving a final count.
 ```
 
-**实际示例**：
-```markdown
-# 来自过去对话的记忆：
+**每条记忆怎么渲染**（`MemoryMatch.format()`，`memory/types.py:92-106`，逐字）：
 
-- 用户偏好 Python 3.11+ 和 uv 作为依赖管理工具
-- 项目使用 pytest 进行测试，要求 90% 以上的覆盖率
-- 上次讨论中提到需要使用 asyncio.gather() 进行并发操作
-
-重要：上述记忆是自动选择的，可能不完整。如果任务涉及计数、列出或求和（例如"多少"、"总计"、"列出所有"），你必须使用 Search memory 工具进行多次不同查询后再回答——不要仅依赖上面显示的记忆。在给出最终计数之前，枚举你找到的每个不同项目。
+```python
+lines = [f"- (score={self.score:.2f}) {self.record.content}"]
+if self.record.categories:  lines.append(f"  categories: {', '.join(self.record.categories)}")
+if self.record.metadata:
+    for key, value in self.record.metadata.items():
+        if value is not None:  lines.append(f"  {key}: {value}")
 ```
+
+即模型看到的是 `- (score=0.80) <内容>` + 缩进的 categories / metadata 行，**不是**旧文档示例里的裸 bullet 列表。
+
+**三条注入路径与 `limit`（各不相同）**：
+
+| 路径 | 代码 | `limit` | 备注 |
+|------|------|---------|------|
+| Task 执行（最常见） | `agent/core.py:803-869`（`_retrieve_memory_context`），由 `_prepare_task_execution` 最后一行调用（`:734`） | **5**（`:835`） | memory 在 **knowledge 之前**（`:1038` → `:1041`）；发 `MemoryRetrievalStarted/Completed/FailedEvent`（`:818-870`）；`HookAborted` 上抛，其他失败降级为无 memory |
+| `Agent.kickoff(messages)` 独立路径 | `agent/core.py:1850` | **20** | recall 文本是**整段历史消息**（`:1824`）；**没有 crew memory 回退**（`_prepare_kickoff` 只取 `self.memory`，`:1730`） |
+| `LiteAgent`（已 deprecated） | `lite_agent.py:616-622` | **10** | 渲染**不带 score**（逐条 `f"- {m.record.content}"`，`:619`）；注入目标是 **system message**（`:623-627`），不是 task prompt。整类 `@deprecated(… removed in v2.0.0)`（`:189`） |
+
+**自动挂的工具**（`tools/memory_tools.py`）：`memory` 解析到就**自动加**，没有 opt-in/opt-out 开关（`crew.py:1709-1711`、`_add_memory_tools` `:1818-1830`）。
+
+| 类 | 模型看到的 name | 入参 schema | 行为 |
+|----|-----------------|-------------|------|
+| `RecallMemoryTool`（`:25-60`） | **`"Search memory"`** | `queries: list[str]`（`:13-23`） | 每个 query `limit=20`、按 `record.id` 去重；无命中返回 `"No relevant memories found."` |
+| `RememberTool`（`:75-101`） | **`"Save to memory"`** | `contents: list[str] \| str`（`:63-72`） | 单条走 `remember()` 同步，返回 `"Saved to memory (scope=…, importance=…)"`；多条走 `remember_many` 后台，返回 `"Saving N items to memory in background."` |
+
+`create_memory_tools()`（`:104-130`）**永远加 Recall**；`memory.read_only` 为真时**不加 Remember**。由于 `MemorySlice.read_only` 默认 `True`（`memory_scope.py:238`），把 crew 挂成 Slice 时模型默认只能检索不能写。
+
+**写入侧不是 prompt 注入，而是任务收尾**：`AgentFinish` 之后同步调用 `_save_to_memory`（`base_agent_executor.py:31-70`；调用点 `agents/agent_executor.py:3209` / `:3302`），跳过条件为 memory 为 None / 无 task / `read_only` / 输出含 `Delegate work to coworker`（避免把委派文本存成记忆）。
+
+---
+
+### 7.4 写这套记忆时的注意事项（源码级）
+
+1. **默认值不对称**：`Crew.memory` 默认 `False`，`Flow` 默认**自动创建** `Memory(root_scope="/flow/…")`（`flow/runtime/__init__.py:893-897`）。内部 Flow（`EncodingFlow`/`RecallFlow`/`AgentExecutor`/`conversation`）都靠 `_skip_auto_memory = True` 阻断（`encoding_flow.py:87`、`recall_flow.py:68`、`agents/agent_executor.py:218`、`agent/conversation.py:50`）。
+2. **`agent.memory` 从不被 crew 赋值**：全仓无 `agent.memory = …`。共享靠**用时回退** `agent.memory or crew._memory`（`crew.py:1709`、`agent/core.py:830-832`、`base_agent_executor.py:36-38`）。层级模式下 manager agent 不带 memory → 回退到 crew。
+3. **`Crew._memory` 是 PrivateAttr**（不进 `model_dump`），但 `Crew.copy()` 显式排除 `"_memory"` 后把实例塞回 `memory`（`crew.py:2248,2289-2290`）→ 副本**共享同一个 Memory 实例**。
+4. **checkpoint 只持久化 memory 配置**，活的 `Memory` 靠 `bind()` 重建（`state/runtime.py:128-138 _backfill_memory_kind`、`crew.py:554-588`）。
+5. **`read_only` 是「部分只读」**：`forget()` / `reset()` 在只读下**仍会删除**（`unified_memory.py:849-860` 无 read_only 检查）。
+6. **naive 时间戳**：`datetime.utcnow()` 遍布 `types.py:47,51,364` 等，`memory/` 内**无 tz-aware 用法**；两后端 `_parse_dt` 把 `"Z"` 换成 `"+00:00"`。若库里出现带偏移的 `created_at`，`compute_composite_score` 的减法会 `TypeError`，且该句不在 try 内（`recall_flow.py:371`）。默认写入路径不触发（存的是 naive isoformat）。
+7. **事件**：`memory/` 里只有 `unified_memory.py` 发事件（9 处）；`MemoryQuery*` / `MemorySave*` 在 `events/types/memory_events.py:23-79`；`MemoryRetrieval*` 由 facade 之外发（`agent/core.py:818,845,1843,1862`）。`MemoryQueryStartedEvent.score_threshold` **恒为 `None`**——门面已无阈值概念。`EncodingFlow`/`RecallFlow` 都 `suppress_flow_events=True`。
+8. **`reset_memories` 的 legacy 兼容**：`long/short/entity/external` 会被归一成 `memory`（`crew.py:2423-2425`）——旧命令仍跑，但语义已是「清整个 LanceDB」。
+9. **`AgentExecutor` 的过时 docstring**：`agents/agent_executor.py:211` 仍写「Provides memory methods (short/long/external term)」，**已不实**（读源码时别被它误导）。
+10. **`recall_oversample_factor` 不可调**（死旋钮）；shallow 与 deep 的过采样也不对称（shallow 不过采样 `:748`，deep ×2 `recall_flow.py:104`）→ 同一 `limit` 下两条路径召回池不同。
 
 ## 8. Skills 系统
 
@@ -3795,7 +3945,7 @@ class RestartFlow(Flow):
 
 | | **用户 Flow（L0）** | **AgentExecutor（L3）** |
 |--|---------------------|-------------------------|
-| **谁写** | 你 | 框架 `experimental/agent_executor.py` |
+| **谁写** | 你 | 框架 `agents/agent_executor.py` |
 | **分支依据** | `self.state`、业务逻辑、外部输入 | `planning_enabled`、`tool_calls`、todo 状态 |
 | **出口事件** | `"deep_crew"`、`"pass"` 等自定义字符串 | `"has_todos"`、`"execute_tool"`、`"replan_now"` 等固定名 |
 | **典型目的** | 选 Crew、选阶段、人工环 | ReAct / Plan-and-Execute 状态机 |
@@ -3848,6 +3998,11 @@ tests/test_flow.py             test_flow_with_router、test_or_listener_re_arms_
 ---
 
 ## 12. Lite Agent（独立 `agent.kickoff()`）
+
+> **先分清两个东西（核查 2026-12-03）**：
+>
+> - **`LiteAgent` 类已弃用**：`@deprecated("LiteAgent is deprecated and will be removed in v2.0.0.", category=FutureWarning)`（`lite_agent.py:189-191`）。新代码不要再 import 它。
+> - **本节讲的 `Agent.kickoff()` 恰是官方给出的替代**——弃用提示原文即 "Use `Agent().kickoff(messages)` instead, which provides the same functionality with additional features like memory and knowledge support"（`lite_agent.py:197-199`）。它返回 `LiteAgentOutput`（`agent/core.py:1952` 签名 `-> LiteAgentOutput | Coroutine[Any, Any, LiteAgentOutput]`），所以「输出类名里还带 Lite」不等于该入口已过时。
 
 不创建 `Crew` 即可运行单 Agent：
 
@@ -3942,8 +4097,8 @@ print(result.raw)  # LiteAgentOutput
 | **Crew 编排** | `crew.py` | `kickoff`、`_execute_tasks`、Process |
 | **Kickoff 准备** | `crews/utils.py` | `prepare_kickoff`、`prepare_task_execution` |
 | **Agent** | `agent/core.py` | `Agent`、`execute_task`、`kickoff` |
-| **AgentExecutor** | `experimental/agent_executor.py` | 默认执行器 Flow 图 |
-| **Legacy Executor** | `agents/crew_agent_executor.py` | deprecated ReAct while |
+| **AgentExecutor** | `agents/agent_executor.py` | 默认执行器 Flow 图 |
+| ~~Legacy Executor~~ | ~~`agents/crew_agent_executor.py`~~ **已删除**（`c661df981` #8192，首个 tag 1.15.29） | 旧 while 循环 ReAct，无对应物 |
 | **Task** | `task.py` | `execute_sync` / `execute_async` |
 | **Process** | `process.py` | `sequential` / `hierarchical` |
 | **用户 Flow** | `flow/flow.py`、`flow/runtime/` | DSL + 引擎 |
@@ -3971,5 +4126,5 @@ print(result.raw)  # LiteAgentOutput
 
 可运行对照：[`examples/crewai-hermes-demo`](../../examples/crewai-hermes-demo/)（Hermes LLM 配置 + phase1 sequential + phase2 hierarchical）。
 
-细节：Prompt（§4）→ Native tool loop（§5.0）→ MCP/Hooks/Checkpoint（§6）→ Memory/Skill 深潜（§7–§8）→ Crew kickoff（§10）→ 用户 Flow（§11）。与 deepagents/Hermes 对比见 OpenHarness `05-plan-mode.md` §13、`04-multi-agent.md`。
+细节：Prompt（§4）→ Native tool loop（§5.0）→ MCP/Hooks/Checkpoint（§6）→ Memory/Skill 深潜（§7–§8）→ Crew kickoff（§10）→ 用户 Flow（§11）。横向对比见本仓库「框架对比」：[_archive/05-plan-mode.md](../框架对比/framework-comparison/_archive/05-plan-mode.md)、[04-multi-agent.md](../框架对比/framework-comparison/04-multi-agent.md)。
 

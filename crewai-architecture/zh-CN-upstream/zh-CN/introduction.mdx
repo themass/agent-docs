@@ -1,0 +1,152 @@
+---
+title: 介绍
+description: 构建协同工作的 AI 智能体团队以解决复杂任务
+icon: handshake
+mode: "wide"
+---
+
+# CrewAI 是什么？
+
+**CrewAI 是用于编排自主 AI 智能体并构建复杂工作流的领先开源框架。**
+
+它通过将 **Crews（智能体团队）** 的协作智能与 **Flows（流程）** 的精确控制相结合，使开发者能够构建生产就绪的多智能体系统。
+
+- **[CrewAI Flows](/en/guides/flows/first-flow)**：你的 AI 应用的骨干。Flows 允许你创建结构化的、事件驱动的工作流，管理工作状态并控制执行流程。它们为你的 AI 智能体提供了工作的脚手架。
+- **[CrewAI Crews](/en/guides/crews/first-crew)**：Flow 中的工作单元。Crews 是由自主智能体组成的团队，协作解决由 Flow 委派给它们的特定任务。
+
+通过我们的社区课程，已有超过 100,000 名开发者获得认证，CrewAI 已成为企业级 AI 自动化的标准。
+
+### 观看：使用编码智能体技能构建 CrewAI 智能体和流程
+
+安装我们的编码智能体技能（Claude Code、Codex 等），快速让你的编码智能体在 CrewAI 中运行。
+
+你可以使用 `npx skills add crewaiinc/skills` 来安装
+
+<iframe src="https://www.loom.com/embed/befb9f68b81f42ad8112bfdd95a780af" frameborder="0" webkitallowfullscreen mozallowfullscreen allowfullscreen style={{width: "100%", height: "400px"}}></iframe>
+
+## CrewAI 架构
+
+CrewAI 的架构旨在平衡自主性与控制力。
+
+### 1. Flows：骨干
+
+<Note>
+  将 Flow 视为你的应用的"管理者"或"流程定义"。它定义了步骤、逻辑以及数据如何在系统中流动。
+</Note>
+
+<Frame caption="CrewAI 框架概览">
+  <img src="/images/flows.png" alt="CrewAI 框架概览" />
+</Frame>
+
+Flows 提供：
+- **状态管理**：在步骤和执行之间持久化数据
+- **事件驱动执行**：基于事件或外部输入触发动作
+- **控制流**：使用条件逻辑、循环和分支
+
+### 2. Crews：智能核心
+
+<Note>
+  Crews 是承担繁重工作的"团队"。在 Flow 中，你可以触发一个 Crew 来解决需要创造力和协作的复杂问题。
+</Note>
+
+<Frame caption="CrewAI 框架概览">
+  <img src="/images/crews.png" alt="CrewAI 框架概览" />
+</Frame>
+
+Crews 提供：
+- **角色扮演智能体**：具有特定目标和工具的专用智能体
+- **自主协作**：智能体共同工作以解决任务
+- **任务委派**：根据智能体能力分配和执行任务
+
+## 它们如何协同工作
+
+1. **Flow** 触发事件或启动流程
+2. **Flow** 管理状态并决定下一步操作
+3. **Flow** 将复杂任务委派给 **Crew**
+4. **Crew** 的智能体协作完成任务
+5. **Crew** 将结果返回给 **Flow**
+6. **Flow** 根据结果继续执行
+
+## 关键特性
+
+<CardGroup cols={2}>
+  <Card title="生产级 Flows" icon="arrow-progress">
+    构建可靠的、有状态的工作流，可处理长时间运行的流程和复杂逻辑
+  </Card>
+  <Card title="自主 Crews" icon="users">
+    部署能够规划、执行和协作以实现高级目标的智能体团队
+  </Card>
+  <Card title="灵活的工具" icon="screwdriver-wrench">
+     将你的智能体连接到任何 API、数据库或本地工具
+  </Card>
+  <Card title="企业级安全" icon="lock">
+    为企业部署的安全性和合规性而设计
+  </Card>
+</CardGroup>
+
+## 何时使用 Crews vs Flows
+
+**简而言之：两者都用。**
+
+对于任何生产就绪的应用，**从 Flow 开始**。
+
+- **使用 Flow** 来定义应用的整体结构、状态和逻辑
+- **在 Flow 步骤中使用 Crew**，当你需要一个智能体团队来执行需要自主性的特定复杂任务时
+
+| 用例 | 架构 |
+| :--- | :--- |
+| **简单自动化** | 带有 Python 任务的单一 Flow |
+| **复杂研究** | Flow 管理状态 -> Crew 执行研究 |
+| **应用后端** | Flow 处理 API 请求 -> Crew 生成内容 -> Flow 保存到数据库 |
+
+## 为什么选择 CrewAI？
+
+- 🧠 **自主运行**：智能体根据其角色和可用工具做出智能决策
+- 📝 **自然交互**：智能体像人类团队成员一样沟通和协作
+- 🛠️ **可扩展设计**：轻松添加新工具、角色和功能
+- 🚀 **生产就绪**：为真实世界应用的可靠性和可扩展性而构建
+- 🔒 **安全优先**：考虑到企业安全要求而设计
+- 💰 **成本效益**：优化以最小化 token 使用和 API 调用
+
+## 准备好开始构建了吗？
+
+<CardGroup cols={2}>
+  <Card
+    title="构建你的第一个 Flow"
+    icon="diagram-project"
+    href="/en/guides/flows/first-flow"
+  >
+    学习如何创建具有精确执行控制的结构化、事件驱动的工作流
+  </Card>
+  <Card
+    title="构建你的第一个 Crew"
+    icon="users-gear"
+    href="/en/guides/crews/first-crew"
+  >
+    逐步教程，创建一个协作的 AI 团队，共同解决复杂问题
+  </Card>
+</CardGroup>
+
+<CardGroup cols={3}>
+  <Card
+    title="安装 CrewAI"
+    icon="wrench"
+    href="/en/installation"
+  >
+    在你的开发环境中开始使用 CrewAI
+  </Card>
+  <Card
+    title="快速开始"
+    icon="bolt"
+    href="en/quickstart"
+  >
+    搭建一个 Flow，运行一个单智能体 crew，端到端生成报告
+  </Card>
+  <Card
+    title="加入社区"
+    icon="comments"
+    href="https://community.crewai.com"
+  >
+    与其他开发者联系，获取帮助，分享你的 CrewAI 经验
+  </Card>
+</CardGroup>

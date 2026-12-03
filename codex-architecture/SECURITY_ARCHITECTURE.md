@@ -2,6 +2,7 @@
 
 > **定位**：用图表讲清 Codex **完整安全模型**——不只「要不要点批准」，还包括 **恶意指令从哪来、如何被约束、即使模型被骗也如何 fail closed**。  
 > **阅读时间**：~25 分钟  
+> **源码基线**：codex `c3bef1e9cc`（核查 2026-12-03）——§8 Guardian 与 §7.2 Windows 沙箱按该 HEAD 重写  
 > **深潜**：[ARCHITECTURE_PART2.md §8–§9](./ARCHITECTURE_PART2.md) · [RUNTIME_PROMPTS.md §5–§7](./RUNTIME_PROMPTS.md)  
 > **循序渐进总览**：[DESIGN_THINKING_SERIES.md](./DESIGN_THINKING_SERIES.md)
 
@@ -349,8 +350,8 @@ flowchart LR
 | OS | 实现要点 |
 |----|----------|
 | macOS | Seatbelt / sandbox-exec |
-| Linux | Landlock + bubblewrap |
-| Windows | 受限用户 + WFP |
+| Linux | Landlock + bubblewrap（+ PID namespace 选项） |
+| Windows | **三后端并存**：`windows-sandbox-rs`（受限用户令牌 + WFP + ACL，历史后端）、`mxc-sandbox`（Microsoft MXC V1 **ProcessContainer**，`SandboxType::WindowsMxc`，`sandboxing/src/manager.rs:633`）、`windows-sandbox-service`（Windows 服务：注册 / 生命周期 / 机器策略 / provisioning） |
 | 远程 | exec-server 侧隔离 |
 
 网络走 **托管代理 + network_approval**；附件类工具的 owner 网络策略 **不可绕过**（直接 Rejected）。
@@ -421,34 +422,65 @@ stateDiagram-v2
 
 ## 8. 审批与 Guardian
 
+**2026-12 现状：Guardian 已是「同步评审 + 异步评分」双形态**，并有 checkpoint / 熔断 / 评分授权。它不再只是「另起 basic 会话读 transcript 出一轮 JSON」。规模感受：`core/src/guardian/` 现有 31 项 / 30 个 `.rs`（B 基线 21 项，A 基线 10 项，其中仅 7 个 `.rs`），另有 4 个独立 crate（`guardian-context/`、`ext/guardian-reviewer/`、`ext/guardian-v2/`、`ext/guardian-v3/`）；A→HEAD 区间 548 个 commit 提到 guardian（2026-08-05→2026-12-03 实测）。
+
 ```mermaid
 flowchart TB
-    ACT["需审批的动作<br/>shell / patch / MCP…"] --> RT{"走 Guardian 路由?"}
+    ACT["需审批的动作<br/>shell / patch / MCP…"] --> RT{"走 Guardian 路由?<br/>Feature::GuardianApproval（默认开）"}
     RT -->|否| UI["客户端审批 UI"]
-    RT -->|是| GR["独立审查会话<br/>transcript = 不可信证据"]
-    GR --> DEC{"Allow / Deny / 超时"}
+    RT -->|是| ASY{"V2 已有新鲜风险分?<br/>async scorer 早于工具启动"}
+    ASY -->|"score < threshold"| FAST["fast decision: approved(low_risk)"]
+    ASY -->|"score ≥ / 缺失 / 过期"| SY["同步评审会话<br/>transcript = 不可信证据<br/>reviewer 自己无 MCP/Skills/Plugins"]
+    SY --> DEC{"Allow / Deny / 超时"}
     DEC -->|Allow| CACHE["会话批准缓存"]
     DEC -->|Deny| DENY["工具失败"]
-    DEC -->|连续 Deny| CB["熔断 InterruptTurn"]
+    DEC -->|连续/窗口内 Deny 超限| CB["熔断 InterruptTurn"]
     UI --> CACHE
+    FAST --> CACHE
     CACHE --> RUN["进入沙箱执行"]
+    SY -.-> CP["checkpoint / fork 历史<br/>RolloutItem::Compacted + SecurityRiskScore"]
 ```
 
-| 路径 | 说明 |
-|------|------|
-| **用户审批** | 弹窗 → 用户确认 → 唤醒挂起的工具 future |
-| **Guardian** | 另起 **basic 会话** 读 transcript，JSON 决策；与主 Turn **隔离** |
-| **熔断** | 单 Turn 连续拒绝 ≥3 次 → 整轮取消 |
+| 路径 | 说明 | 源码锚点 |
+|------|------|----------|
+| **用户审批** | 弹窗 → 用户确认 → 唤醒挂起的工具 future | `Op::ExecApproval` → `resolve_exec_approval` |
+| **Guardian 同步评审** | 起一个 **真正的 `CodexThread` 审查会话**（受最小工具面+只读权限约束），在 `REVIEW_TIMEOUT = 90 s`（`ext/guardian-reviewer/src/lib.rs:95`）内出 `Allow/Deny`，最多 `MAX_REVIEW_ATTEMPTS = 3` | 入口 `core/src/guardian/decision.rs:20/48` → `review.rs:273` → `review_session_setup.rs:400` → `review_session.rs:791 run_sync_verdict` |
+| **Guardian V2 异步评分** | 工具 **启动前**由 tool-lifecycle hook 触发一个 **非 agent** 的原始模型调用（`ResponsesApiRequest`，`tools: None`，`tool_choice: "none"`，模型固定 `gpt-5.6-luna`）产出风险分；审批时先查分，低分直接 fast-approve，高分/缺失/过期回落到同步评审 | `ext/guardian-v2/src/async_scorer/extension.rs:186 on_tool_start` → `observation.rs:54 score_tool`；读分 `approval.rs:228 cached_evidence`（fast path `:393`） |
+| **checkpoint / 恢复** | 评审会话可复用池（`ReviewerPool`，`SessionDisposition{Reusable,Rollback,Discard}`）；fork 历史以合成 `RolloutItem::Compacted` 落盘（含 guardian history / retained context / WorldState / TurnContext） | `core/src/session/guardian_checkpoint.rs:25 guardian_fork_history`；`ext/guardian-reviewer/src/review_state.rs:64 CheckpointRecovery` |
+| **评分授权（防旧分）** | 异步分绑定捕获时的授权快照（权限、settings、环境、revision、model），消费前必须 `is_current()` 重新比对，过期 → `StaleScore` | `core/src/guardian/score_authorization.rs:24 is_current`；`approval.rs:363-373` |
+| **风险分数持久化** | `RolloutItem::SecurityRiskScore`：分数**不进模型上下文、不进 UI 投影**，仅审计 | `protocol/src/security_risk.rs:13`；写入 `ext/guardian-v2/src/async_scorer/classification.rs:468` |
+| **熔断** | 见下表 | `ext/guardian-reviewer/src/circuit_breaker.rs:3-7` |
+
+| 熔断常量（`circuit_breaker.rs:3-7`） | 值 |
+|----------------------------------------|----|
+| `MAX_CONSECUTIVE_GUARDIAN_DENIALS_PER_TURN` | 3 |
+| `MAX_CONSECUTIVE_CYBER_GUARDIAN_DENIALS_PER_TURN` | 1（CyberModel） |
+| `MAX_RECENT_AUTO_REVIEW_DENIALS_PER_TURN` | 10（窗口 50） |
+| `MAX_RECENT_CYBER_AUTO_REVIEW_DENIALS_PER_TURN` | 1 |
+
+feature 状态：`guardian_approval` = **Stable / 默认开**（`features/src/lib.rs:2334-2337`）；`guardianv2` / `guardianv3` = UnderDevelopment / 默认关（`:2418-2434`）。V3 是 message-board 形态的 Guardian（housekeeper 把证据路由到 topic channel，reviewer 订阅看板；`ext/guardian-v3/`），未开时跑 `install_shadow`（`app-server/src/extensions.rs:109-118`）。
 
 ### 8.1 Guardian 为何用「最小工具面」
 
-审查会话 **故意** 不加载 MCP、Skills、Plugins——否则恶意扩展会 **污染审查用 transcript**，让 Guardian 自己也被注入。
+审查会话 **故意** 不加载 MCP、Skills、Plugins——否则恶意扩展会 **污染审查用 transcript**，让 Guardian 自己也被注入。**本节已按 HEAD 专项核查，结论成立**（依据源码控制流 + 现有测试断言，非运行时 trace）（CHANGES_2026-12 §3 #13 的「存疑」是误报：MCP 清空发生在 **另一个 crate**，只 grep `core/` 会漏掉 `core/src/guardian/review_session.rs:215` 的 `mcp_servers.clone()`——它 clone 的是 **已经被清空的 map**，清空在 `ext/guardian-v2/src/sync_reviewer/reviewer_config.rs:36-38` 的 `config.mcp_servers.set(HashMap::new())`，执行顺序在 reuse key 之前）。
 
-| | 普通会话 | Guardian basic 会话 |
-|--|----------|---------------------|
-| MCP 工具 | ✅ | ❌ |
-| Skills / Plugins 注入 | ✅ | ❌ |
-| 可用工具 | 全量 registry | 受管沙箱下最小集 |
+三处**互相独立**的封锁（任何一处单独都足以挡住 MCP）：
+
+| | 普通会话 | Guardian 评审会话 | 证据 |
+|--|----------|-------------------|------|
+| MCP servers | 用户/插件配置的 catalog | **清空**（`set(HashMap::new())`，失败即硬错误） | `ext/guardian-v2/.../reviewer_config.rs:36-38`；断言 `core/src/guardian/tests.rs:3775` |
+| 工具面 | 全量 registry | **正向白名单** `ToolPolicy.allowed_tools = {exec_command, write_stdin, view_image, exec, wait}` + `require_managed_sandbox` + `require_unified_exec`；namespaced（MCP）工具名永远匹配不上 plain 白名单 | `ext/guardian-reviewer/src/settings.rs:44-56`；`ext/extension-api/src/tool_policy.rs:35-41`；注册处每个路径都过 `tool_policy.allows()`（`core/src/tools/registry.rs:567/586/611`、`spec_plan.rs:381`） |
+| Skills / Plugins | 注入 instructions + 扩展工具 | `include_skill_instructions=false`、`Feature::Plugins` 禁用、`memories.use_memories=false`、`include_apps_instructions=false`、`CodexHooks/Collab/MultiAgentV2/WebSearch*` 禁用 | `ext/guardian-v2/.../reviewer_config.rs:18-54`；断言 `core/src/guardian/tests.rs:3782-3783` |
+| 会话隔离 | Inherit | `SessionIsolation::Isolated`：不继承指令 provider 与扩展，**拒绝**安装 host-inherited settings | `ext/guardian-v2/src/sync_reviewer/mod.rs:101`；`core/src/thread_manager.rs:2919-2925` |
+| 权限 | 用户 profile | `intersect_with_read_only()`（兜底 `External{network: Restricted}`）+ `approval_policy = Never`（评审者自己不能再要审批） | 只读 ceiling `ext/guardian-reviewer/src/settings.rs:59-65`；Never `ext/guardian-v2/src/sync_reviewer/reviewer_config.rs:26` |
+| base instructions | preset | **覆写**为 reviewer instructions（`base_instructions_provenance = Custom`），父 `developer_instructions` 置 `None` | `core/src/guardian/reviewer_config.rs:93-102` |
+
+模型可见工具实测只有 3 个：`["exec_command", "write_stdin", "view_image"]`（`core/src/tools/spec_plan_tests.rs:609`）。也就是说 **评审会话保留受管沙箱下的 shell 取证能力，其余一律砍掉**。
+
+两个值得记的边界：
+
+1. **唯一例外**：开 `Feature::GuardianConversationHistoryTools` 时，评审会话获得两个 **host 代理的只读工具** `user_message.search_messages` / `user_message.read_messages`——它们走 **父会话的 live MCP runtime**，不是自己再连一个 server，输出有 token 上限（`guardian_conversation_history_max_output_tokens`，默认 4000）。见 `ext/guardian-v2/src/sync_reviewer/mod.rs:103-131`、`conversation_history.rs:33-36`。
+2. **降级方向**：禁用 feature 用的是 `Constrained` 校验；若某个 feature 被 managed 约束钉死关不掉，会 **记 warning 后保留**（`reviewer_config.rs:70-75`）——即「除非企业策略强制钉住」，这是白名单之外唯一能让扩展存活的通道。
 
 这与 §10「扩展供应链」同一逻辑：**审查环境要比被审环境更干净**。
 

@@ -2,6 +2,7 @@
 
 > **配套**: [DESIGN_THINKING_SERIES.md](./DESIGN_THINKING_SERIES.md) · [CONTEXT_AND_PROJECTION.md](./CONTEXT_AND_PROJECTION.md)  
 > **深潜**: [PART1 §1.2](./ARCHITECTURE_PART1.md#12-分层架构) · [ENTITY_AND_SEQUENCES](./ENTITY_AND_SEQUENCES.md)
+> **源码基线**：DeepTutor `1284116f9`（v1.7.4-1，核查 2026-12-03）  
 
 ---
 
@@ -21,15 +22,21 @@ deeptutor chat
 sequenceDiagram
     participant U as User
     participant CLI as deeptutor_cli
+    participant APP as DeepTutorApp.start_turn<br/>app/service.py:113
+    participant RT as TurnRuntimeManager<br/>（六服务门面）
+    participant TE as TurnEngine
     participant OR as ChatOrchestrator
     participant CAP as ChatCapability
-    participant PL as AgenticChatPipeline
+    participant PL as AgenticLoopPipeline
     participant AL as AgentLoop
     participant LLM as services/llm
     participant ST as SessionStore
 
-    CLI->>ST: ensure_session()
-    CLI->>OR: handle(UnifiedContext)
+    CLI->>APP: run_turn_and_render → start_turn(TurnRequest)
+    APP->>RT: runtime.start_turn(payload)
+    RT->>ST: ensure_session + begin_turn + acquire_turn lease
+    RT->>TE: execute(UnifiedContext)（turns/executor.py:1122）
+    TE->>OR: handle(context)
     OR->>CAP: run(ctx, StreamBus)
     CAP->>PL: pipeline 组装 tools + prompt
     PL->>AL: run()
@@ -39,10 +46,14 @@ sequenceDiagram
     alt 无 tool call
         AL->>AL: finish round
     end
-    AL->>OR: emit_capability_result
-    OR-->>CLI: DONE
-    CLI->>ST: add_message(user+assistant)
+    AL->>OR: emit_capability_result（RESULT）
+    OR-->>RT: DONE
+    RT->>ST: add_message(user + 完整 assistant 答案)
+    RT->>ST: transition_turn(completed)
+    RT-->>CLI: 事件流（NDJSON 或 rich）
 ```
+
+> CLI 也走 TurnRuntime：`deeptutor chat` / `deeptutor run <cap>` 都经 `run_turn_and_render`（`deeptutor_cli/common.py:129`）→ `DeepTutorApp.start_turn`。旧文档「CLI 直调 Orchestrator」不再成立（Orchestrator 只在 `runtime/turn_engine.py:22-28` 被惰性构造）。
 
 ### A.3 UnifiedContext 实例
 
@@ -55,7 +66,8 @@ UnifiedContext(
     enabled_tools=None,      # 未指定 toggles
     knowledge_bases=[],
     language="zh",
-    metadata={"turn_id": "turn_01J..."},
+    runtime=TurnRuntimeContext(turn_id="turn_01J...", workspace=WorkspaceRuntimeContext(...)),
+    extension_state={},
 )
 ```
 
@@ -123,18 +135,22 @@ DONE
 ```json
 {
   "type": "start_turn",
+  "protocol_version": "2.0",
   "session_id": "unified_01J...",
-  "message": "画一个正弦函数的图",
+  "content": "画一个正弦函数的图",
   "capability": "visualize",
   "config": { "render_mode": "svg" }
 }
 ```
 
+字段名是 `content`（不是 `message`），且 **每条命令都必须带 `protocol_version: "2.0"`**（`api/contracts/turn_protocol.py:12`；`unified_ws.py:195` 校验）。
+
 ### C.2 服务端
 
-1. `create_turn(session_id, capability=visualize)`
-2. `orchestrator.handle` → `VisualizeCapability.run`
-3. 每 `StreamEvent` `append_turn_event(turn_id, seq++)`
+1. `begin_turn(...)` + `coordinator.acquire_turn(...)`（租约，带 fencing token）
+2. `TurnEngine.execute` → `ChatOrchestrator.handle` → `VisualizeCapability.run`（`agents/visualize/capability.py:89`；该类经 manifest `visualize.json` 注册，不在 `capabilities/` 下）
+3. 每个 `StreamEvent` 经 `TurnLifecycle._publish_live_event`（seq 在此赋值）→ 批量 `append_turn_events`
+4. visualize 会把本轮内建工具面收窄到 `_VISUALIZE_SAFE_BUILTINS`（`capability.py:77-86`：`rag / kb_files / read_source / read_memory / list_notebook / read_skill / web_fetch / ask_user`），**不放** `exec / write_memory / write_note / cron / github / load_tools`
 
 ### C.3 重连
 
@@ -142,7 +158,7 @@ DONE
 { "type": "subscribe_turn", "turn_id": "turn_01J...", "after_seq": 42 }
 ```
 
-服务端从 `turn_events` 重放 `seq > 42` 的事件。
+服务端 `subscribe_turn(turn_id, after_seq=42)`（`turns/lifecycle.py:382`）从 `turn_events` 重放 `seq > 42`（`get_events`），或从 coordinator journal 读；随后挂 live 队列。若该 turn 已无 live execution，用 `_synthesize_done_event` 补一个终态，前端不会空等。
 
 ### C.4 ask_user 暂停
 
@@ -200,17 +216,17 @@ deeptutor run deep_research "2024 年 RLHF 综述" \
 
 ```mermaid
 flowchart LR
-    OR[Orchestrator] --> DR[DeepResearchCapability]
-    DR --> P1[rephrasing stage]
-    P1 --> P2[decomposing]
-    P2 --> P3[researching loops]
-    P3 --> P4[reporting]
-    P4 --> R[emit_capability_result]
+    OR[ChatOrchestrator] --> DR["DeepResearchCapability<br/>agents/research/capability.py<br/>（manifest research.json）"]
+    DR --> P1["stage rephrasing<br/>_PROTOCOL_REPHRASE"]
+    P1 --> P2["stage decomposing<br/>_PROTOCOL_DECOMPOSE"]
+    P2 --> P3["stage researching<br/>动态队列，每 block 一个<br/>run_agentic_loop(THINK/TOOL/FINISH)"]
+    P3 --> P4["stage reporting<br/>OUTLINE / INTRO / SECTION / CONCLUSION 各自协议"]
+    P4 --> R["emit_capability_result<br/>（pipeline.py:720）"]
 ```
 
-- **不**实例化 `AgentLoop`
-- 各 stage 独立 `BaseAgent` + YAML prompt
-- `StreamEvent.STAGE_START/END` 标记阶段边界
+- **不**实例化 `AgentLoop`；用 `run_agentic_loop` + 十来个 `LabelProtocol`（`agents/research/pipeline.py:154-223`）
+- 各 stage **不是** 各自 `BaseAgent` —— 是同一 loop 的不同协议 + 不同 stage 包装（`stream.stage(...)` `:589/:649`）
+- `StreamEvent.STAGE_START/END` 标记阶段边界；manifest 声明的 stages 就是 `rephrasing / decomposing / researching / reporting`
 - 最终 `RESULT` 常为长报告 Markdown
 
 ### E.3 enabled_tools
@@ -233,6 +249,7 @@ Round 1:
   dispatch → chunks
   messages += assistant(tool_calls) + tool(results)
 
+Round 1 的 commentary 文本（「我先查你的课本」）也进答案，位置在工具卡之前
 Round 2:
   LLM → content: "根据教材，麦克斯韦方程组..."
   finish → emit_capability_result
@@ -241,7 +258,7 @@ Round 2:
 
 ### F.3 metadata
 
-`emit_capability_result` payload：
+`emit_capability_result`（`agents/_shared/capability_result.py:21`；不是 `capabilities/_shared.py`，该文件从未存在）原地把用量并进 payload：`usage.summary()` → `metadata.cost_summary`，`services/llm/metrics.current_usage` 采集器 → `metadata.usage_summary`（Web 页脚读后者，CLI/SDK 仍读 cost_summary）。chat loop 侧的 payload 字段实测见 `agents/loop/agent_loop.py:282-305`：`response / completed / engine / scheduler / rounds / settlement_rounds / tool_steps`（`DEEPTUTOR_CHAT_ENGINE=typescript-native` 时另有 `execution_runtime`）。
 
 ```json
 {
@@ -275,11 +292,15 @@ Round 2:
 
 | 现象 | 检查 |
 |------|------|
-| 工具未出现 | `compose_enabled_tools` + `ToolMountFlags` |
-| WS 无事件 | `turn_events` 表 seq；`subscribe_turn` after_seq |
-| regenerate 失败 | `get_active_turn`；`nothing_to_regenerate` |
-| 历史丢失 | legacy JSON vs SQLite store 是否混用 |
-| 上下文爆炸 | `context_builder` 摘要日志；`context_budget` 读数 |
+| 工具未出现 | `compose_enabled_tools`（`agents/_shared/tool_composition.py:192`）+ `ToolMountFlags`（`:163`）+ 该工具是否在某 manifest 的 `tools` 段里；partner turn 还要看 `builtin_whitelist` 与 `suppressed` |
+| capability 未出现 / 报 Unknown capability | manifest 是否存在且 `contribution_enabled()` 为真；`modules/catalog.py` 的依赖校验是否把它挡掉。Orchestrator 对未知 capability **不抛异常**，而是在 bus 上 `ERROR` + `DONE`（`runtime/orchestrator.py:115-133`） |
+| WS 无事件 | `turn_events` 表 seq；`subscribe_turn` 的 after_seq；多进程时 coordinator journal 是否可用 |
+| regenerate 失败 | `get_active_turn` → `regenerate_busy`；无 user 行 → `nothing_to_regenerate`（`turns/request_preparer.py:1033-1045`） |
+| 答案刷新后少了一段 / 流式看到但正文没有 | 该事件的 `call_kind` 是否在 `ANSWER_BEARING_CALL_KINDS`（`core/trace.py:17`）里，且 `web/lib/stream.ts:23` 是否同步 |
+| 两个进程/标签页同时跑同一 session | `ActiveTurnConflict`（`acquire_turn` 拿不到租约）；`check_active_turn` 看 owner_id |
+| 上下文爆炸 | `context_builder` 摘要日志；`build_context_budget`（`agents/loop/context_budget.py:145`）读数；loop 内 `_guard_context_window` |
+
+> 旧行「legacy JSON vs SQLite store 是否混用」已删：legacy `SessionManager`（JSON）不存在了，现行只有 `SQLiteSessionStore` / `PocketBaseSessionStore` / `SessionStoreProtocol`。
 
 ---
 

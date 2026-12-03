@@ -70,5 +70,6 @@ uv run python examples/mytest/debug_quick.py
 |---|---|
 | [SOURCE_DEEP_DIVE_2026.md](./SOURCE_DEEP_DIVE_2026.md) | 从 `RawAgent.run`、SessionStore、ResponseStream、Workflow Runner、Harness、Hosting 和审批生命周期展开源码级解读；含架构图、类图、时序图、状态图和后端流程图。 |
 | [COVERAGE_AND_CHANGES.md](./COVERAGE_AND_CHANGES.md) | 源码证据索引、原文覆盖矩阵、真实缺口、生产核对表、验证限制与改动总结。 |
+| [CHANGES_2026-12.md](./CHANGES_2026-12.md) | 文档基线（2026-08-05 / 1.21.0）→ 现行上游 `ebcf4db7f`（python-1.22.0）的变更对照与失效点清单：36 项重大变更、42 条失效点（含源码 `file:line` 证据）、哪些章节必须重写、哪些只需换锚点。 |
 
 **推荐新阅读顺序**：先读本页 → [源码深读 §2](./SOURCE_DEEP_DIVE_2026.md#2-全局架构定义状态执行协议) → [§5 审批状态机](./SOURCE_DEEP_DIVE_2026.md#5-tool-loop审批与防重放) → [§9 Hosting 后端](./SOURCE_DEEP_DIVE_2026.md#9-hosting-后端框架不等于-web-服务) → [覆盖矩阵](./COVERAGE_AND_CHANGES.md#3-覆盖矩阵)。

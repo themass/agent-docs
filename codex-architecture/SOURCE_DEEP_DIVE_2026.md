@@ -4,6 +4,8 @@
 >
 > **源码基线**：`/Users/gqli/work/deepagents/codex`，commit `b7ba02f88095cd3c039709157618c03909d47a26`。源码路径省略 `codex-rs/` 前缀，均相对于该仓库的 Rust workspace；文档证据优先于目录名和旧版叙述。
 >
+> **源码基线**：codex `c3bef1e9cc`（核查 2026-12-03）——本次校准只替换已失效段落（见 [CHANGES_2026-12.md](./CHANGES_2026-12.md)），其余段落仍以上述 `b7ba02f8` 基线为准。
+>
 > **标记约定**：`[现有]` 可在当前源码定位；`[推论]` 由多个接口关系推导；`[建议]` 是后续工程方向，不代表已经实现。
 
 ## 目录
@@ -485,7 +487,7 @@ classDiagram
 
 `ExecutedToolCalls` 已有 Direct/Code Mode 共享记录、seen-id 去重、bounded metadata、completeness 标记以及 MCP attribution。当前常量包括 256 个 pending Direct 记录、单 recorder lifetime 1 MiB Direct metadata 保留预算。
 
-`mcp_attribution.rs` 用 connector_id、plugin_id、server_name、tool_name 区分来源，并用 revision/persisted_revision 管理 checkpoint。故“完全缺少工具审计或 MCP identity”是不准确的。
+原 `mcp_attribution.rs` **已在 HEAD 删除**（#62589）：`core/src/tools/executed_tool_calls/` 现只剩 `request_metadata.rs`（`scope_request_metadata*`、`restore_request_metadata`、`attach_to_prompt`）与 `seen_ids.rs`（`SeenIds::observe_call_id` / `observe_runtime_cell_id` 去重）。原句的 connector/plugin/server/tool 来源区分与 revision checkpoint 说法在 HEAD 已无对应文件；「工具审计 / MCP identity」的结论需据此重估。
 
 [推论] best-effort 记录与外部副作用 receipt 的区别是：前者说明系统观察到过调用；后者需要外部系统证明一个不可重复动作已经提交。记录被截断、feature 被关闭或服务重启时，不能用 incomplete 记录宣称 exactly-once。
 

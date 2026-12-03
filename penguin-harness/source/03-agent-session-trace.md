@@ -46,7 +46,7 @@
 
 ### 代码
 
-```1:7:packages/core/src/agent.ts
+```packages/core/src/agent.ts::(文件头) Agent 与 createAgent  L1-8
 /**
  * Agent and the `createAgent` entry point.
  *
@@ -54,10 +54,10 @@
  * if the directory is empty, otherwise loads by agentId.
  * An Agent has exactly one Agent State and can run multiple times; the
  * Workspace is determined when a Session is created.
- */
+ *
 ```
 
-```71:76:packages/core/src/agent.ts
+```packages/core/src/agent.ts::MAX_SUBAGENT_DEPTH  L129-134
 /**
  * Maximum subagent spawn depth. Currently capped at 1 level (a subagent cannot spawn
  * another subagent); the depth mechanism is designed to support multiple levels —
@@ -66,11 +66,25 @@
 const MAX_SUBAGENT_DEPTH = 1;
 ```
 
-```153:157:packages/core/src/agent.ts
+```packages/core/src/agent.ts::createAgent  L500-518
 export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent> {
-  const state = await loadOrInitAgentState(opts);
+  await ensureDataRootLayout(opts.root ?? resolveRoot());
+  const state = await loadAgentState({
+    ...(opts.agentId !== undefined ? { agentId: opts.agentId } : {}),
+    ...(opts.projectId !== undefined ? { projectId: opts.projectId } : {}),
+    ...(opts.root !== undefined ? { root: opts.root } : {}),
+    init: {},
+  });
   const projectConfig = await loadProjectConfig(state.root, state.projectId);
-  return new Agent(state, projectConfig, opts.proxyEnv);
+  return new Agent(
+    state,
+    projectConfig,
+    opts.proxyEnv,
+    opts.controlEnv,
+    opts.pathPrepend,
+    opts.confineSpawn,
+    opts.assembly,
+  );
 }
 ```
 
@@ -99,11 +113,11 @@ Session 对外暴露的核心能力：
 
 | API | 人话 |
 |-----|------|
-| `run` | Goal 或 Task；流式 OmniMessage |
+| `run` | Task；流式 AmspRecord（goal 不是 run 的参数，见下方 Goal 更正） |
 | `ensureReady`（私有） | 首次连 MCP、建 LLM、new ContextEngine |
 | `steer` | 转给引擎；无引擎则 false |
 | `compact` | 转给引擎压缩 |
-| `runGoal` | 外环多 Task |
+| ~~`runGoal`~~ | tip 上不存在（0 命中）：goal 由 `goal` 插件 stop hook 在同一 run 内续轮 |
 | `generateTitle` | 旁路一次性 LLM，不入历史/Trace |
 
 PART1 已引用 `run` / `runTask` / `ensureReady` 头部。这里强调纪律：
@@ -114,32 +128,34 @@ PART1 已引用 `run` / `runTask` / `ensureReady` 头部。这里强调纪律：
 
 ### 代码（复习 run 入口）
 
-```296:320:packages/core/src/session.ts
-  async *run(newMessages: OmniMessage[], opts?: SessionRunOptions): AsyncGenerator<OmniMessage> {
-    if (opts?.goal) {
-      const { goal, ...roundOpts } = opts;
-      yield* this.runGoal(newMessages, goal, roundOpts);
-      return;
+```packages/core/src/session.ts::Session.run  L627-645
+   */
+  async *run(
+    newMessages: AmspRecord[],
+    opts?: SessionRunOptions,
+  ): AsyncGenerator<AmspRecord, RunCutoff | null> {
+    // The sandbox command policy is applied here, at the Human boundary itself: the
+    // injected callback is wrapped so a `deny` hit is refused before the host is ever asked
+    // and an `ask` hit reaches the host with a policy reason, which the host puts to a person
+    // whatever its approval mode — which is what makes the policy outrank every approval
+    // mode. Wrapped once for every Task of this call. A child Session wraps its own forwarded
+    // callback again: that callback is this wrapper, so the child's `ask` hit arrives here
+    // with its reason and is matched once more (see internal/command-policy.ts). With no
+    // callback at all the engine denies everything anyway, so there is nothing to guard.
+    if (opts?.approve) {
+      opts = { ...opts, approve: withCommandPolicy(opts.approve, this.commandPolicy) };
     }
-    yield* this.runTask(newMessages, opts);
-  }
-
-  private async *runTask(
-    newMessages: OmniMessage[],
-    opts?: RunOptions,
-  ): AsyncGenerator<OmniMessage> {
-    if (!this.modelHasVision) newMessages = await this.foldImages(newMessages);
-    if (this.carryOverInput.length > 0) {
-      newMessages = [...this.carryOverInput, ...newMessages];
-      this.carryOverInput = [];
-    }
-    const ready = yield* this.ensureReady(opts?.signal);
+    // Pre-tool-use hooks ride the engine's consult seam (RunOptions.preToolUse): the
+    // engine records their events in stream order and applies the first decision before
+    // the approval callback. One rule is enforced here, where the command policy lives:
 ```
 
-```398:400:packages/core/src/session.ts
-  private async *ensureReady(signal?: AbortSignal): AsyncGenerator<OmniMessage, boolean> {
-    await this.ensureMetaWritten();
+```packages/core/src/session.ts::Session.ensureReady（开头）  L873-877
+  private async *ensureReady(signal?: AbortSignal): AsyncGenerator<AmspRecord, boolean> {
+    if (await this.ensureMetaWritten()) yield this.meta;
     if (this.engine) return true;
+    const records: AmspRecord[] = [];
+    const { queue, result: work } = pumpOpener((emit) => this.bootstrap({ emit }));
 ```
 
 ### 注释
@@ -149,7 +165,7 @@ PART1 已引用 `run` / `runTask` / `ensureReady` 头部。这里强调纪律：
 | 创建 Session 很快 | 引擎尚未构建 |
 | 第一次发消息慢 | MCP connect + 工具发现 |
 | 取消连 MCP | 返回 false；输入进 carryOver；分析页仍可见中断 |
-| Goal | 外环；内环仍 `runTask` → 引擎 |
+| Goal | `goal` 插件的 stop hook；内环仍走引擎（core 不认 goal） |
 
 ### 本节小结
 
@@ -161,7 +177,7 @@ PART1 已引用 `run` / `runTask` / `ensureReady` 头部。这里强调纪律：
 
 ### 白话（对齐 sessions-and-traces）
 
-Trace 是 append-only JSONL，每行一个 OmniMessage 信封。
+Trace 是 append-only JSONL，每行一个 AmspRecord 信封。
 
 **写入：**
 
@@ -176,7 +192,7 @@ Trace 是 append-only JSONL，每行一个 OmniMessage 信封。
 
 ### 代码
 
-```1:17:packages/core/src/trace/writer.ts
+```packages/core/src/trace/writer.ts::(文件头) append-only  L1-18
 /**
  * Trace writer — append-only JSON Lines.
  *
@@ -197,16 +213,8 @@ Trace 是 append-only JSONL，每行一个 OmniMessage 信封。
  */
 ```
 
-```151:175:packages/core/src/trace/writer.ts
-  /**
-   * Appends one message. Only written if it's a recordable message; streaming `partial_*` is
-   * skipped. The first write to the current file `mkdir -p`s the date directory and probes a
-   * pre-existing file for a crash-torn tail (see `probeTornTail`).
-   *
-   * The append is serialized on the instance chain, so the record lands as one uninterrupted
-   * JSONL line even when other writes (or a rotation) are submitted concurrently; ...
-   */
-  async write(msg: OmniMessage): Promise<void> {
+```packages/core/src/trace/writer.ts::Writer.write  L157-170
+  async write(msg: AmspRecord): Promise<void> {
     if (!isRecordable(msg)) return;
     return this.enqueue(async () => {
       const path = this.currentPath();
@@ -217,7 +225,7 @@ Trace 是 append-only JSONL，每行一个 OmniMessage 信封。
       }
       const record = `${JSON.stringify(msg)}\n`;
       await this.appendRecord(path, this.tornTail ? `\n${record}` : record);
-      this.tornTail = false;
+      this.tornTail = false; // the record (and any heal prefix) fully reached the file
     });
   }
 ```
@@ -272,7 +280,7 @@ resume 不是「读 SQLite 会话表」。迁移/备份务必带上 traces；压
 ```text
 ① 用户话
    Human → session.run → ensureReady? → ContextEngine.run
-        → 流式 OmniMessage → CLI/SSE
+→ 流式 AmspRecord → CLI/SSE
         → Writer.append（完整消息/事件）
 
 ② 工具
@@ -303,7 +311,7 @@ flowchart LR
 
 ### 本节小结
 
-三条路径共享 OmniMessage 与 Trace；不存在「UI 一条历史、引擎另一条历史」。
+三条路径共享 AmspRecord 与 Trace；不存在「UI 一条历史、引擎另一条历史」。
 
 ---
 
@@ -314,7 +322,7 @@ flowchart LR
 | 第一次 run 很慢 | MCP `mcp_connect_*`；bootstrap 是否反复 abort |
 | 恢复丢消息 | 是否读了最大 index；残行/坏行；压缩后是否应从 summary 起 |
 | 子 Agent「父 Trace 里没有正文」 | 预期：只有指针；正文在子 Session Trace |
-| Goal 不停 | GOAL 文件状态 / 预算；不是 runTurn 死循环必然 |
+| Goal 不停 | `GOAL.json` 状态 / 预算 / `MAX_ROUNDS`；不是 runTurn 死循环必然 |
 | `/model` 后历史没了 | 预期：新 Session 不注入旧历史；按 `[model_switch_from]` 路径自读 |
 | 标题不对 | `generateTitle` 旁路；标题素材冻结时机在首个含用户文本的 Task |
 
@@ -327,7 +335,7 @@ flowchart LR
 ## 本章总结
 
 1. **`createAgent` 管文件态**；`createSession` 定 Workspace 与模型；引擎在首次 `ensureReady` 才出现。  
-2. **Session API** 把 Goal、steer、compact、标题旁路拢在门面；ReAct 细节在 ContextEngine。  
+2. **Session API** 把 steer、compact、标题旁路拢在门面（**不含 Goal**——那是插件 hook）；ReAct 细节在 ContextEngine。
 3. **Writer**：append-only、跳过 partial_*、串行单次 write、可 rotate；**resume 只信 JSONL**。  
 4. **三条路径**（用户话 / 工具 / 恢复）咬合在同一信封与同一 Trace 真源上。  
 

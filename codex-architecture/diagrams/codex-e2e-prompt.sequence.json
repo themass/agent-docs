@@ -24,7 +24,7 @@
     { "from": 445, "to": 520, "label": "完成" }
   ],
   "messages": [
-    { "from": "ui", "to": "ct", "y": 170, "label": "submit(Op::TurnInput)" },
+    { "from": "ui", "to": "ct", "y": 170, "label": "submit(SubmissionOp::TurnInput)" },
     { "from": "ct", "to": "sl", "y": 198, "label": "tx_sub", "variant": "emphasis" },
     { "from": "sl", "to": "ti", "y": 226, "label": "Start" },
     { "from": "ti", "to": "rk", "y": 254, "label": "spawn_task", "variant": "emphasis" },

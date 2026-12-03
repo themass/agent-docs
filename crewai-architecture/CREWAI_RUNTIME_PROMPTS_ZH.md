@@ -197,45 +197,102 @@ Current Task: Analyze the sales data and identify trends
 
 ## 4. 带记忆的 Prompt
 
+> 按 crewAI `1.15.39-1-g83d7407aa` 校准（2026-12-03）。`file:line` 相对 `crewAI/lib/crewai/src/crewai/`。
+> 旧版这节给的中文译文**不是源码里的文本**——现行模板只有英文一份（`translations/en.json`），且旧译文漏掉了后半句的一部分。下面按原文重列。
+
 ### 4.1 记忆注入模板
 
-```markdown
-# 来自过去对话的记忆：
+模板只有一份，取自 i18n 键 `slices.memory`（`translations/en.json:10`）：
 
+```text
+# Memories from past conversations:
 {memory}
 
-重要：上述记忆是自动选择的，可能不完整。如果任务涉及计数、列出或求和（例如"多少"、"总计"、"列出所有"），你必须使用 Search memory 工具进行多次不同查询后再回答——不要仅依赖上面显示的记忆。在给出最终计数之前，枚举你找到的每个不同项目。
+IMPORTANT: The memories above are an automatic selection and may be INCOMPLETE. If the task involves counting, listing, or summing items (e.g. 'how many', 'total', 'list all'), you MUST use the Search memory tool with several different queries before answering — do NOT rely solely on the memories shown above. Enumerate each distinct item you find before giving a final count.
 ```
+
+**注入机制**（`agent/core.py:803-870` `_retrieve_memory_context`，由 `_prepare_task_execution` 最后一行调用 `:734`）——注意它是**追加到 `task_prompt` 尾部**，不是填进某个占位符：
+
+```python
+unified_memory = getattr(self, "memory", None) or (          # :830-831  agent.memory 回退 crew._memory
+    getattr(self.crew, "_memory", None) if self.crew else None)
+query = task.description                                      # :834
+matches = unified_memory.recall(query, limit=5)               # :835
+if matches:
+    memory = "Relevant memories:\n" + "\n".join(            # :836-839
+        m.format() for m in matches)
+if memory.strip() != "":
+    task_prompt += I18N_DEFAULT.slice("memory").format(memory=memory)   # :840-841
+```
+
+之后这个 `task_prompt` 才被填进 `slices.task` 的 `{input}`（`en.json:9`）→ **memory 文本位于 `{input}` 内部**，任务模板里并没有 `memory` 占位符。顺序上 memory 在 Knowledge 之前（`:1038 → :1041`），所以最终 prompt 里是「记忆块 → 知识块」。
+
+**每条记忆怎么渲染**（`MemoryMatch.format()`，`memory/types.py:92-106`，逐字）：
+
+```python
+lines = [f"- (score={self.score:.2f}) {self.record.content}"]
+if self.record.categories:  lines.append(f"  categories: {', '.join(self.record.categories)}")
+if self.record.metadata:
+    for key, value in self.record.metadata.items():
+        if value is not None:  lines.append(f"  {key}: {value}")
+```
+
+即模型看到的是带 `(score=…)` 前缀和缩进 categories/metadata 的条目，**不是**裸 bullet 列表（旧示例里没有 score，已不符）。
+
+**`limit` 按路径不同**：
+
+| 路径 | 位置 | `limit` |
+|------|------|---------|
+| Task 执行（最常见） | `agent/core.py:835` | **5** |
+| `Agent.kickoff(messages)` 独立路径 | `agent/core.py:1850` | **20**（recall 文本是整段历史消息 `:1824`；此处**没有** crew memory 回退） |
+| 模型主动调 `Search memory` 工具 | `tools/memory_tools.py:28-60` | 每个 query **20** |
+| `Flow.recall()` | `flow/runtime/__init__.py:1005-1021` | 用户传，无默认注入 |
+
+失败语义：发 `MemoryRetrievalStartedEvent` / `CompletedEvent` / `FailedEvent`（`:818-870`）；**`HookAborted` 上抛终止任务，其它异常降级为「无记忆」**。
 
 ### 4.2 实际运行示例
 
-**生成的完整 Prompt**：
+**生成的完整 Prompt**（`slices.role_playing` + `slices.tools` + `slices.task` 拼装，memory 在 `{input}` 里；下面工具名与 score 值是示意，结构与换行按源码）：
+
 ```markdown
-你是 Senior Research Analyst。你是一位经验丰富的研究分析师，擅长识别新兴趋势。
-你的个人目标是：Uncover cutting-edge developments in AI
+You are Senior Research Analyst. 你是一位经验丰富的研究分析师，擅长识别新兴趋势。
+Your personal goal is: Uncover cutting-edge developments in AI
 
-你只能使用以下工具，永远不要编造未列出的工具：
+You ONLY have access to the following tools, and should NEVER make up tools that are not listed here:
 
+- Search memory: Search memory
+- Save to memory: Save to memory
 - search_web: Search the web for information
-- read_file: Read content from a file
 
-重要：在你的响应中使用以下格式：
+IMPORTANT: Use the following format in your response:
 ...
 
-# 来自过去对话的记忆：
-
-- 用户偏好 Python 3.11+ 和 uv 作为依赖管理工具
-- 项目使用 pytest 进行测试，要求 90% 以上的覆盖率
-- 上次讨论中提到需要使用 asyncio.gather() 进行并发操作
-
-重要：上述记忆是自动选择的，可能不完整。如果任务涉及计数、列出或求和（例如"多少"、"总计"、"列出所有"），你必须使用 Search memory 工具进行多次不同查询后再回答——不要仅依赖上面显示的记忆。在给出最终计数之前，枚举你找到的每个不同项目。
-
 Current Task: Research the latest developments in large language models
+
+# Memories from past conversations:
+Relevant memories:
+- (score=0.83) 用户偏好 Python 3.11+ 和 uv 作为依赖管理工具
+  categories: preferences, tooling
+  session: 2026-11-18
+- (score=0.71) 项目使用 pytest 进行测试，要求 90% 以上的覆盖率
+  categories: testing
+- (score=0.66) 上次讨论中提到需要使用 asyncio.gather() 进行并发操作
+  categories: codebase
+
+IMPORTANT: The memories above are an automatic selection and may be INCOMPLETE. If the task involves counting, listing, or summing items (e.g. 'how many', 'total', 'list all'), you MUST use the Search memory tool with several different queries before answering — do NOT rely solely on the memories shown above. Enumerate each distinct item you find before giving a final count.
 
 Begin! This is VERY important to you, use the tools available and give your best Final Answer, your job depends on it!
 
 Thought:
 ```
+
+三点与旧示例的差异：
+
+1. **score 一定出现**，且来自 composite 分数（`0.5·semantic + 0.3·0.5^(age/30d) + 0.2·importance`，`memory/types.py:345-380`）——不是原始余弦相似度。
+2. 默认只有 **5 条**（不是任意条数），且 `recall()` 默认 `depth="deep"` 走 `RecallFlow`。
+3. `Search memory` / `Save to memory` 是**自动挂上的工具**（只要 memory 解析到；`read_only` 时只挂 Recall，`tools/memory_tools.py:104-130`），旧示例的工具列表里没有它们。
+
+写入侧**不是** prompt 注入：`AgentFinish` 之后由 `_save_to_memory()` 调 `extract_memories()` 提炼再 `remember_many()`（`agents/agent_builder/base_agent_executor.py:31-70`，调用点 `agents/agent_executor.py:3209`、`:3302`）。
 
 ---
 

@@ -124,6 +124,8 @@ const args = validateToolArguments(tool, { ...toolCall, ...final });
 
 ## 5. main 的未发布变化
 
+> **版本边界（2026-12-03）**：本节写于 2026-10-17，当时这些还是 main 未发布改动。**下表四行现已全部发布**，都不再属于「未发布」——前三行是 **v1.4.0**（durable CHANGELOG [1.4.0]：`settings.compaction.modelOverrides` 按 `"provider/modelId"` 逐模型设阈值；`ToolControl.terminate` 由 `true` 放宽为 `boolean`，`false` 不结束 run。coding-agent CHANGELOG [1.4.0]：摘要不再另设输出上限，改用模型输出上限），第四行也是 **v1.4.0**（ai CHANGELOG [1.4.0] Fixed：**只有空白字符**的工具输出改用与空输出相同的占位，因部分 Provider 对空白工具内容返 400）。官方已发布到 **v1.7.0**（tag commit `fb0fe823539f6d04850f6e34748c01f01f212e1f`）；v1.4–v1.7 的完整断代见 [CHANGES_v1.3_to_v1.7.md](./CHANGES_v1.3_to_v1.7.md)。本节保留原表，是为了记录「当时哪些结论还不能写进 v1.3.0 基线」，不要再当现状读。
+
 以下来自核验时 `698a2d2…` 相对于 v1.3.0 的源码差异，**不写成已发布 API**：
 
 | 位置 | main 的变化 | 阅读 v1.3.0 时注意 |

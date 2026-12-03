@@ -1,23 +1,26 @@
 # Agent 抽象与多 Agent（build / plan / task）
 
-> **源码锚点**：`packages/schema/src/agent.ts` · `packages/core/src/agent.ts` · `packages/core/src/plugin/agent.ts` · `packages/core/src/config/plugin/agent.ts` · `packages/opencode/src/tool/task.ts`  
-> **合并稿中的旧版 multi-agent 分卷已废弃**；下文按当前 V2 实现整理。
+> **源码基线**：opencode `b6eedbdcc2`（`vscode-v1.0.1-19`，核查 2026-12-03）  
+> **源码锚点（符号式；少量行号均为基线实测）**：`packages/schema/src/agent.ts::Info` · `packages/core/src/agent.ts` · `packages/core/src/plugin/agent.ts` · `packages/core/src/plugin/plan.ts` · `packages/core/src/config/plugin/agent.ts` · `packages/core/src/tool/plugin/subagent.ts`  
+> **标题里的 `task` 是旧稿名**：`task` 工具、`packages/opencode/src/tool/task.ts` 在 tip 与基线均 0 命中；现行同位符号是 **`subagent`**。旧版「分卷原文：multi-agent.md」已废弃；下文按基线 V2 实现整理。
 
 ---
 
 ## 1. 一句话：Agent 不是「另一个进程里的 LLM」
 
-OpenCode 只有 **一套 Session 执行引擎**（Drain + `runTurnAttempt` + ToolRegistry）。所谓 Agent 是 **同一引擎上的配置切片**：
+OpenCode 只有 **一套 Session 执行引擎**（Drain → `runStep`/`SessionStep.attempt` → `Tool.snapshot`）。所谓 Agent 是 **同一引擎上的配置切片**：
 
 ```text
-Agent Profile = id + mode + system + permissions + model/steps
+Agent Profile = id + name + mode + system/instructions + permissions + model/steps
                     ↓
-         ToolRegistry.materialize(permissions)  → 可见工具集
+   SessionContext.select → agents.select(session.agent)
                     ↓
-         llm.stream(...)                         → 同一 Provider Turn 管线
+   Permission.Policy.fromRules(agent.permissions) → Tool.snapshot(policy, options)  → 可见工具集
+                    ↓
+   runStep → SessionStep.attempt → llm.stream(...)                                  → 同一 Step 管线
 ```
 
-**不是** MetaGPT 里独立 Role 对象，也 **没有** 单独的 `ManagerAgent` 类。
+**不是** MetaGPT 里独立 Role 对象，也 **没有** 单独的 `ManagerAgent` 类。切换 Agent 不换引擎，只换「下一次 Step 用哪套 system/instructions、哪些工具、哪些权限」。
 
 ---
 
@@ -25,56 +28,88 @@ Agent Profile = id + mode + system + permissions + model/steps
 
 ### 2.1 契约层：`AgentV2.Info`（Schema）
 
-```20:31:opencode/packages/schema/src/agent.ts
+> 标题里的 `AgentV2` 是旧稿名：`AgentV2` 符号 0 命中。现行是 `Agent`（`packages/schema/src/agent.ts` 导出命名空间，`core/src/agent.ts` re-export）。
+
+现行字段（摘自 `packages/schema/src/agent.ts::Info`，与 tip 逐字对照）：
+
+```ts
 export const Info = Schema.Struct({
   id: ID,
+  name: Name,
   model: Model.Ref.pipe(optional),
   request: Provider.Request,
   system: Schema.String.pipe(optional),
+  /**
+   * Added to the default prompt while the agent is selected, without replacing it like `system`. A string is
+   * introduced as this agent's instructions, and core tells the model when they stop applying. `{ selected, unselected }`
+   * sends both texts exactly as written: `selected` while the agent is selected, `unselected` once when the session
+   * switches away.
+   */
+  instructions: Schema.Union([Schema.String, Schema.Struct({ selected: Schema.String, unselected: Schema.String })]).pipe(optional),
   description: Schema.String.pipe(optional),
   mode: Schema.Literals(["subagent", "primary", "all"]),
   hidden: Schema.Boolean,
   color: Color.pipe(optional),
   steps: PositiveInt.pipe(optional),
   permissions: Permission.Ruleset,
-})
+}).annotate({ identifier: "Agent.Info" })
 ```
 
 | 字段 | 含义 |
 |------|------|
 | `id` | 稳定标识，如 `build`、`plan`、`explore` |
-| `mode` | `primary`：可作会话主 Agent；`subagent`：仅被 `task` 或特殊流程选用；`all`：配置默认 |
-| `system` | 追加/覆盖系统说明（探索 Agent 有专用 PROMPT） |
-| `permissions` | **Ruleset**：决定工具是否注册、执行前是否 `ask` |
-| `steps` | 可选，限制该 Agent 连续 provider-step 上限 |
+| `name` | 显示名（**新增字段**，旧稿没有）；`Agent.Info.default(id)` 兜底为 id 本身 |
+| `mode` | `primary`：可作会话主 Agent；`subagent`：只能被 `subagent` 工具选用；`all`：配置默认 |
+| `system` | 替换默认系统提示（`explore`/`title`/`summary` 有专用 PROMPT） |
+| `instructions` | **追加**而非替换：字符串 = 该 Agent 的指令引入；`{selected, unselected}` = 选中时发 `selected`、切走时发一次 `unselected`（Plan 模式机制核心） |
+| `permissions` | **Ruleset**：决定工具是否进入 `Tool.snapshot`、执行前是否 `ask` |
+| `steps` | 可选，限制该 Agent 连续 Step 上限（到达后注入 `MAX_STEPS_PROMPT` + `toolChoice:"none"`） |
 | `hidden` | UI 不展示（`compaction`、`title`、`summary`） |
+
+未选中时的兜底 Profile 见 `Agent.Info.default(id)`：`mode:"primary"`、`action:"*"` allow、`read *.env` ask。
 
 ### 2.2 运行时注册表：`AgentV2.Service`
 
-```22:41:opencode/packages/core/src/agent.ts
+> 现行导出是 `Agent.Service`（`packages/core/src/agent.ts`，tag **`@opencode/Agent`**，Location 级节点 `makeLocationNode`）。
+
+```ts
+export const defaultID = ID.make("build")
+
 type Data = {
   agents: Map<ID, Types.DeepMutable<Info>>
   default?: ID
 }
 
-export interface Interface extends State.Transformable<Draft> {
+export type Editor = {
+  list: () => readonly Types.DeepMutable<Info>[]
+  get: (id: ID) => Types.DeepMutable<Info> | undefined
+  default: (id: ID | undefined) => void
+  update: (id: ID, fn: (agent: Types.DeepMutable<Info>) => void) => void
+  remove: (id: ID) => void
+}
+
+export interface Interface extends State.Transformable<Editor> {
   readonly get: (id: ID) => Effect.Effect<Info | undefined>
-  readonly default: () => Effect.Effect<Info | undefined>
   readonly resolve: (id?: ID | string) => Effect.Effect<Info | undefined>
-  readonly select: (id?: ID | string) => Effect.Effect<Selection>
-  readonly all: () => Effect.Effect<Info[]>
+  readonly select: (id?: ID) => Effect.Effect<Selection>
+  readonly list: () => Effect.Effect<Info[]>
 }
 ```
 
-- **Location 级** 内存表（随 Config / Plugin reload 刷新）。
-- `select()`：`session.agent` 有值则用该 id，否则用 default（通常 `build`）。
-- `selectable()`：**`subagent` 与 `hidden` 不能作为用户默认主 Agent**。
+- 旧稿写的 `default()` 与 `all()` **已不存在**（0 命中）：默认值改由模块常量 `defaultID` + 内部 `selectedDefault(data)` 提供；全量清单是 `list()`。
+- **Location 级** 内存表（随 Config / Plugin `transform` 刷新，变更广播 `Agent.Event.Updated`）。
+- `select(id?)`：有 id 用该 id（`Selection = {id, info}`，info 可能 `undefined`）；无 id 走 `selectedDefault`。
+- `selectable()`（文件内私有函数，**不是** API）：`mode !== "subagent" && !hidden` 才能当默认主 Agent；`selectedDefault` 依次尝试 `data.default` → `defaultID`(`build`) → 第一个 selectable。
+- `editor.update(id, fn)` 若 id 不存在会先 `Info.default(id)` 建骨架，所以插件只 push 差异。
 
 ### 2.3 会话上挂的是「当前 Agent id」，不是 Execution 里的 Map
 
-```51:56:opencode/packages/core/src/session/sql.ts
-    permission: text({ mode: "json" }).$type<PermissionV1.Ruleset>(),
-    agent: text(),
+`session_v2` 表列（`packages/core/src/session/sql.ts::SessionTable`，表名 **`"session_v2"`**）：
+
+```ts
+    revert: text({ mode: "json" }).$type<Session.Revert | RevertV1>(),
+    permission: text({ mode: "json" }).$type<Permission.Ruleset>(),
+    agent: text().$type<Agent.ID>(),
     model: text({ mode: "json" }).$type<{
       id: string
       providerID: string
@@ -82,98 +117,129 @@ export interface Interface extends State.Transformable<Draft> {
     }>(),
 ```
 
-切换 Agent → 发 `session.next.agent.switched` → Projector 写 `session.agent`：
+切换 Agent → 发 `SessionEvent.AgentSelected`（wire type **`session.agent.selected`**）→ Projector 写回 `session_v2.agent`（`session/projector.ts` 的 `case SessionEvent.AgentSelected.type`）。旧稿的 `session.next.agent.switched` / `SessionEvent.AgentSwitched` 在 tip 与基线均 0 命中。
 
-```329:335:opencode/packages/core/src/session/projector.ts
-    yield* events.project(SessionEvent.AgentSwitched, (event) =>
-      db
-        .update(SessionTable)
-        .set({ agent: event.data.agent, time_updated: DateTime.toEpochMillis(event.data.timestamp) })
-        .where(eq(SessionTable.id, event.data.sessionID))
+`Session.switchAgent` 只做两件事：若已有值相同则 no-op；否则 publish 事件（不直接写库）：
+
+```ts
+  const switchAgent = Effect.fn("Session.switchAgent")(function* (
+    sessionID: SessionSchema.ID,
+    input: { agent: Agent.ID },
+  ) => {
+    const session = yield* get(sessionID)
+    // Without a stored agent the Session runs as its Location's default, which its last step records.
+    const current =
+      session.agent ?? (yield* store.lastAssistantAfter({ sessionID }).pipe(Effect.orElseSucceed(() => undefined)))?.agent
+    if (current === input.agent) return
+    yield* bus.publish(SessionEvent.AgentSelected, { sessionID, agent: input.agent, previous: session.agent })
+  })
 ```
 
-下一轮 `runTurnAttempt` 读库：
+下一次 Step 才读库装配（`session/runner/llm.ts::prepareContext` → `session/context.ts::select`）：
 
-```182:203:opencode/packages/core/src/session/runner/llm.ts
-      const agent = yield* agents.select(session.agent)
-      const initialized = yield* SessionContextEpoch.initialize(db, loadSystemContext(agent), session.id)
-      // ...
-      const toolMaterialization = isLastStep ? undefined : yield* tools.materialize(agent.info?.permissions)
+```ts
+    const select = Effect.fn("SessionContext.select")(function* (session: SessionSchema.Info) {
+      const agents = yield* Agent.Service
+      const registry = yield* Tool.Service
+      ...
+      const selection = yield* agents.select(session.agent)
+      const policy = Permission.Policy.fromRules(selection.info?.permissions ?? [])
+      ...
+      const tools = yield* registry.snapshot(policy, { ... })
 ```
+
+（旧稿片段里的 `SessionContextEpoch.initialize(...)` 与 `tools.materialize(...)` 都不存在。）
 
 ### 2.4 Agent 包含哪些「动作」？
 
 | 动作 | 谁触发 | 效果 |
 |------|--------|------|
-| **注册 / 合并 Profile** | 内置 `agent` 插件 + `config-agent` 插件 | `ctx.agent.transform(draft => draft.update(...))` |
-| **选择 Agent** | API / TUI / `plan_exit` 确认后改 session | `AgentSwitched` 事件 |
-| **物化工具** | 每次 `runTurnAttempt` | `tools.materialize(permissions)` |
-| **权限门** | 工具执行前 | `permission` action（含 `task`、`plan_enter`、`plan_exit`） |
-| **子 Session 委派** | `task` 工具 | `sessions.create({ parentID, agent: subagent.name })` |
+| **注册 / 合并 Profile** | 内置 `opencode.agent`、`opencode.plan`、`opencode.config.agent` | `ctx.agent.transform(editor => editor.update(id, …))` |
+| **选择 Agent** | API / TUI / `subagent` 续跑切换 | `SessionEvent.AgentSelected` → 写 `session_v2.agent` |
+| **装配工具集** | 每次 `prepareContext` | `Tool.snapshot(policy, options)`（旧名 `materialize` 已无） |
+| **权限门** | 工具执行前 | `Permission` action（含 `subagent`、`shell`、`edit`、`question`…） |
+| **子 Session 委派** | `subagent` 工具 | `sessions.create({ parentID, title: description, agent: agent.id, model })` |
 
-**不存在**（当前 Core）文档旧稿里的 `agent_create` / `agent_list` **工具**；`agent_list` 仅是 TUI 快捷键绑定。
+**不存在**（tip 与基线均 0 命中）：`agent_create` / `agent_list` / `agent_switch` 这类 **Core 工具**。TUI 里的 agent 切换是客户端快捷键 + `session.switchAgent`，不是工具。
 
 ---
 
 ## 3. 内置 Agent 从哪来？
 
-两层叠加：
+两层叠加（都通过同一个 registry 的 `transform`）：
 
-1. **`plugin/agent.ts`（Core）** — 写入默认 `build` / `plan` / `general` / `explore` / 隐藏 Agent 的 `system` + `permissions`。
-2. **`config/plugin/agent.ts`** — 扫描配置目录 markdown，解析 frontmatter 合并进同一注册表。
+1. **`packages/core/src/plugin/agent.ts`**（插件 id **`opencode.agent`**，共 119 行）— 种子化 `build`(=`Agent.defaultID`) / `general` / `explore` / `compaction` / `title` / `summary` 的 `name`、`description`、`system`、`permissions`。**该文件里没有 `plan` 块**（旧稿说它在 `plugin/agent.ts:133-149` —— 该文件只有 119 行）。
+2. **`packages/core/src/plugin/plan.ts`**（插件 id **`opencode.plan`**）— 单独补 `plan` Profile 与越界 edit 的错误改写。
+3. **`packages/core/src/config/plugin/agent.ts`**（插件 id **`opencode.config.agent`**，共 195 行；旧 id `config-agent` 0 命中）— 扫描配置目录 markdown，解析 frontmatter 合并进同一注册表。
 
-```46:48:opencode/packages/core/src/config/plugin/agent.ts
-export const Plugin = define({
-  id: "config-agent",
-  effect: Effect.fn(function* (ctx) {
-```
-
-发现规则（节选）：
-
-```20:23:opencode/packages/core/src/config/plugin/agent.ts
+```ts
 const legacySources = [
   { pattern: "{agent,agents}/**/*.md", primary: false },
   { pattern: "{mode,modes}/*.md", primary: true },
 ] as const
+// Keep in sync with the legacySources patterns and the name-strip regex in decode.
+const sourceDirectories = ["agent", "agents", "mode", "modes"] as const
 ```
 
-`packages/opencode/src/agent/agent.ts` 仍保留 **V1 风格** 的 `build`/`plan`/… 定义（PermissionV1），与 Core V2 路径并行；新 Session 主线以 **Core `AgentV2` + `plugin/agent.ts`** 为准。
+该插件还负责 V1 兼容：`ConfigAgentV1.Info` + `ConfigMigrateV1`（`nativeKeys = ["permissions","request","system","disabled"]` 用来判定文件是 V2 还是 V1 写法）。
+
+`packages/opencode/src/agent/agent.ts` 的 V1 风格定义 **已随包删除**（`44b6938b2a`「removed packages/opencode」）；V1 兼容层现在只在 **`packages/core/src/v1/`**（如 `v1/config/migrate.ts:31` 把旧权限 action `task` 映射成 `subagent`）。
 
 ### 3.1 内置 Profile 对照表
 
-| id | mode | 用户可见 | 职责摘要 |
-|----|------|----------|----------|
-| `build` | primary | 是 | 默认实现 Agent；允许 `plan_enter`、用户问答 |
-| `plan` | primary | 是 | 规划：默认 deny `edit`；仅允许 `.opencode/plans/*.md` 与 data plans 路径 |
-| `general` | subagent | 否（作 worker） | 通用子任务；deny `todowrite` |
-| `explore` | subagent | 否 | 只读搜索（grep/glob/read/web…） |
-| `compaction` | primary | hidden | 压缩摘要专用 |
-| `title` / `summary` | primary | hidden | 会话标题 / PR 式摘要 |
+| id | mode | 用户可见 | 职责摘要 | 锚点 |
+|----|------|----------|----------|------|
+| `build` | primary | 是 | 默认实现 Agent（`Agent.defaultID`）；额外 allow `question` | `plugin/agent.ts::Plugin`（`editor.update(Agent.defaultID, …)`） |
+| `plan` | primary | 是 | 规划：`edit *` deny，仅允许 `<global.home>/.opencode/plan/*`；`instructions.selected/unselected` | `plugin/plan.ts::Plugin` |
+| `general` | subagent | 否（作 worker） | 通用子任务；deny `question`、deny `subagent`（不能再往下生） | `plugin/agent.ts` |
+| `explore` | subagent | 否 | 只读搜索：先 `action:"*"` deny，再白名单 `shell/grep/glob/webfetch/websearch/read`（shell 须只读，见 `PROMPT_EXPLORE`） | `plugin/agent.ts` |
+| `compaction` | primary | hidden | 压缩摘要专用 | `plugin/agent.ts` |
+| `title` / `summary` | primary | hidden | 会话标题 / PR 式摘要；权限 `action:"*"` deny | `plugin/agent.ts` |
 
-`plan` 权限片段（Core，带注释）：
+`plan` Profile 全文（`packages/core/src/plugin/plan.ts`，带注释）：
 
-```133:149:opencode/packages/core/src/plugin/agent.ts
-      draft.update(AgentV2.ID.make("plan"), (item) => {
-        item.description = "Plan mode. Disallows all edit tools."
+```ts
+const selected = (directory: string) => `You are in Plan mode. Discuss the plan with the user directly in the conversation. Do not create or update plan files unless the user explicitly asks you to; when they do, write them only in:
+${directory}
+
+Do not modify any other files or ask a subagent to do so.
+
+You remain in Plan mode until the user switches agents. If the user asks you to implement changes, do not do so. Tell them they need to switch agents.`
+
+const unselected = `You are no longer the Plan agent, so you are NO LONGER in Plan mode. ...`
+
+export const Plugin = define({
+  id: "opencode.plan",
+  effect: Effect.fn(function* (ctx) {
+    const global = yield* Global.Service
+    const directory = path.join(global.home, ".opencode", "plan")   // 注意：单数 plan，全局 home
+    yield* ctx.agent.transform((editor) => {
+      editor.update(plan, (item) => {
+        item.name = Agent.Name.make("Plan")
+        item.description = "Read-only agent for exploring the codebase and planning work before implementation."
         item.mode = "primary"
-        item.permissions.push(
-          ...PermissionV2.merge(defaults, [
-            { action: "question", resource: "*", effect: "allow" },
-            { action: "plan_exit", resource: "*", effect: "allow" },
-            // 全局 data 目录下的 plan 文件可读
-            { action: "external_directory", resource: path.join(Global.Path.data, "plans", "*"), effect: "allow" },
-            { action: "edit", resource: "*", effect: "deny" },
-            // 仓库内计划 markdown 可写
-            { action: "edit", resource: path.join(".opencode", "plans", "*.md"), effect: "allow" },
-            {
-              action: "edit",
-              resource: path.relative(worktree, path.join(Global.Path.data, "plans", "*.md")),
-              effect: "allow",
-            },
-          ]),
-        )
+        item.instructions = { selected: selected(directory), unselected }
+        item.permissions.push({ action: "question", resource: "*", effect: "allow" })
+        item.permissions.push({ action: "edit", resource: "*", effect: "deny" })
+        item.permissions.push({ action: "edit", resource: path.join(directory, "*"), effect: "allow" })
       })
+    })
+
+    yield* ctx.tool.hook("execute.after", (event) => {
+      if (event.agent !== plan) return Effect.void
+      if (event.status !== "error") return Effect.void
+      if (event.tool !== "edit" && event.tool !== "write" && event.tool !== "patch") return Effect.void
+      if (!(event.error.error instanceof Permission.BlockedError)) return Effect.void
+      event.error = new ToolFailure({
+        message: `Cannot use ${event.tool} to modify files outside the Plan directory: ${directory}`,
+      })
+      return Effect.void
+    })
+  }),
+})
 ```
+
+旧稿表里说的 `.opencode/plans/*.md`（仓库内、复数）与 `Global.Path.data/plans` 已不存在：现行只有 **`~/.opencode/plan/*`**（单数，全局 home）。
 
 ---
 
@@ -182,96 +248,93 @@ const legacySources = [
 ```mermaid
 flowchart TB
   subgraph same_session["同 Session（一条 SQLite 历史）"]
-    SW["切换 session.agent\nbuild ↔ plan ↔ …"]
-    SW --> TURN["下一次 runTurnAttempt\n新 system + 工具集"]
+    SW["session.switchAgent\nbuild ↔ plan ↔ …"]
+    SW --> EVT["SessionEvent.AgentSelected\n→ session_v2.agent"]
+    EVT --> TURN["下一次 runStep\n新 system/instructions + 工具快照"]
   end
   subgraph child_session["子 Session（parent_id 指向父）"]
-    TASK["primary 调 task 工具"]
-    TASK --> CHILD["child Session + subagent id"]
-    CHILD --> DRAIN2["独立 Drain / 历史"]
-    DRAIN2 --> RESULT["结果 XML 回写父 Session"]
+    SUB["primary 调 subagent 工具"]
+    SUB --> CHILD["create({parentID, agent, model})"]
+    CHILD --> JOB["SubagentJob → Job(background: true)"]
+    JOB --> DRAIN2["独立 Drain / 历史"]
+    DRAIN2 --> REPORT["SubagentReport → inbox.admit\n<background-result kind=\"subagent\">"]
   end
 ```
 
 | 机制 | 隔离级别 | 典型入口 |
 |------|----------|----------|
-| **A. Agent 切换** | 同 Session、同 Drain、历史连续 | TUI 选 Agent、`plan_exit` 后切 `build`、API 改 agent |
-| **B. `task` 委派** | **新 Session**（`session.parent_id`），消息隔离 | `task` 工具，`subagent_type=explore|general` |
-| **C. Plan 模式** | 仍是 **A**，只是 active profile = `plan` | 用户选 Plan Agent，或 build 侧 `plan_enter` 权限流（交互式） |
+| **A. Agent 切换** | 同 Session、同 Drain、历史连续 | TUI 选 Agent、API `session.switchAgent` |
+| **B. `subagent` 委派** | **新 Session**（`session_v2.parent_id`），消息隔离 | `subagent` 工具，参数 `agent=explore|general`（不是 `subagent_type`） |
+| **C. Plan 模式** | 仍是 **A**，只是 active Profile = `plan` | 用户选 Plan Agent；**无** `plan_enter` 权限流（0 命中） |
+
+**没有「父阻塞等子」这条路径**：B 一律后台（见 §6）。
 
 ---
 
 ## 5. Plan Agent：不是什么
 
-| 误解（旧文档） | 事实（当前源码） |
+| 误解（旧文档） | 事实（基线源码） |
 |----------------|------------------|
-| `plan_enter` / `plan_exit` 是普通内置 tool 名 | 主要是 **permission action**；`plan_exit` 在 `packages/opencode` 有 **Tool.define("plan_exit")**，`plan_enter` 由权限/UI/CLI 控制（非交互 `opencode run` 会 deny） |
-| `plan.create` / `plan.update` 一等工具 | **无** 这套 Core 工具；计划落在 **markdown 计划文件** + 对话内容，靠 `plan` Agent 的 edit 白名单写 `.opencode/plans/` |
-| 切到 plan 立刻换 prompt | 切换在 **安全边界** 后生效：当前 provider turn settle 后，下一次 `runTurnAttempt` 才 `agents.select(plan)` |
-| Plan 是第三个引擎 | Plan = **`plan` Profile** + 文件路径权限 + `plan_exit` 问用户是否回 `build` |
-
-`plan_exit` 工具核心行为（节选，带注释）：
-
-```15:44:opencode/packages/opencode/src/tool/plan.ts
-export const PlanExitTool = Tool.define(
-  "plan_exit",
-  Effect.gen(function* () {
-    // ...
-    return {
-      description: EXIT_DESCRIPTION,
-      parameters: Parameters,
-      execute: (_params: {}, ctx: Tool.Context) =>
-        Effect.gen(function* () {
-          const plan = path.relative(instance.worktree, Session.plan(info, instance))
-          const answers = yield* question.ask({
-            // 问用户：是否切换到 build 开始实现
-            questions: [{ question: `Plan at ${plan} is complete...`, options: [...] }],
-          })
-          if (answers[0]?.[0] === "No") yield* new Question.RejectedError()
-          // 后续：恢复用户模型、触发 agent 切到 build（见同文件下半）
-```
+| `plan_enter` / `plan_exit` 是内置 tool 名 | **两者 0 命中**（tip 与基线）。Plan 的进入/退出就是 §2.3 的 Agent 切换；`plugin/plan.ts` 的 `instructions.unselected` 明确写「You remain in Plan mode until the user switches agents」 |
+| `Tool.define("plan_exit")` 在 `packages/opencode/src/tool/plan.ts` | 该包与文件都已删除；现行插件 API 是 `editor.add({name, input, output, execute})`（`tool.ts::Editor.add`），不是 `Tool.define` |
+| `plan.create` / `plan.update` 一等工具 | **无** 这套 Core 工具。计划落在 **`~/.opencode/plan/` 的 markdown** + 对话内容，靠 `plan` 的 `edit` 白名单写 |
+| 切到 plan 立刻换 prompt | 切换在 **安全边界** 后生效：`plan(pending, reach)` 只在 `Boundary.Control/Promote` 处换 `Position`，当前 Step settle 后下一次 `prepareContext` 才 `agents.select(plan)` |
+| Plan 是第三个引擎 | Plan = **`plan` Profile**（`instructions.selected/unselected`）+ 路径白名单 + 越界错误的 `execute.after` 改写 |
+| 「deny 所有 edit 所以不能写任何文件」 | 允许写 `~/.opencode/plan/*`；被 `Permission.BlockedError` 拦下的 edit/write/patch 会被改写成给模型可读的 `ToolFailure` 文案（引导用户切 Agent） |
 
 ---
 
 ## 6. `task` 工具：主子 Agent（子 Session）
 
-实现：`packages/opencode/src/tool/task.ts`。
+> 标题里的 `task` 是旧稿名。现行实现：`packages/core/src/tool/plugin/subagent.ts`（`export const name = "subagent"`，插件 id **`opencode.tool.subagent`**）。旧稿引用的 `packages/opencode/src/tool/task.ts`、`subagent_type`、`task_id`、`OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS` 全部 0 命中。
 
 要点（对照源码）：
 
-```104:117:opencode/packages/opencode/src/tool/task.ts
-      const parent = yield* sessions.get(ctx.sessionID)
-      let current = parent
-      let depth = 0
-      while (current.parentID) {
-        depth++
-        current = yield* sessions.get(current.parentID)
-      }
-      if (depth >= (cfg.subagent_depth ?? 1)) {
-        return yield* Effect.fail(new Error(`Subagent depth limit reached ...`))
-      }
+```ts
+export const description = [
+  "Spawns an agent in a child session to work on the specified task.",
+  'Subagents always run in the background: the call returns immediately with a sessionID, and you receive a `<background-result kind="subagent">` message each time the child goes idle, including after later work.',
+  "Keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
+  "New child sessions start with fresh context, so include all relevant context and instructions when you don't pass a sessionID.",
+  "Pass the returned sessionID to continue that specific child conversation. A follow-up to a running child joins its current run.",
+].join("\n")
 ```
 
-```156:172:opencode/packages/opencode/src/tool/task.ts
-      const nextSession =
-        session ??
-        (yield* sessions.create({
-          parentID: ctx.sessionID,
-          title: params.description + ` (@${next.name} subagent)`,
-          agent: next.name,           // 子 Session 绑定 subagent Profile
-          permission: [ ... ],        // 继承 + 派生子权限规则
-        }))
+深度门（`session/subagent-depth.ts::reached`）与建子会话：
+
+```ts
+  const limit = Config.latest(yield* config.entries(), "experimental")?.subagent_depth ?? 1
+  let current = parent
+  for (let depth = 0; depth < limit; depth++) {
+    if (!current.parentID) return undefined
+    current = yield* sessions.get(current.parentID)
+  }
+  return limit
+```
+
+```ts
+              const child =
+                existing ??
+                (yield* sessions.create({
+                  parentID: context.sessionID,
+                  title: input.description,
+                  agent: agent.id,
+                  model,
+                }) /* … */)
 ```
 
 | 项 | 规则 |
 |----|------|
-| 可委派类型 | `agent.get(subagent_type)` 必须存在；通常 `mode=subagent` |
-| 深度 | 默认 `subagent_depth: 1`（配置可调） |
-| 权限 | `ctx.ask({ permission: "task", patterns: [subagent_type] })` |
-| 后台模式 | `background: true` 需 `OPENCODE_EXPERIMENTAL_BACKGROUND_SUBAGENTS` |
-| 续跑 | `task_id` 复用已有子 Session |
+| 可委派类型 | `agents.resolve(input.agent)` 必须存在，且 `agent.mode !== "primary"`（primary 直接 `ToolFailure`） |
+| 深度 | `experimental.subagent_depth`（`packages/schema/src/config/experimental.ts`，默认 **1**）；**顶层** `subagent_depth` 被 `config/normalize.ts` 判为不支持 |
+| 权限 | `permission.assert({ action: "subagent", resources: [agent.id], … })`；`general`/`explore` 自身 `action:"subagent"` deny，防止再往下生 |
+| 后台模式 | **无条件后台**：不需要任何实验开关；立刻返回 `{sessionID, status:"running", output}` |
+| 续跑 | 复用 **`sessionID`**（不是 `task_id`）；对运行中的子 Session 再次调用会 join 其当前 run；换 `agent` 会 `sessions.switchAgent`，换 `model` 会 `sessions.switchModel` |
+| 结果回投 | `session/subagent-job.ts::start` → `Job`（`type:"subagent"`, `background:true`, `recovery`）→ `session/execution/subagent-report.ts::deliverReport` → `inbox.admit`；文本由 `session/background-result.ts::render` 包成 `<background-result kind="subagent">…</background-result>` |
+| 工具描述动态化 | `ctx.session.hook("context"/"compaction"/"generate")` 把可用 subagent 列表拼进工具 description（按当前 Agent 权限过滤） |
+| 崩溃恢复 | `Job.recovery = {kind:"subagent", parentSessionID, childSessionID, agent, description}`；server shutdown 只 interrupt job，**不**取消子 Session，下次启动可 resume |
 
-父 Session **阻塞等待** 子 Session 完成（前台模式），结果以 `<task>...</task>` 文本回到父对话。
+因此旧稿的「父 Session **阻塞等待** 子 Session 完成（前台模式），结果以 `<task>...</task>` 文本回到父对话」在基线 **不成立**：没有前台模式，也没有 `<task>` 包装。
 
 ---
 
@@ -279,21 +342,23 @@ export const PlanExitTool = Tool.define(
 
 | | Core | 插件（如 oh-my-opencode、handoff） |
 |--|------|-------------------------------------|
-| 子会话 | `task` + `parent_id` | 可包装/并行/增强通知 |
-| 编排 | 无总线 | 自定义命令、额外 Agent 定义 |
-| Plan | `plan` Profile + 文件 | Plannotator、micode、conductor 等 **工作流** |
+| 子会话 | `subagent` 工具 + `session_v2.parent_id` + `Job`（**已一律后台**） | 可包装/并行/增强通知，但要自己处理与 `SubagentJob` 的重复 |
+| 编排 | 无总线；Code Mode `agent()`/`llm()` 可在脚本内 fan-out | 自定义命令、额外 Agent 定义 |
+| Plan | `opencode.plan` Profile + `~/.opencode/plan/` | Plannotator、micode、conductor 等 **工作流** |
 
-列表见 [PLUGINS.md](./PLUGINS.md)。
+列表见 [PLUGINS.md](./PLUGINS.md)（内置表可再生成；生态表非仓内、非官方维护）。
 
 ---
 
 ## 8. 阅读顺序（源码）
 
-1. `packages/schema/src/agent.ts` — 数据结构  
-2. `packages/core/src/plugin/agent.ts` — 内置 Profile  
-3. `packages/core/src/config/plugin/agent.ts` — md 扩展  
-4. `packages/core/src/session/runner/llm.ts` — `agents.select` + `tools.materialize`  
-5. `packages/opencode/src/tool/task.ts` — 子 Session  
-6. `packages/opencode/src/tool/plan.ts` — 退出规划  
+1. `packages/schema/src/agent.ts` — `Agent.Info` 数据结构与 `Info.default`  
+2. `packages/core/src/agent.ts` — registry（`get/resolve/select/list` + `Editor` + `defaultID`）  
+3. `packages/core/src/plugin/agent.ts` — 内置 Profile 种子  
+4. `packages/core/src/plugin/plan.ts` — Plan Profile + 越界改写  
+5. `packages/core/src/config/plugin/agent.ts` — md 扩展与 V1 兼容  
+6. `packages/core/src/session/context.ts::select` — `agents.select` + `Permission.Policy.fromRules` + `Tool.snapshot`  
+7. `packages/core/src/tool/plugin/subagent.ts` — 子 Session 委派  
+8. `packages/core/src/session/{subagent-job.ts, subagent-depth.ts, execution/subagent-report.ts, background-result.ts}` — 后台与回投  
 
 返回总览：[ARCHITECTURE.md §11](./ARCHITECTURE.md) · [README](./README.md)

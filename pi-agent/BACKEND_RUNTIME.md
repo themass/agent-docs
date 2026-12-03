@@ -1,6 +1,9 @@
 # Pi 后端深潜：提交、任务恢复、工具副作用与存储
 
 > 本文补充旧架构文档缺少的后端语义。基线：官方 Pi `v1.3.0` / `71023aec1546d6d677a65669c5665c0927ce0dd0`，workspace `1.3.0`（2026-10-17 重核；SQLite/输出边界变化见第 11 节）。
+>
+> **版本边界（2026-12-03）**：官方已发布到 **v1.7.0**（tag commit `fb0fe823539f6d04850f6e34748c01f01f212e1f`）。本页正文的**机制结论仍成立**（mutation line、先提交再执行、replay policy、不能许诺 exactly-once），但**签名与文件清单已按 v1.7.0 就地更新**：`Storage.commit()` 的三参数形态、观察面、存储后端数量、SQLite migration 版本。v1.4–v1.7 的完整断代见 [CHANGES_v1.3_to_v1.7.md](./CHANGES_v1.3_to_v1.7.md)。
+>
 > 先读 [全景补充](./PI_SOURCE_DEEP_DIVE_2026.md)，再对照 [源码清单](./SOURCE_MAP.md)。
 
 ## 目录
@@ -54,9 +57,10 @@ sequenceDiagram
     Caller->>Line: commitWith(callback)
     Line->>Tx: 在受控 scope 下创建 transaction
     Tx->>Tx: 读取、修改 draft、staged writes
-    Line->>Store: commit(writes)
-    Store-->>Line: committed Seq
-    Line->>Cache: adopt 已提交状态
+    Line->>Store: commit(batches, receive, ctx)
+    Store-->>Line: 每批一个 seq（receive(index, seq)）
+    Store-->>Line: CommitResult {kind:"stored"|"refused", stored}
+    Line->>Cache: publish：adopt 已提交状态
     Line->>Line: enqueue publication
     Line-->>Caller: 返回结果
     Line-->>Watch: 稍后通知 committed changes
@@ -64,7 +68,23 @@ sequenceDiagram
 
 不是“先把缓存改了，再试着写磁盘”。Storage 成功与内存 adopt 必须衔接；出现无法 adopt 的情况会失败关闭，避免缓存和后端分裂。
 
-源码：[session.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/session/session.ts)、[transaction.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/session/transaction.ts)、[observation.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/session/observation.ts)。
+**提交协议的版本边界**：v1.3.0 是 `commit(writes: readonly StorageWrite[], context): Promise<Seq>`；**v1.5.0 起**是
+
+```ts
+commit(
+  batches: readonly (readonly StorageWrite[])[],
+  receive: (index: number, seq: Seq) => void,
+  context: Context,
+): Promise<CommitResult>;
+
+type CommitResult =
+  | { readonly kind: "stored"; readonly stored: number }
+  | { readonly kind: "refused"; readonly stored: number; readonly refused: unknown };
+```
+
+一次调用把**多组原子批次**按序落盘，每组一个 seq，并在此前各批留下的状态上继续校验；第一组被 Durable 自身校验拒绝（全局 ID、document actions、copy resolution）即停止——之前的批次已持久，它和其后的没有。`receive` 是**耐久性回执**，不是发布：Session 稍后才 publish。`adopt` 从来不是 `commit()` 的参数，内存 adopt 是 Session 内部在发布阶段做的（tip 的 `SessionImpl.#adopt`）。旧文档写成 `commit(writes, adopt)` 的地方都按这条对齐。
+
+源码（v1.7.0）：[session.ts](https://github.com/earendil-works/pi/blob/v1.7.0/packages/durable/src/session/session.ts)、[transaction.ts](https://github.com/earendil-works/pi/blob/v1.7.0/packages/durable/src/session/transaction.ts)、[types.ts](https://github.com/earendil-works/pi/blob/v1.7.0/packages/durable/src/types.ts#L1359)（`CommitResult`、`Storage.commit`）。v1.3.0 的 `session/observation.ts` 已在 v1.5.0 删除，观察面现在在 `session.ts` 的 `observeCommits()` 与 `types.ts` 的 `CommitObserver` / `Observer`。
 
 ### 2.2 一个必须提醒的死锁点
 
@@ -199,11 +219,11 @@ flowchart TD
 
 需要分清三个“版本”：
 
-1. workspace package 的 `1.3.0`；
-2. task definition `version`，决定 input/checkpoint 的 migration；
-3. SQLite migration version / JSONL format version，决定物理存储协议。
+1. workspace package 的 `1.3.0`（v1.7.0 起为 `1.7.0`）；
+2. task definition `version`，决定 input/checkpoint 的 migration（v1.3.0：`pi.generation` 1、`pi.tool` 2；v1.7.0：3、4）；
+3. SQLite migration version / JSONL format version，决定物理存储协议（v1.3.0 只有 SQLite schema 1 与 JSONL `FORMAT_VERSION = 1`；v1.4.0 起 SQLite 是 **1 → 2**，v2 给 `tasks.status` 的 CHECK 加入 `sleeping`，v1.7.0 仍是这两条；JSONL 到 v1.7.0 仍为 1。未发布 tip 另加 v3，把 indexed string 改存纯文本——v1.7.0 源码里没有）。
 
-不要看到“版本迁移”就把三者写成同一个机制。
+不要看到“版本迁移”就把三者写成同一个机制。**SQLite 打开即迁移，之后不能回滚到 v1.3.0 及更早**（v1.7.0 迁到 schema v2）。task definition 版本也是单向的：调度器遇到 `task.definition.version < record.version` 就判 `task_too_old` 并把任务置 blocked（v1.7.0 `harness/scheduler.ts:101`、`:2193`），所以库一旦被 v1.6.0（`pi.generation` 3 / `pi.tool` 4）写过，就不能交给更早的 Harness 打开。
 
 源码：[scheduler.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/harness/scheduler.ts)、[TaskDefinition](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/types.ts)、[registry.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/harness/registry.ts)。
 
@@ -298,6 +318,8 @@ flowchart LR
 
 ## 8. 内存、JSONL、SQLite 后端
 
+> **后端数量已变（v1.4.0 / v1.5.0）**：v1.3.0 的三类后端不再穷尽。现行 `durable/src/storage` 有 **memory、jsonl、sqlite、indexeddb（v1.4.0 新增 `storage/indexeddb.ts`）、store（v1.5.0 新增 `storage/store/`，`StoreStorage`）** 五种，另有 `storage/scan.ts`。本节只深潜前三类的提交协议；indexeddb 与 store 的契约测试入口是 `durable/test/indexeddb-storage.test.ts`、`store-storage.test.ts`（本轮只核对文件与导出存在，未逐行读实现）。
+
 ### 8.1 内存实现也承担契约校验
 
 MemoryStorage 不是只存几个 Map。JSONL 使用它先 `prepareCommit`，持久 append 成功后 `prepared.apply()`；因此内存结构也参与 writes 校验、sequence 和已提交状态管理。
@@ -326,7 +348,9 @@ MemoryStorage 不是只存几个 Map。JSONL 使用它先 `prepareCommit`，持�
 
 **重要限制**：默认 fsync=false；即使 true，正常 commit 代码也仅显式 flush sidecars，再 append 主 marker。不要把“函数成功返回”扩大成所有存储设备/断电条件下的物理持久保证。
 
-源码：[JsonlStorage.commit](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/storage/jsonl/storage.ts)。
+**上面 7 步是 v1.3.0 的顺序，v1.5.0 起重排（结论方向不变，别照抄步骤）**：现在按批次循环 `memory.prepareCommit(writes)` → `encodeCommit(seq, writes)` → `prepared.apply()` → `adoptSidecarState()`，**内存先跑到前面**；随后把所有批次的 sidecar 一次性 append，`fsync: true` 时 flush 每个 sidecar，并在本批新建/替换过 sidecar 时额外 `flushDir`（目录名也要落盘，否则下一次 open 会把库判为损坏），最后把各批次 marker 合并成**一次** `main.jsonl` 写入；marker 落盘后才逐批 `receive(index, seq)`，再做 sidecar reclamation。副作用：一旦某批已在内存 apply 而 append 失败，storage 直接 poison，不会让读路径返回未落盘的数据。另外 v1.7.0→tip 期间 Durable 的 `FileSystem` 已要求实现 `flushDir`（tip `durable/src/env/index.ts`；v1.7.0 尚无）。
+
+源码：[JsonlStorage.commit（v1.7.0）](https://github.com/earendil-works/pi/blob/v1.7.0/packages/durable/src/storage/jsonl/storage.ts)；v1.3.0 版本见 [同一文件的 v1.3.0 固定链接](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/storage/jsonl/storage.ts)。
 
 ### 8.3 SQLite：把业务写和 sequence 放进同一 DB transaction
 
@@ -372,7 +396,9 @@ const seq = await this.db.transaction(async (transaction) => {
 
 Progress/live 状态服务 UI，final entries 服务历史；usage 在 response/summary 结果提交时汇总，不要求另行扫描每条聊天消息。background ownership 与普通 idle/abort cascade 的处理不同，不能笼统说“取消 conversation 会取消所有后台任务”。
 
-源码：[scheduler.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/harness/scheduler.ts)、[events.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/harness/events.ts)、[view.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/harness/view.ts)、[env/connection.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/env/src/connection.ts)。
+源码：[scheduler.ts](https://github.com/earendil-works/pi/blob/v1.7.0/packages/durable/src/harness/scheduler.ts)、[view.ts](https://github.com/earendil-works/pi/blob/v1.7.0/packages/durable/src/harness/view.ts)、[types.ts 的 `CommitObserver`/`Observer`](https://github.com/earendil-works/pi/blob/v1.7.0/packages/durable/src/types.ts#L1154)、[env/connection.ts](https://github.com/earendil-works/pi/blob/v1.7.0/packages/env/src/connection.ts)。
+
+> **`durable/src/harness/events.ts` 已不存在**：`watchEvents()` 与其 `AgentEvent` / `AgentEventStream` / `SnapshotEvent` / `MessageChange` / `ToolEventCall` 于 **v1.5.0** 整体移除（spec §9.4 取消），渲染改为读「渲染状态」而不是拼事件流，入口是 `Conversation.watch()` / `Harness.observeConversation()` / `observeTaskGraph()`。**不要外溢**：`packages/agent/src/types.ts` 的 agent-core `AgentEvent` 仍然存在，那里的引用没有失效。
 
 ## 10. 调试和设计取舍
 
@@ -457,6 +483,16 @@ sequenceDiagram
 
 源码：[Chord output.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/chord/src/output.ts)、[ToolTask](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/harness/tool.ts)、[truncate.ts](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/truncate.ts)。
 
-### 11.4 不提前使用 main 的未发布配置
+### 11.4 当年 main 的未发布配置：现已发布（v1.4.0）
 
-核验时 main 已为 Durable 增加 `compaction.modelOverrides` 并放宽 `ToolControl.terminate` 类型。这些不能倒灌到本页 v1.3.0 基线：发布版 Durable 的压缩策略仍按发布源码读取，`terminate?: true` 仍是其公开类型。CLI 自己的配置能力与 Durable 不是同一套字段表。详见 [版本核验 §5](./VERSION_ALIGNMENT.md#5-main-的未发布变化)。
+> 本节原先的结论是「不能提前使用 main 的未发布配置」。2026-12-03 复核：**该警告的前两项已经作废**，它们自 **v1.4.0** 起就是发布事实；本节保留标题层级，内容改为版本边界。
+
+| 当年（2026-10-17）main 未发布 | 现状 | v1.7.0 实测位置 |
+|---|---|---|
+| Durable `compaction.modelOverrides`（按 `provider/modelId` 逐字段覆盖压缩策略） | **已发布（v1.4.0）**，不是 v1.3.0 的能力 | [v1.4.0 compaction.ts:261-264](https://github.com/earendil-works/pi/blob/v1.4.0/packages/durable/src/harness/compaction.ts) |
+| `ToolControl.terminate` 放宽为 `terminate?: boolean`（false 不产生终止） | **已发布（v1.4.0）**；v1.3.0 的类型确实是 `terminate?: true` | [v1.7.0 harness/types.ts:198](https://github.com/earendil-works/pi/blob/v1.7.0/packages/durable/src/harness/types.ts) |
+| 摘要生成取消额外 maxTokens 限额，走模型输出上限 | **已发布（v1.4.0）** | coding-agent CHANGELOG [1.4.0] New Features |
+| ai：空白工具输出使用空输出占位 | **已发布（v1.4.0）**，但措辞比当年 main 的说法更窄：v1.4.0 修的是「**只有空白字符**的工具输出（例如 bash 返回裸 `
+`）原样发出」，改为与**空输出**使用同一占位，因为部分 Provider 会对空白工具内容返 400 | ai CHANGELOG [1.4.0] Fixed |
+
+仍然有效的一条：**CLI 自己的配置能力与 Durable 不是同一套字段表**——CLI 的 settings 与 `HarnessSettings` 是两套 schema，不能互相倒灌。历史上下文见 [版本核验 §5](./VERSION_ALIGNMENT.md#5-main-的未发布变化)（那一节的表头需要按本节对齐）。

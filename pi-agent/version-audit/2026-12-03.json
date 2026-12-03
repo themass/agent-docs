@@ -1,0 +1,307 @@
+{
+  "checked_on": "2026-12-03",
+  "timezone": "Asia/Shanghai",
+  "release": {
+    "tag_name": "v1.7.0",
+    "tag_commit_date": "2026-11-27T17:34:59+01:00",
+    "published_at": null,
+    "published_at_note": "本轮未访问 GitHub API，只从本地 tag 读 commit date；不冒充官方 published_at。上一轮（2026-10-17.json）的 published_at 来自当时已核验的 release 元数据。",
+    "html_url": "https://github.com/earendil-works/pi/releases/tag/v1.7.0",
+    "prerelease": false
+  },
+  "baseline_release": {
+    "tag_name": "v1.3.0",
+    "tag_commit_date": "2026-10-15T20:57:27+02:00"
+  },
+  "baseline_commit": "71023aec1546d6d677a65669c5665c0927ce0dd0",
+  "tip_commit": "4fcd17e92adaf1595e206768dbbd2904b1147595",
+  "tip_commit_date": "2026-12-03T02:12:16+00:00",
+  "local_head": "c2a571d4363b04d6f31a237f33ec1d21de6d6acc",
+  "local_head_subject": "111111",
+  "local_head_parent": "4fcd17e92adaf1595e206768dbbd2904b1147595",
+  "local_head_describe": "v1.7.0-1250-gc2a571d43",
+  "local_head_vs_tip": {
+    "packages_diff": "empty",
+    "command": "git diff --stat 4fcd17e92 c2a571d43 -- packages/",
+    "local_head_only_changes": [
+      "docs/ARCHITECTURE.md",
+      "docs/EXTENSIONS.md",
+      "docs/RUNTIME_PROMPT.md",
+      "docs/SKILLS_LIFECYCLE.md",
+      "docs/pi-plugins-design.md"
+    ],
+    "conclusion": "本地 HEAD 是往源码仓 docs/ 拷贝 5 个文档的本地提交，其父提交就是上游 tip；packages/ 与 tip 逐字节一致，故本轮所有源码结论对 tip 与本地 HEAD 同样成立。",
+    "working_tree_dirty": [
+      "docs/ARCHITECTURE.md (M)",
+      "docs/pi-plugins-design.md (M)",
+      "docs/ARCHITECTURE_DOCS_ZH.md (??)",
+      "docs/PI_DESIGN_GUIDE_ZH.md (??)",
+      "docs/README.md (??)"
+    ],
+    "working_tree_note": "脏文件全部位于源码仓 docs/ 且属用户，packages/ 干净；本轮未 checkout / stash / clean / commit，未改动源码仓任何文件。"
+  },
+  "scope": "packages/*/src 与包清单、CHANGELOG、tag 树、发布源码路径存在性；只读 git 对象（ls-tree / cat-file / grep / rev-list / diff）。未运行 build、test、Provider 请求，也未做 HTTP 校验。",
+  "per_version": [
+    {
+      "tag": "v1.4.0",
+      "commit": "4a080252f06caf63a525d7873c5d94d3c23887e0",
+      "commit_date": "2026-10-22T00:29:13+02:00",
+      "commits_since_previous_tag": 81,
+      "packages_shortstat": "328 files changed, 16996 insertions(+), 3089 deletions(-)"
+    },
+    {
+      "tag": "v1.5.0",
+      "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+      "commit_date": "2026-11-02T11:38:21+01:00",
+      "commits_since_previous_tag": 308,
+      "packages_shortstat": "1553 files changed, 210328 insertions(+), 13579 deletions(-)",
+      "notes": "新增 packages/schema（@earendil-works/pi-schema）；Storage.commit 改批次形态；pi.live version 1→3；TaskState 新增 sleeping（v1.4.0 起，本轮实测）；删除 session/observation.ts 与 harness/events.ts；Chord state getter 删除。"
+    },
+    {
+      "tag": "v1.5.1",
+      "commit": "dd30101cfc5b0609411dd80b6f93adbc14db14cf",
+      "commit_date": "2026-11-10T00:07:37+01:00",
+      "commits_since_previous_tag": 373,
+      "packages_shortstat": "1509 files changed, 79931 insertions(+), 31159 deletions(-)",
+      "notes": "Chord v1 扁平文件（src/host.ts / contract.ts / state.ts / link.ts / cell.ts）整体删除，改为目录化；仓库根首次出现 apps/（apps/p2、apps/p3）；host.reload 改为重启受影响对象。"
+    },
+    {
+      "tag": "v1.5.2",
+      "commit": "b4afdddf44e059c67ccf5097e5317d913521b470",
+      "commit_date": "2026-11-10T13:01:48+01:00",
+      "commits_since_previous_tag": 22,
+      "packages_shortstat": "130 files changed, 8202 insertions(+), 497 deletions(-)"
+    },
+    {
+      "tag": "v1.6.0",
+      "commit": "faac585884ae2c013a6b1400f3e9e77f10b34bac",
+      "commit_date": "2026-11-20T11:44:20+01:00",
+      "commits_since_previous_tag": 368,
+      "packages_shortstat": "541 files changed, 42842 insertions(+), 3922 deletions(-)",
+      "notes": "beforeTool 的 GateSleep、harness/parks.ts、durable/src/signals.ts；CodemodeNamespace / prefix / namespaceOf 移除；sleeping 的 until 变为可选并可只等 signals。"
+    },
+    {
+      "tag": "v1.6.1",
+      "commit": "ef4a1cfcca62b77ad3558337ff3e1c7f6beeadfe",
+      "commit_date": "2026-11-25T14:14:32+01:00",
+      "commits_since_previous_tag": 115,
+      "packages_shortstat": "346 files changed, 6639 insertions(+), 2130 deletions(-)",
+      "notes": "tagged-union 清扫：ToolPark 改 {kind:\"sleep\"|\"wait\"}；Conversation.submit(tx, draft) 改名 admit(tx, draft)。"
+    },
+    {
+      "tag": "v1.7.0",
+      "commit": "fb0fe823539f6d04850f6e34748c01f01f212e1f",
+      "commit_date": "2026-11-27T17:34:59+01:00",
+      "commits_since_previous_tag": 781,
+      "packages_shortstat": "495 files changed, 31444 insertions(+), 7200 deletions(-)",
+      "notes": "安装遥测移除；Chord contract 权限 variants 移除（改 admission/grantable）；PROTOCOL_VERSION 2；tui/src/program-resume.ts 新增。"
+    },
+    {
+      "tag": null,
+      "commit": "4fcd17e92adaf1595e206768dbbd2904b1147595",
+      "commit_date": "2026-12-03T02:12:16+00:00",
+      "commits_since_previous_tag": 1249,
+      "packages_shortstat": "784 files changed, 79001 insertions(+), 8956 deletions(-)",
+      "notes": "未发布 tip：Chord PROTOCOL_VERSION 4、ticks、store 缓存表；SQLite migration 新增 version 3（plainIndexedStrings）；mcp 新增 config-schema.ts 与 protocol/stateless.ts。"
+    }
+  ],
+  "totals": {
+    "v1.3.0_to_v1.7.0_commits": 2048,
+    "v1.7.0_to_tip_commits": 1249,
+    "v1.3.0_to_tip_commits": 3297
+  },
+  "workspaces": {
+    "packages_at_v1_3_0": 11,
+    "packages_at_v1_7_0": 12,
+    "packages_at_tip": 12,
+    "apps_glob_declared_since": "v1.3.0 的根 package.json 已声明 apps/*",
+    "apps_directory_first_present": "v1.5.1",
+    "apps_at_tip": [
+      "apps/p2-mac",
+      "apps/p2",
+      "apps/p3-mac",
+      "apps/p3-windows",
+      "apps/p3",
+      "apps/p4"
+    ]
+  },
+  "packages": [
+    {
+      "package": "agent",
+      "files_v1_3_0": 6,
+      "files_v1_7_0": 6,
+      "files_tip": 6,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "ai",
+      "files_v1_3_0": 199,
+      "files_v1_7_0": 219,
+      "files_tip": 222,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "chord",
+      "files_v1_3_0": 32,
+      "files_v1_7_0": 349,
+      "files_tip": 388,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "codemode",
+      "files_v1_3_0": 17,
+      "files_v1_7_0": 17,
+      "files_tip": 17,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "coding-agent",
+      "files_v1_3_0": 262,
+      "files_v1_7_0": 276,
+      "files_tip": 277,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "durable",
+      "files_v1_3_0": 82,
+      "files_v1_7_0": 103,
+      "files_tip": 113,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "env",
+      "files_v1_3_0": 8,
+      "files_v1_7_0": 9,
+      "files_tip": 9,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "evals",
+      "files_v1_3_0": 5,
+      "files_v1_7_0": 5,
+      "files_tip": 5,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "mcp",
+      "files_v1_3_0": 18,
+      "files_v1_7_0": 30,
+      "files_tip": 33,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "schema",
+      "files_v1_3_0": null,
+      "files_v1_7_0": 43,
+      "files_tip": 43,
+      "release_package_version": "1.7.0",
+      "first_present": "v1.5.0"
+    },
+    {
+      "package": "telemetry",
+      "files_v1_3_0": 6,
+      "files_v1_7_0": 8,
+      "files_tip": 8,
+      "release_package_version": "1.7.0"
+    },
+    {
+      "package": "tui",
+      "files_v1_3_0": 46,
+      "files_v1_7_0": 47,
+      "files_tip": 47,
+      "release_package_version": "1.7.0"
+    }
+  ],
+  "packages_note": "files_* = 该 ref 下 packages/<p>/src 的文件数（git ls-tree -r --name-only）。per-file SHA-256 不在本轮范围：断代跨度 3,297 commits，逐文件哈希没有判别力；本轮改测签名/字段/路径存在性与 CHANGELOG 措辞。",
+  "corrections_to_change_notes": [
+    {
+      "where": "CHANGES §2.2 / F9",
+      "claim": "commit(writes, adopt, ctx) → commit(batches, receive, ctx)，adopt 参数消失",
+      "measured": "v1.3.0 是 commit(writes: readonly StorageWrite[], context): Promise<Seq>（durable/src/types.ts:1063）；adopt 在 v1.3.0 也不是参数。说法应按「签名改为批次 + receive + CommitResult」理解，不存在被删掉的 adopt 参数。"
+    },
+    {
+      "where": "CHANGES §2.2 / F15",
+      "claim": "pi.live 升到 version 2 再到 3（逐 tag）",
+      "measured": "发布 tag 上是 1（v1.3.0、v1.4.0 的 harness/live.ts:113）→ 3（v1.5.0 起，live.ts:196）；version 2 从未出现在任何 tag，只是 live.ts 注释里对「旧 build」的历史称呼。"
+    },
+    {
+      "where": "CHANGES F14",
+      "claim": "四态 → 五态（新增 sleeping）",
+      "measured": "v1.3.0 的 TaskState 已是 5 个成员（types.ts:502-534：pending/running/waiting/completing/terminal），文档写四态是文档自己的遗漏；sleeping 是 **v1.4.0** 加入（v1.4.0 types.ts:627），到 v1.7.0 共 6 个。until?/signals? 才是 v1.6.0 起可选。"
+    },
+    {
+      "where": "CHANGES F14 证据行号",
+      "claim": "types.ts:689 含 status:\"sleeping\"",
+      "measured": "v1.7.0 的 sleeping 成员在 types.ts:719；:689 是 pending 分支。"
+    },
+    {
+      "where": "CHANGES §3（mcp 行）",
+      "claim": "mcp 的 naming.ts / output-limit.ts / input-schema.ts / config.ts 等首现于 v1.6.0",
+      "measured": "这些在 **v1.5.1** 已存在；result-schema.ts / model-content.ts 在 v1.6.1；config-schema.ts 与 protocol/stateless.ts 只在未发布 tip。"
+    },
+    {
+      "where": "CHANGES §3",
+      "claim": "新增第二套图像处理 @earendil-works/pi-images",
+      "measured": "它不是 packages/* 包：tip 才有（durable/src/images/pi-images/ 与外部依赖 0.1.1），v1.7.0 的 durable 依赖里没有。写进「已发布的包」会误导。"
+    },
+    {
+      "where": "CHANGES §2.5/F29（SQLite）",
+      "claim": "migrations.ts 有 version 1→2→3（并以此描述 tip/v1.7.0）",
+      "measured": "**v1.7.0 只有 1→2**（v2 = sleepingStatus）；version 3（plainIndexedStrings）只在未发布 tip。v1.4.0/v1.5.x/v1.6.x 也都是 2 条。本轮已按此改写 SOURCE_MAP §5、BACKEND_RUNTIME §5、PI_SOURCE §7.4。"
+    },
+    {
+      "where": "CHANGES F17 证据行号",
+      "claim": "EXTENSIONS.md:187/:205",
+      "measured": "文档行号有效；源码侧 `Parameter schema (TypeBox)` 注释在 v1.7.0 core/extensions/types.ts:616（ToolDefinition 在 :605），CHANGES 引的 :605/:617 差一行。"
+    },
+    {
+      "where": "CHANGES F9 的 JSONL_TREE_GUIDE 条目",
+      "claim": "JSONL_TREE_GUIDE.md:177 也是 commit(writes, adopt) 失效点",
+      "measured": "该行只是指向 JsonlStorage.commit 的链接（文件仍在），全文没有 commit(writes, adopt)  prose；该处按「链接固定 v1.3.0、实现已变」处理即可，不必当签名失效。"
+    }
+  ],
+  "unverified": [
+    "官方 release 的 published_at（未访问 GitHub API）；本轮只给 tag 的 commit date。",
+    "changelog 里的性能类数字（pi-schema 基准、检查耗时百分比等）未复跑。",
+    "各 Provider adapter 的字段级变化未逐个核对；第三方插件仓库行为未复核。",
+    "pi-images 的实际用途与 v1.7.0 是否间接引入：只确认 v1.7.0 durable 的 dependencies 里没有它。",
+    "indexeddb / store 两个后端本轮只核对文件与导出存在，未逐行读实现。"
+  ],
+  "documentation_validation": {
+    "method": "python 锚定替换（唯一 anchor 否则中止）+ 章节骨架与代码围栏回归对比 /tmp/pi_fix/bak/",
+    "heading_skeleton_preserved": true,
+    "fence_parity_preserved": true,
+    "files_touched": [
+      "SOURCE_MAP.md",
+      "README.md",
+      "COVERAGE_AND_CHANGES.md",
+      "BACKEND_RUNTIME.md",
+      "PI_SOURCE_DEEP_DIVE_2026.md",
+      "EXTENSIONS.md",
+      "V1.3-durable.md",
+      "RUNTIME_PROMPT.md",
+      "RUNTIME_SERVICES.md",
+      "SKILLS_LIFECYCLE.md",
+      "ARCHITECTURE.md",
+      "VERSION_ALIGNMENT.md",
+      "version-audit/2026-12-03.json"
+    ],
+    "conservative_files": {
+      "V1.3-durable.md": "正文一字未改，只在文首插入版本边界声明（含 18 行落点表，行号指向插入后的本文件）",
+      "RUNTIME_PROMPT.md / RUNTIME_SERVICES.md / SKILLS_LIFECYCLE.md": "只改版本横幅"
+    },
+    "mermaid_reparse": "not run this round（新增/改动的 mermaid 只有 BACKEND_RUNTIME §2.1 时序图一行改动与 PI_SOURCE §2 依赖图；本轮只做围栏配对与骨架回归）",
+    "link_check": "not re-run（源码链接仍按目录约定固定到 v1.7.0 / v1.3.0；本轮用 git ls-tree 验证链接目标路径在对应 ref 存在）",
+    "runtime_tests": "not run",
+    "git": "未 git add / commit / push；未改源码仓"
+  },
+  "withdrawn_corrections": [
+    {
+      "where": "CHANGES §2.2 / F16",
+      "original_correction": "曾判 CHANGES 的「Type.BigInt()/Undefined()/Void() 对工具参数不再生效」有误，理由是 pi-schema 支持 TypeBox 的 BigInt 与 Undefined。",
+      "status": "撤回 —— CHANGES 这条是对的",
+      "measured": "两个层次：pi-schema 这个库确实支持 `{type:\"bigint\"}`/`{type:\"undefined\"}`（v1.7.0 `schema/README.md` §TypeBox schemas、`schema/CHANGELOG.md` [1.5.1]，还按 TypeBox `Value.Convert` 规则强转）；但**工具参数是 JSON**，JSON 没有 bigint/undefined，官方 v1.7.0 `coding-agent/docs/extensions.md` §Tool parameter schemas and TypeBox 明写「`Type.BigInt()`、`Type.Undefined()` 和 `Type.Void()` reject every argument」，`coding-agent/CHANGELOG.md`（1.5.0）也把 BigInt/Undefined 列入「对工具参数不再适用的 TypeBox 特性」。F16 谈的就是工具参数，所以 CHANGES 正确。",
+      "doc_impact": "EXTENSIONS.md I.3.2 注意框已按这个分层改写：不再写「BigInt/Undefined 仍被支持」，改为区分「库支持」与「用在工具参数上会拒绝所有实参」。"
+    }
+  ]
+}

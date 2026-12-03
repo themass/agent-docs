@@ -13,7 +13,7 @@
 
 ## 源码版本校正与深度补充（2026-10-15）
 
-本篇原有 Part I/II 全部保留。由于当前本地 Pi 已演进到 11 个 workspace 包，新增的源码全景、Durable 后端/恢复、Chord、MCP、Code Mode、远程 `pi-env`、TUI/评测以及旧路径校正，请先看 [PI_SOURCE_DEEP_DIVE_2026.md](./PI_SOURCE_DEEP_DIVE_2026.md)。特别注意：当前源码中 `agent`、`coding-agent`、`durable` 是三个不同层次，旧文档里的历史 `agent/harness` 命名不能直接当作当前目录结构。
+本篇原有 Part I/II 全部保留。由于当前本地 Pi 的 workspace 包已增加（写这段时 11 个，**v1.5.0 起 12 个**：新增 `packages/schema` = `@earendil-works/pi-schema`；自 v1.5.1 起仓库根另有 `apps/*` workspace），新增的源码全景、Durable 后端/恢复、Chord、MCP、Code Mode、远程 `pi-env`、TUI/评测以及旧路径校正，请先看 [PI_SOURCE_DEEP_DIVE_2026.md](./PI_SOURCE_DEEP_DIVE_2026.md)。特别注意：当前源码中 `agent`、`coding-agent`、`durable` 是三个不同层次，旧文档里的历史 `agent/harness` 命名不能直接当作当前目录结构。
 
 ---
 
@@ -2960,7 +2960,7 @@ interface ToolDefinition<TParams, TDetails, TState> {
   description: string;             // LLM 看到的描述
   promptSnippet?: string;          // 系统提示词中的一行描述
   promptGuidelines?: string[];     // 追加到系统提示词的 guideline
-  parameters: TParams;             // TypeBox JSON Schema
+  parameters: TParams;             // TypeBox JSON Schema（coding-agent 扩展 API 至今如此：`ToolDefinition<TParams extends TSchema>`，v1.7.0 `core/extensions/types.ts:605`、字段注释 `:616`。但**校验引擎自 v1.5.0 已是 `@earendil-works/pi-schema`**，TypeBox 的 `Refine`/`Codec`/JS-only 类型与全局 `Format.Set()` 不再生效；pi-ai 的 `Tool.parameters` 与 Durable `defineTool()` 则放宽为任意 JSON Schema（`TParameters extends object`））
   executionMode?: ToolExecutionMode;  // "sequential" | "parallel"
   constrainedSampling?: false | ConstrainedSamplingConfig;
 

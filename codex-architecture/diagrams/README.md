@@ -20,7 +20,7 @@
 ### 核心心智模型
 
 1. **运行时分层** — 客户端 → Entry → CodexThread → SessionIo → Session → run_turn → Responses API；ContextManager 与 Rollout jsonl 持久化。
-2. **端到端时序** — submit(Op::TurnInput) → submission_loop → spawn_task → run_turn Step 循环 → TurnComplete。
+2. **端到端时序** — submit(SubmissionOp::TurnInput) → submission_loop → spawn_task → run_turn Step 循环 → TurnComplete。
 3. **三真相投影** — run_turn 同时写出 ContextManager（模型）、EventMsg（UI）、Rollout jsonl（磁盘）。
 4. **多 Agent** — 父子 Thread 隔离；spawn 异步；V1 send_input vs V2 邮箱协议。
 5. **沙箱工作流** — FunctionCall → dispatch → ExecApproval → Sandbox attempt → record 输出。

@@ -1,0 +1,163 @@
+---
+title: 生产架构
+description: 使用 CrewAI 构建生产就绪 AI 应用的最佳实践
+icon: server
+mode: "wide"
+---
+
+# Flow-First 思维模式
+
+在使用 CrewAI 构建生产 AI 应用时，**我们建议从 Flow 开始**。
+
+虽然可以运行单独的 Crews 或 Agents，但将它们包装在 Flow 中可以为稳健、可扩展的应用提供必要的结构。
+
+## 为什么选择 Flows？
+
+1. **状态管理**：Flows 提供了一种内置的方式来管理应用不同步骤之间的状态。这对于在 Crews 之间传递数据、维护上下文和处理用户输入至关重要
+2. **控制**：Flows 允许你定义精确的执行路径，包括循环、条件和分支逻辑。这对于处理边缘情况并确保你的应用行为可预测至关重要
+3. **可观测性**：Flows 提供了清晰的结构，使其更容易跟踪执行、调试问题和监控性能。我们建议使用 [CrewAI Tracing](/en/observability/tracing) 获取详细见解。只需运行 `crewai login` 即可启用免费的可观测性功能
+
+## 架构
+
+典型的 production CrewAI 应用如下所示：
+
+```mermaid
+graph TD
+    Start((Start)) --> Flow[Flow Orchestrator]
+    Flow --> State{State Management}
+    State --> Step1[Step 1: Data Gathering]
+    Step1 --> Crew1[Research Crew]
+    Crew1 --> State
+    State --> Step2{Condition Check}
+    Step2 -- "Valid" --> Step3[Step 3: Execution]
+    Step3 --> Crew2[Action Crew]
+    Step2 -- "Invalid" --> End((End))
+    Crew2 --> End
+```
+
+### 1. Flow 类
+
+你的 `Flow` 类是入口点。它定义状态模式和执行逻辑的方法。
+
+```python
+from crewai.flow.flow import Flow, listen, start
+from pydantic import BaseModel
+
+class AppState(BaseModel):
+    user_input: str = ""
+    research_results: str = ""
+    final_report: str = ""
+
+class ProductionFlow(Flow[AppState]):
+    @start()
+    def gather_input(self):
+        # ... logic to get input ...
+        pass
+
+    @listen(gather_input)
+    def run_research_crew(self):
+        # ... trigger a Crew ...
+        pass
+```
+
+### 2. 状态管理
+
+使用 Pydantic 模型定义你的状态。这确保了类型安全，并清楚地表明在每个步骤中有哪些数据可用。
+
+- **保持最小化**：只存储需要在步骤之间持久化的内容
+- **使用结构化数据**：尽可能避免非结构化字典
+
+### 3. Crews 作为工作单元
+
+将复杂任务委派给 Crews。Crew 应该专注于特定目标（例如，"研究主题"、"撰写博客文章"）。
+
+- **不要过度设计 Crews**：保持它们专注
+- **显式传递状态**：将必要的数据从 Flow 状态传递到 Crew 输入
+
+```python
+    @listen(gather_input)
+    def run_research_crew(self):
+        crew = ResearchCrew()
+        result = crew.kickoff(inputs={"topic": self.state.user_input})
+        self.state.research_results = result.raw
+```
+
+## 控制原语
+
+利用 CrewAI 的控制原语为你的 Crews 添加健壮性和控制。
+
+### 1. 任务护栏
+
+使用 [Task Guardrails](/en/concepts/tasks#task-guardrails) 在任务输出被接受之前验证它们。这确保你的智能体产生高质量的结果。
+
+```python
+def validate_content(result: TaskOutput) -> Tuple[bool, Any]:
+    if len(result.raw) < 100:
+        return (False, "Content is too short. Please expand.")
+    return (True, result.raw)
+
+task = Task(
+    ...,
+    guardrail=validate_content
+)
+```
+
+### 2. 结构化输出
+
+在任务之间或向你的应用传递数据时，始终使用结构化输出（`output_pydantic` 或 `output_json`）。这可以防止解析错误并确保类型安全。
+
+```python
+class ResearchResult(BaseModel):
+    summary: str
+    sources: List[str]
+
+task = Task(
+    ...,
+    output_pydantic=ResearchResult
+)
+```
+
+### 3. LLM Hooks
+
+使用 [LLM Hooks](/en/learn/llm-hooks) 在消息发送到 LLM 之前检查或修改它们，或清理响应。
+
+```python
+@before_llm_call
+def log_request(context):
+    print(f"Agent {context.agent.role} is calling the LLM...")
+```
+
+## 部署模式
+
+部署你的 Flow 时，考虑以下因素：
+
+### CrewAI Enterprise
+
+部署 Flow 的最简单方法是使用 CrewAI Enterprise。它为你处理基础设施、身份验证和监控。
+
+查看 [Deployment Guide](/en/enterprise/guides/deploy-crew) 开始使用。
+
+```bash
+crewai deploy create
+```
+
+### 异步执行
+
+对于长时间运行的任务，使用 `kickoff_async` 以避免阻塞你的 API。
+
+### 持久化
+
+使用 `@persist` 装饰器将 Flow 的状态保存到数据库。如果进程崩溃或需要等待人工输入，这允许你恢复执行。
+
+```python
+@persist
+class ProductionFlow(Flow[AppState]):
+    # ...
+```
+
+## 总结
+
+- **从 Flow 开始**
+- **定义清晰的状态**
+- **使用 Crews 处理复杂任务**
+- **使用 API 和持久化进行部署**

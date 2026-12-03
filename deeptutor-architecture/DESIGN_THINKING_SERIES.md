@@ -3,6 +3,7 @@
 > **阅读方式**：先读本导读（~35 分钟）→ [README.md](./README.md) → 需要改代码时再打开 PART / ENTITY  
 > **写法标准**：[PROGRESSIVE_ARCH_DOC_METHODOLOGY.md](../agent-doc-template/PROGRESSIVE_ARCH_DOC_METHODOLOGY.md)  
 > **跨项目对照**：[CROSS_AGENT_CONCEPT_MAP.md](../agent-doc-template/CROSS_AGENT_CONCEPT_MAP.md) · [Codex 导读](../codex-architecture/DESIGN_THINKING_SERIES.md)
+> **源码基线**：DeepTutor `1284116f9`（v1.7.4-1，核查 2026-12-03）  
 
 ---
 
@@ -12,19 +13,24 @@ Web / CLI / SDK 看起来入口不同，但 **能力执行链是同一条**：
 
 ```text
 客户端提交（消息 + capability + 工具开关）
-  → TurnRuntimeManager.start_turn（Web）或直接 ChatOrchestrator.handle（CLI）
-  → ContextBuilder 拼历史 + Memory 快照
-  → ChatOrchestrator 按 active_capability 路由
-  → Capability.run（chat / deep_solve / deep_research / …）
-  → AgentLoop 或 run_agentic_loop（内层 tool loop）
-  → StreamEvent 流式推出（seq 单调递增）
-  → 落库：turn_events（轨迹）+ messages（最终对话）
+  → DeepTutorApp.start_turn（CLI/SDK）或 unified_ws start_turn（Web/桌面）
+  → TurnRuntimeManager.start_turn（55 行门面 → turns/ 六个服务）
+  → ContextBuilder 拼历史 + Memory/学习日志快照 + workspace 绑定 + turn lease
+  → TurnEngine.execute()（runtime/turn_engine.py:11；唯一的执行缝）
+  → ChatOrchestrator 按 active_capability 路由（默认 chat；capability_routing 可自动改路由）
+  → Capability.run（chat / deep_solve / deep_research / immersive_reading / …）
+  → AgentLoop 或 run_agentic_loop（内层 tool loop；可选 TS 引擎 packages/chat-engine）
+  → StreamEvent 流式推出（seq 由 runtime 赋值，单调递增）
+  → 落库：turn_events（全量轨迹）+ messages（完整答案，含工具前讲解）
 ```
+
+入口不止 Web/CLI/SDK：v1.7 起还有 **`apps/desktop/`（Open DeepTutor，macOS/Intel/Windows）** 与可选的 **TypeScript 引擎**（`packages/chat-engine` + `deeptutor/runtime/ts_engine/`，靠 `DEEPTUTOR_CHAT_ENGINE=typescript[-native]` 启用）。
 
 ```mermaid
 sequenceDiagram
     participant C as 客户端
     participant TRM as TurnRuntimeManager
+    participant TE as TurnEngine
     participant OR as ChatOrchestrator
     participant CAP as Capability
     participant AG as AgentLoop / agentic_loop
@@ -32,8 +38,9 @@ sequenceDiagram
     participant DB as SQLite
 
     C->>TRM: start_turn
-    TRM->>TRM: ContextBuilder + Memory
-    TRM->>OR: handle(UnifiedContext)
+    TRM->>TRM: ContextBuilder + Memory + workspace + lease
+    TRM->>TE: execute(UnifiedContext)
+    TE->>OR: ChatOrchestrator.handle(context)
     OR->>CAP: run(ctx, StreamBus)
     loop 内层循环
         CAP->>AG: 采样轮次
@@ -60,14 +67,17 @@ flowchart TB
     subgraph L7["L7 表现"]
         WEB["Web UI"]
         CLI["CLI / SDK"]
+        DESK["apps/desktop/（macOS / Intel / Windows）"]
     end
     subgraph L6["L6 传输"]
-        WS["统一 WebSocket"]
+        WS["统一 WebSocket /api/v1/ws"]
     end
     subgraph L5["L5 编排"]
-        TRM["TurnRuntimeManager"]
+        TRM["TurnRuntimeManager<br/>55 行门面 + turns/ 六服务"]
+        TE["TurnEngine<br/>runtime/turn_engine.py:11"]
         OR["ChatOrchestrator"]
-        BUS["StreamBus"]
+        BUS["StreamBus<br/>runtime/stream_bus.py:32"]
+        MOD["modules/manifests + catalog<br/>capability/tool 的声明式来源"]
     end
     subgraph L4["L4 能力 L2"]
         CAP["Capabilities<br/>chat · solve · research · …"]
@@ -84,7 +94,9 @@ flowchart TB
         MEM["Memory L1–L3 文件"]
     end
 
-    WEB --> WS --> TRM --> OR --> CAP
+    DESK --> WS
+    WEB --> WS --> TRM --> TE --> OR --> CAP
+    MOD --> OR
     CAP --> AL
     CAP --> RAL
     AL --> TR
@@ -96,7 +108,7 @@ flowchart TB
 
 | 层 | 设计问题 | 不该做的事 |
 |----|----------|------------|
-| L5 编排 | 这一轮走哪个 Capability？ | 在 Orchestrator 里写研究管线细节 |
+| L5 编排 | 这一轮走哪个 Capability？（含 `runtime/capability_routing.py` 的自动路由） | 在 Orchestrator 里写研究管线细节 |
 | L4 能力 | 整轮 UX 阶段（planning → writing） | 直接调 LLM 而不经 Agent 抽象 |
 | L3 Agent | 单轮内多步 tool loop | 关心 WebSocket 重连 |
 | L1 数据 | 轨迹 vs 对话 vs 记忆分层 | 把 StreamEvent 当 LLM history 唯一来源 |
@@ -130,7 +142,9 @@ flowchart LR
     LOOP -->|StreamEvent| TRM
 ```
 
-**校正**：CLI 可 **跳过** TurnRuntime，直接 `orchestrator.handle`；Web 路径 **必须** 经 TRM 才有 `turn_id` / `seq` / 断线重订阅。
+**校正（现行源码）**：`ChatOrchestrator` **没有**产品入口直接调它 —— 唯一的实例化点是 `runtime/turn_engine.py:22-28` 的惰性构造。Web、桌面、CLI、SDK 都经 `TurnRuntimeManager`（`DeepTutorApp.start_turn` `app/service.py:113`），因此都有 `turn_id` / `seq` / 断线重订阅 / `turn_events`。真正 **绕过** TurnRuntime 的只有 Partners（`services/partners/runtime.py:558`）与 cron（`services/cron/executor.py:186`）：它们自建 `UnifiedContext`，直接吃 `TurnEngine.execute()` 的事件流并自行攒事件。
+
+TRM 内部也已不是一个大类：`turn_runtime.py` 只有 55 行，把 `TurnRequestPreparer / TurnContextAssembler / LearningTurnAdapter / TurnExecutor / TurnLifecycle / SessionTitleService` 组合起来（PART1 §4、ENTITY §12.2）。
 
 → [PART1 §3–§4](./ARCHITECTURE_PART1.md#第3章chatorchestrator--统一编排入口)
 
@@ -152,21 +166,23 @@ flowchart TB
 
     CH --> AL["AgentLoop<br/>OpenAI tool_calls"]
     RE --> RAL["run_agentic_loop<br/>Label 协议"]
-    SO --> BA["BaseAgent 多阶段管线"]
+    SO --> AL2["同一个 AgentLoop（chat loop）<br/>+ SolveLoopCapability spine（solve_* 工具 + SolveSession）"]
 
     AL --> TR["ToolRegistry"]
     RAL --> TR
-    BA --> TR
+    AL2 --> TR
 ```
 
 | 对比 | L1 Tool | L2 Capability |
 |------|---------|---------------|
 | 粒度 | 一次 `execute` | 一整轮 Turn |
-| 注册 | `ToolRegistry` | `CapabilityRegistry` |
+| 注册 | manifest 的 `tools` 段 → `ToolRegistry.load_builtins()`（`runtime/registry/tool_registry.py:58`） | manifest 的 `capabilities` 段 → `CapabilityRegistry.load_builtins()`（`capability_registry.py:85`）；另有 `loops` 段挂 loop capability（15 个） |
 | 用户感知 | 工具开关 | 模式切换（解题 / 研究 / 聊天） |
 | 流式阶段 | 无 | `STAGE_START/END`（planning、writing…） |
 
-**设计原因**：教育场景需要 **长管线**（重述 → 检索 → 写报告），不宜塞进单次 tool call；Capability 是 **产品模式**，Tool 是 **原子能力**。
+**设计原因**：教育场景需要 **长管线**（重述 → 检索 → 写报告），不宜塞进单次 tool call；Capability 是 **产品模式**，Tool 是 **原子能力**。基类名是 **`TurnCapability`**（`core/capability_protocol.py:46`）；`BaseCapability` 只剩弃用别名（`:85-93`，v3 删除）。
+
+注意第二层插件：**loop capability**（`capabilities/registry.py`）既不接管整轮也不自己 `run()`，它只往 chat loop 上 **加**工具与 prompt 块（solve、mastery、reading、obsidian…）。它和 TurnCapability 的区别是文档最容易写错的地方。
 
 → [PART1 §5](./ARCHITECTURE_PART1.md#第5章双层插件tool-vs-capability) · [PART2 §4 Capability 管线](./ARCHITECTURE_PART2.md)
 
@@ -203,9 +219,9 @@ stateDiagram-v2
 | 协议 | `tool_calls` JSON | 首行 `LABEL` + 正文 |
 | 终止 | 模型不再调工具 | `terminal` 标签集 |
 | 违例处理 | Provider 报错 | protocol repair 再采样 |
-| 典型能力 | `chat` | `deep_research`、`deep_solve` 部分阶段 |
+| 典型能力 | `chat`、**`deep_solve`**、mastery、reading、visualize（15 个 loop capability 全走这条） | `deep_research`、`deep_question`（四个 LabelProtocol：explore/plan/quiz/repair） |
 
-**易错**：不是「研究用 AgentLoop、聊天用 agentic」——以 **Capability 实现** 为准；同一产品可混用 BaseAgent 多阶段 + 两种 loop。
+**易错**：不是「研究用 AgentLoop、聊天用 agentic」——以 **Capability 实现** 为准。deep_solve **不是** BaseAgent 多阶段管线（源码里没有 Planner/Solver/Writer 三个类），它就是 chat loop + solve spine；deep_question 里唯一的 BaseAgent 是 `FollowupAgent`，其余是 label loop。
 
 → [PART1 §7、§11](./ARCHITECTURE_PART1.md#第7章agentloop--narration--finish-语义)
 
@@ -225,7 +241,7 @@ flowchart TB
 
     SE --> UI["Web 实时 UI / 断线重订阅"]
     MSG --> HIST["下轮 conversation_history"]
-    TE --> AUDIT["审计 / regenerate 基准"]
+    TE --> AUDIT["审计 / regenerate / 重放出答案<br/>（_assemble_persisted_answer + content_offset）"]
 
     subgraph LLM["发给模型的第 N 轮"]
         SYS["system：persona + memory + tools 清单"]
@@ -239,7 +255,7 @@ flowchart TB
 | 投影 | 存什么 | 谁消费 | 常见误解 |
 |------|--------|--------|----------|
 | **StreamEvent** | 流式增量、阶段、工具中间态 | 前端、`subscribe_turn` | ≠ 直接等于 LLM messages |
-| **messages** | 回合级 user/assistant 终稿 | 下一轮 `ContextBuilder` | narration 中间轮可能 **不进** 此表 |
+| **messages** | 回合级 user/assistant 终稿 = **完整答案（含工具调用前的讲解文本）** | 下一轮 `ContextBuilder` | 旧说法「narration 段被丢弃」已失效（`541b7f4f1`）；现在的过滤器只看 `call_kind`，不看 `call_role` |
 | **turn_events** | 与 StreamEvent 同构持久化 | regenerate、审计 | 体积大，不整包喂模型 |
 
 **设计原因**：UI 要丝滑增量；模型要干净上下文；合规要全轨迹——三者目标冲突，故 **故意分裂**。
@@ -287,8 +303,8 @@ sequenceDiagram
     participant TRM as TurnRuntimeManager
     participant Q as reply_queue
 
-    UI->>WS: start_turn
-    WS->>TRM: create_turn + background task
+    UI->>WS: start_turn（必须带 protocol_version "2.0"）
+    WS->>TRM: start_turn → begin_turn + acquire_turn lease
     TRM-->>UI: SESSION { turn_id }
 
     UI->>WS: subscribe_turn(after_seq=0)
@@ -297,10 +313,15 @@ sequenceDiagram
     end
 
     alt ask_user 工具
-        TRM-->>UI: ASK_USER
+        TRM-->>UI: WAIT_FOR_INPUT（StreamEventType，不是 ASK_USER）
         UI->>WS: submit_user_reply
-        WS->>Q: put(reply)
+        WS->>Q: put({text, answers})
         Q-->>TRM: 唤醒 AgentLoop
+    end
+    opt learner 在本轮运行中又发一句
+        UI->>WS: user_input {turn_id, content, command_id}
+        WS->>TRM: submit_user_input → TurnInbox
+        TRM-->>UI: loop 在下一步之间读到它（drain_user_inputs）
     end
 
     TRM-->>UI: DONE
@@ -308,9 +329,12 @@ sequenceDiagram
 
 | 操作 | 语义 |
 |------|------|
-| `cancel_turn` | 取消后台 task |
-| `regenerate_last_turn` | 以 turn_events 为基准重跑 |
-| `submit_user_reply` | 仅 ask_user 暂停态 |
+| `cancel_turn` | 取消后台 task（`turns/lifecycle.py:311`） |
+| `regenerate_last_turn` | 删尾部 assistant，再用 **同一条 user 消息** 起新 turn（`persist_user_message=False`；`overrides.replay_snapshot` 才按保存的请求快照重放） |
+| `submit_user_reply` | 仅 ask_user 暂停态；否则回 `turn_not_active` |
+| `check_active_turn` | 问「这个 session 现在有没有活跃 turn、归谁」，给多设备/多标签页判断用 |
+
+停等中的 turn（`awaiting_user_reply`）**仍持有 lease 但不干活**，所以别的 turn 可以接手；租约与 fencing token 取代了旧的「重启时把 stale running 标 failed」。
 
 → [CORE_RUNTIME_WALKTHROUGH](./CORE_RUNTIME_WALKTHROUGH.md) · [ENTITY §12.2](./ENTITY_AND_SEQUENCES.md)
 
@@ -322,11 +346,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    LLM["模型返回 N 个 tool_calls"] --> D["dispatch_tool_calls"]
+    LLM["模型返回 N 个 tool_calls<br/>（单轮上限 MAX_PARALLEL_TOOL_CALLS = 15，<br/>runtime/agentic/tool_dispatch.py:53；旧值 8）"] --> D["dispatch_tool_calls :127"]
     D --> T1["Tool A"]
     D --> T2["Tool B"]
     D --> T3["Tool C"]
-    T1 & T2 & T3 --> MERGE["合并 tool results"]
+    T1 & T2 & T3 --> MERGE["合并 tool_messages + model_messages + sources<br/>超出 15 的调用收 not-executed 结果"]
     MERGE --> NEXT["下一轮采样"]
 
     HIST["messages 历史"] --> CB["ContextBuilder"]
@@ -343,10 +367,13 @@ flowchart LR
 | 在核心 | 在扩展 |
 |--------|--------|
 | `UnifiedContext` 契约 | Partners IM 通道 |
-| `ChatOrchestrator` 路由 | 单个 Capability 业务细节 |
+| `TurnEngine` + `ChatOrchestrator` 路由 | 单个 Capability 业务细节 |
 | `AgentLoop` / `run_agentic_loop` | 具体 Tool 插件 |
 | `StreamEvent` 协议 | MCP 连接器实现 |
 | Memory L1–L3 模型 | 单个 KB/RAG 索引策略 |
+| `modules/manifests/*.json` + `modules/catalog.py`（25 份分发：打包路径、capability/loop/tool 注册、导航、服务起停） | 各 `deeptutor-<x>` 分发自己的实现 |
+
+核心与扩展的边界现在是**机器校验**的：manifest 的 `requires`/`optional` 声明依赖，`catalog.py` 检查依赖存在、contribution 必须是 subset、owner 重复即拒。`grep "from deeptutor.agents|from deeptutor.capabilities" deeptutor/core/` 无命中 —— `core/` 不 import 垂直能力，这条不变量有源码可证。
 
 **与 Codex / Prime 各记一句**：
 

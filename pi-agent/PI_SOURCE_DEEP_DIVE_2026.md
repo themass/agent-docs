@@ -4,6 +4,8 @@
 >
 > **源码基线**：官方 `v1.3.0`，tag commit `71023aec1546d6d677a65669c5665c0927ce0dd0`，workspace package version `1.3.0`；2026-10-17 重新核验。上一轮本地 1.2.0 不是最新发布版，本次已独立取得发布源码比对；[版本差异与证据](./VERSION_ALIGNMENT.md)。文中源码链接固定到发布 tag，不代表本地 `../pi` 已更新。
 >
+> **版本边界（2026-12-03）**：官方已发布到 **v1.7.0**（tag commit `fb0fe823539f6d04850f6e34748c01f01f212e1f`，2026-11-27），上游 tip `4fcd17e92adaf1595e206768dbbd2904b1147595`（2026-12-03，未发布）。本页的**分层模型、两条执行路径、不变量与 Chord/env/MCP/Code Mode 的边界结论仍成立**；以下几处已按 v1.7.0 就地更新，其余正文保持 v1.3.0：**包数 11 → 12**、依赖图去掉 TypeBox 改挂 `pi-schema`、§8 Chord 的 Contract/权限描述、§11 TUI 能力清单、§14.3/§14.4 的 chord 路径。逐版本破坏性改动与 30 条失效点见 [CHANGES_v1.3_to_v1.7.md](./CHANGES_v1.3_to_v1.7.md)。
+>
 > **阅读方法**：先看本文的“全景”和“边界澄清”，再按需要进入 agent loop、coding-agent、durable、ai、chord、codemode、env、mcp、tui 专题。文中路径均相对于 Pi 源码根目录 `packages/`。
 
 ## 目录
@@ -78,7 +80,7 @@ flowchart TB
 
 ## 2. 源码包地图
 
-当前 workspace 共有 11 个核心包：
+workspace 的 `packages/*` 共 **12 个包**：v1.3.0 时是 11 个，**v1.5.0 新增 `packages/schema`**（`@earendil-works/pi-schema`）。自 v1.5.1 起仓库根另有 `apps/*` workspace（`p2` / `p3` / `p4` 等上层产品），不计入本表。
 
 ```mermaid
 flowchart LR
@@ -92,10 +94,17 @@ flowchart LR
   DUR --> AI
   DUR --> CM
   ENV[env] --> DUR
-  CH --> TB[TypeBox]
+  ENV --> CH
+  SCH[pi-schema] -. 校验 .-> AI
+  SCH -. 校验 .-> AG
+  SCH -. 校验 .-> DUR
+  SCH -. 校验 .-> CH
   AI --> TEL[telemetry]
+  DUR --> TEL
   EVAL[evals]
 ```
+
+**依赖图的变化（v1.5.0）**：旧图上的 `chord --> TypeBox` 已不成立。v1.3.0 的 `chord`/`agent`/`durable`/`ai` 都依赖 `typebox`；v1.5.0 起这四个包的依赖换成 **`@earendil-works/pi-schema`**（tip 实测：chord = pi-schema + pi-telemetry；agent = pi-ai + pi-schema；durable 另加 pi-images）。`typebox` 作为**运行时**依赖只剩 `coding-agent`（其内置工具与扩展 API 仍用 TypeBox schema）；`ai` 与 `schema` 只在 `devDependencies` 里保留它（测试与基准）。TypeBox 写的 schema 本身仍是合法 JSON Schema，可以被 pi-schema 编译，但**类型会退化成 `unknown`，`Refine`/`Codec`/`Format.Set` 等 TypeBox 特有语义不再生效**。
 
 | 包 | 一句话职责 | 主要源码入口 |
 |---|---|---|
@@ -106,9 +115,10 @@ flowchart LR
 | `mcp` | MCP JSON-RPC 客户端、stdio、streamable HTTP、OAuth | `src/client.ts`, `src/transports/`, `src/oauth/` |
 | `codemode` | QuickJS-WASM 沙箱；脚本只能调用注入工具 | `src/runtime/`, `src/source.ts`, `src/declarations.ts` |
 | `durable` | Harness、任务调度、会话、文档、提交、压缩、工具 | `src/harness/`, `src/session/`, `src/storage/` |
-| `chord` | 跨进程对象、合同、远程引用、复制状态、delta、热重载 | `src/host.ts`, `src/contract.ts`, `src/state.ts`, `src/link.ts` |
+| `chord` | 跨进程对象、合同、远程引用、可观察状态、delta、热重载、同步与缓存表 | v2 目录化：`src/contracts/`, `src/host/`, `src/state/`, `src/store/`, `src/link/`, `src/documents/`（v1.3.0 的扁平 `host.ts`/`contract.ts`/`state.ts`/`link.ts` 自 v1.5.1 起不存在） |
+| `schema` | JSON Schema builder + 不依赖 `eval` 的校验/强转（工具参数、contract、Durable 文档校验都走它） | `src/compiler.ts`, `src/builders.ts`, `src/validator.ts`, `src/formats/` |
 | `env` | SSH 启动的远程 daemon、帧协议、文件、PTY、watch | `src/connection.ts`, `src/remote-env.ts`, `daemon/src/` |
-| `telemetry` | Vendor-neutral span/event/schema contracts | `src/index.ts` |
+| `telemetry` | Vendor-neutral span/event/metric/schema contracts（v1.4.0 契约破坏式重构；v1.7.0 增 `metrics.ts`、`render.ts`） | `src/index.ts`, `src/metrics.ts`, `src/render.ts` |
 | `evals` | 文档/代码能力评测、Docker 隔离和结果比较 | `src/cli.ts`, `src/docker.ts`, `src/report.ts` |
 
 ### 2.1 版本校正：旧文档需要这样读
@@ -243,7 +253,7 @@ while (true) { // 外层：一批工具/steering 全部处理后才取 follow-up
 ### 4.2 工具调用的四道边界
 
 1. **准备**：找到工具、解析/校验 JSON 参数。
-2. **前置 hook**：agent-core 的 `beforeToolCall` 返回 `block/reason/terminate`，可以阻止执行；**不能**据此声称它有任意替换结果或改写参数的返回契约。参数准备来自工具 `prepareArguments`；durable 的 `beforeTool` 才另有 `arguments` 改写契约。
+2. **前置 hook**：agent-core 的 `beforeToolCall` 返回 `block/reason/terminate`，可以阻止执行；**不能**据此声称它有任意替换结果或改写参数的返回契约（v1.3.0 与 v1.7.0 的 `BeforeToolCallResult` 都是这三个字段）。参数准备来自工具 `prepareArguments`；durable 的 `beforeTool` 才另有 `arguments` 改写契约，并且 **v1.6.0 起**还接受 `{ sleep: GateSleep }`——在调用前 park，每次唤醒或 registry 变更都重跑整个 `call` phase。
 3. **执行**：接收增量 `onUpdate`；同步或异步均转成统一结果。
 4. **后置 hook**：`afterToolCall` 可以补充/改写结果，但不会把异常抛出到循环外，而是转成 error tool result。
 
@@ -487,13 +497,17 @@ flowchart LR
 
 ### 7.4 Storage 后端
 
-当前 durable 提供三类后端思路：
+v1.3.0 提供三类后端。**v1.7.0 已是五种**（`durable/src/storage` 下 memory、jsonl、sqlite、indexeddb、store，另有 `scan.ts`）：
 
-| 后端 | 特点 | 适用场景 |
-|---|---|---|
-| memory | 进程内、最快、测试友好 | 单元测试、短生命周期 |
-| JSONL | `main.jsonl` commit marker + sidecar，顺序追加、可检查 | 本地文件、调试、简单部署 |
-| SQLite | 数据库事务、迁移、索引、可选表/索引 prefix；DO adapter 共享队列 | 长期服务、结构化查询 |
+| 后端 | 特点 | 适用场景 | 出现版本 |
+|---|---|---|---|
+| memory | 进程内、最快、测试友好；其他后端借它做 `prepareCommit` 校验 | 单元测试、短生命周期 | v1.3.0 |
+| JSONL | `main.jsonl` commit marker + sidecar，顺序追加、可检查 | 本地文件、调试、简单部署 | v1.3.0 |
+| SQLite | 数据库事务、迁移、索引、可选表/索引 prefix；DO adapter 共享队列 | 长期服务、结构化查询 | v1.3.0 |
+| IndexedDB | `storage/indexeddb.ts`，浏览器/worker 持久层 | 端内持久化 | **v1.4.0** |
+| store | `storage/store/`（`StoreStorage`）：以 Chord store 的分表/缓存层为底 | 与 Chord 同步栈共用存储 | **v1.5.0** |
+
+另外 SQLite 的 migration 已不是单条：v1.4.0 起是 **1 → 2**（v2 给 `tasks.status` 的 CHECK 加入 `sleeping`），v1.7.0 仍是这两条；未发布 tip 再加 **v3**（把 indexed string 改存纯文本），v1.7.0 没有。JSONL `FORMAT_VERSION` 从 v1.3.0 到 tip 都为 1。
 
 JSONL 的提交形态：
 
@@ -526,14 +540,14 @@ flowchart LR
   HOT[hot reload] --> OBJ
 ```
 
-关键概念：
+关键概念（**这一组按 v1.3.0 写，v1.5.0/v1.7.0 有断代，逐条给边界**）：
 
-- **Contract**：用 TypeBox 描述输入、方法、状态、host family 和权限变体。
-- **Principal**：owner/guest 拿到不同 facet；安全检查在 host 端执行。
-- **Replicated state**：远端先收到 snapshot，之后收到 delta。
+- **Contract**：v1.3.0 用 TypeBox 描述输入、方法、状态、host family 和权限变体。**v1.5.0 起 schema 由 `@earendil-works/pi-schema` 校验**，typebox 不再是 Chord 依赖：contract 接受 pi-schema builder 或任意 JSON Schema 对象（TypeBox 写的仍会校验，但类型为 `unknown`），`format` 退化为注解不再检查，错误消息与 `details` 也换成 pi-schema 的。**「权限变体（variants）」自 v1.7.0 起已移除**：改为 `remote(name, {version, params, hostAddress, admission?, state, methods, events, flags})` + `grantable(...)` 的准入决定成员（tip 未发布又把 `flags`/`grantable` 换成 `ticks`）。见 CHANGES §2.7、§3。
+- **Principal**：owner/guest 拿到不同 facet；安全检查在 host 端执行。（这一条结构未变；facet 的实现搬进 `chord/src/host/facet.ts`。）
+- **Replicated state**：远端先收到 snapshot，之后收到 delta。注意 **`ReplicatedState` 这个类型名已不存在**，也没有 `Session.documentState()` / `Conversation.viewState()` / `Harness.taskGraph()` 这类 getter（v1.5.0 删除）；现行形态是 `chord/src/state/` 的可观察对象 + Durable 的 `watchDoc()` / `Conversation.watch()` / `Harness.watchTaskGraph()`。
 - **Transaction/draft**：结构化 JSON 修改经 revision validator 检查后发布。
-- **Link**：内存、Node IPC、WebSocket 都可以承载 JSON frame。
-- **Hot reload**：工作中的调用继续使用旧代码，安全点切换新代码，状态通过迁移保留。
+- **Link**：内存、Node IPC、WebSocket 都可以承载 JSON frame。tip 的 `PROTOCOL_VERSION` 已到 4（v1.7.0 = 2，握手期拒绝旧协议 host）。
+- **Hot reload**：v1.3.0 描述为「安全点原地切换新代码」；**v1.5.1 起 `host.reload` 改为重启所有受影响对象**（取消原地 swap，`ReloadReport.objects` 不再有 `swapped`），旧工作在自己的 old attempt 上跑完，受 `reloadDrainTimeout`（默认 5s）约束。
 
 直接看 imports，Durable 使用 Chord 的 `Context`、JSON/Draft 和 replicated-state/delta 设施。**Durable 自己实现 Session、Storage 和调度器，不能把这些类归属到 Chord**。Chord 另外提供 host/reference/RPC；是否将 Harness 包成远程对象是宿主集成选择，而不是 `Harness.open()` 默认启动一个 server。
 
@@ -620,7 +634,7 @@ flowchart TB
 
 ## 11. TUI、输出模式和可观测性
 
-`tui` 不只是“打印文字”：它有 layout tree、viewport、差分渲染、终端能力探测、Kitty/iTerm2 图片、编辑器、Markdown、autocomplete、overlay 和原生剪贴板适配。
+`tui` 不只是“打印文字”：它有 layout tree、viewport、差分渲染、终端能力探测、Kitty/iTerm2 图片、编辑器、Markdown、autocomplete、overlay 和原生剪贴板适配。**v1.7.0 起还应包含 program resume**：兼容终端在进程重启后按原 profile、工具限制与指令重开当前会话，实现入口是新增的 `tui/src/program-resume.ts`（v1.6.1 无、v1.7.0 有）。上面这份清单是「v1.3.0 已确认的能力」，不是穷举。
 
 ```mermaid
 flowchart LR
@@ -690,7 +704,7 @@ sequenceDiagram
 
 | 缺口 | 影响 | 本文补充 |
 |---|---|---|
-| 11 个 workspace 包未形成一张源码地图 | 读者只看到 coding-agent/agent，忽略 durable、chord、env | 第 2 节包地图与依赖图 |
+| workspace 包（当时 11 个，现 12 个）未形成一张源码地图 | 读者只看到 coding-agent/agent，忽略 durable、chord、env | 第 2 节包地图与依赖图 |
 | Agent Loop、AgentSession、Durable Harness 混在同一层 | 无法判断哪个对象负责循环、持久化、恢复 | 第 3 节明确两条路径 |
 | Durable 后端和恢复机制不足 | 不能理解 JSONL/SQLite、checkpoint、restart 标记 | 第 7 节状态机、Storage、Session failure |
 | `pi-ai` 只讲“调用模型”，未讲 auth/catalog/resource cleanup | Provider 适配边界不清晰 | 第 6 节 |
@@ -742,10 +756,12 @@ packages/coding-agent/src/extensions/codemode/
 packages/codemode/src/runtime/
 packages/env/src/connection.ts
 packages/env/daemon/src/frame.rs
-packages/chord/src/contract.ts
-packages/chord/src/host.ts
-packages/chord/src/state.ts
+packages/chord/src/contracts/   # v1.3.0 的 contract.ts/declare.ts 搬到这里
+packages/chord/src/host/        # host.ts / reference.ts / facet.ts / reload-cycle.ts
+packages/chord/src/state/       # watchable.ts / writable.ts / derive.ts
 ```
+
+> v1.3.0 的 `packages/chord/src/{contract,host,state}.ts` 自 **v1.5.1** 起不存在（Chord v1 连同测试与文档整体删除）。读这些目录时按 v1.7.0；tip 另有 `documents/`、`store/` 的缓存表 API（`self.cache(...)` 等），v1.7.0 没有。
 
 ### 14.4 测试作为设计说明
 
@@ -755,7 +771,7 @@ packages/chord/src/state.ts
 - `coding-agent/test/agent-session-auto-compaction-queue.test.ts`：压缩和排队；
 - `durable/test/harness-generation.test.ts`、`session-checkpoints-migrations.test.ts`：phase/recovery；
 - `durable/test/jsonl-storage.test.ts`、`sqlite-migrations.test.ts`：后端契约；
-- `chord/test/replicated-state.test.ts`、`reload.test.ts`：复制状态和热重载；
+- `chord/test/host/host.test.ts`、`chord/test/contracts/contract.test.ts`、`chord/test/state-value.test.ts`、`chord/test/store/`：host 语义、contract 声明与可观察状态（v1.3.0 的 `replicated-state.test.ts`、`reload.test.ts` 已随 Chord v1 删除）；
 - `codemode/test/worker-lifetime.test.ts`、`portable.test.ts`：沙箱终止和运行时差异；
 - `env/test/remote.test.ts`、`conformance.test.ts`：远程协议与一致性；
 - `mcp/test/client.test.ts`、`streamable-http.test.ts`：协议和 transport。
@@ -789,6 +805,8 @@ packages/chord/src/state.ts
 - Chord foreign ctx 和 InteractiveMode overlay 身份边界修复。
 
 Agent、coding-agent core 支撑服务及 MCP/Code Mode 等不少文件与上轮相同；“实现未变”不等于旧文正确，旧 Harness/Lane/leaf 示例仍须按标记区分。main 未发布改动单列，不混入本篇发布版结论。
+
+**2026-12-03 追加**：v1.4.0–v1.7.0 已发布（`v1.3.0..v1.7.0` = 2,048 commits），到 tip 再 1,249 commits 未发布。上面标出 v1.7.0 的地方已就地更新；其余章节是 v1.3.0 基线，读时对照 [CHANGES_v1.3_to_v1.7.md](./CHANGES_v1.3_to_v1.7.md)。本轮只读源码（`git ls-tree` / `git cat-file` / `git grep`），未 checkout、未运行 build/test，也未逐个 Provider adapter 复核。
 
 
 ```mermaid

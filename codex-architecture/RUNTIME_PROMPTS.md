@@ -2,6 +2,7 @@
 
 > **版本**: 1.0（2026-09-03）  
 > **源码根**: `codex/codex-rs/`  
+> **源码基线**：codex `c3bef1e9cc`（核查 2026-12-03）——§3.1 压缩分层已按该 HEAD 校准（Remote V1 已删除）  
 > **关联**: [ARCHITECTURE_PART1.md §8.9](./ARCHITECTURE_PART1.md#89-主子-agent同步异步与-delegate-语义)、[CORE_RUNTIME_WALKTHROUGH.md](./CORE_RUNTIME_WALKTHROUGH.md)
 
 本文档回答三件事：
@@ -45,11 +46,13 @@ Codex **没有**单一的「主子通信模型」——而是 **工具 + Op + EQ
 | 路径 | 机制 | 父 Agent 是否阻塞 | 子完成如何告知父 |
 |------|------|-------------------|------------------|
 | **`spawn_agent`** | 创建子 Thread，通常 `trigger_turn: true` 启动子 `run_turn` | **否**（tool 在 spawn 握手后返回 thread_id） | 见下行 |
-| **V1 `send_input`** | `Op::TurnInput`（steer 或新 Turn） | **否** | 无自动完成通知；父需 `wait` 或自己轮询 |
+| **V1 `send_input`** | **core 内部** `SubmissionOp::TurnInput`（无任何协议 Op）：`agent/control.rs:157 send_input_to_thread` → `codex_thread.rs:900 start_or_steer_resolved_turn`（`TurnInputMode::StartOrSteer`，`:664-668`） | **否** | 无自动完成通知；父需 `wait` 或自己轮询 |
 | **V2 `send_message`** | `Op::InterAgentCommunication`，`trigger_turn: false` | **否** | 消息进子邮箱；**不**自动开 Turn |
 | **V2 `followup_task`** | 同上，但 `trigger_turn: true` | **否** | 投递后子 Session **异步**开新 Turn |
 | **V1/V2 `wait` / `wait_agent`** | `subscribe_status` + `timeout_at` | **是**（父 tool 挂起直到终态或超时） | 返回 `AgentStatus` 文本给父模型 |
 | **V2 子 Turn 终态** | `maybe_notify_parent_of_terminal_turn` | **否**（子已完成） | ① `SubAgentActivity::Completed` EQ；② `InterAgentCommunication` 结果信封（`trigger_turn: false`）进父邮箱 |
+
+> **V1 `send_input` 的返回 ID 已变**：`Started` 回 `turn_id`；`Steered` 时工具仍向模型暴露一个新生成的 `Uuid::now_v7()` 作为 `submission_id`（`control.rs:172-178`，为兼容旧的每次 steer 一个新 ID 的行为），并非真实的 submission 回执；`NotSubmitted{reason}` 直接转成工具错误（`:179-181`）。
 
 ### 1.1 心智图
 
@@ -144,8 +147,9 @@ Codex **没有**名为 `delegate` 的内置 tool。「委派」是 **`spawn_agen
 |------|------|------|------------------------|
 | **A. Token Budget** | `Feature::TokenBudget` | `compact_token_budget::run_inline_auto_compact_task` | 扩展 Notes / `new_context_window`；详见 [CONTEXT_MANAGEMENT.md](./CONTEXT_MANAGEMENT.md) |
 | **B. Remote V2** | provider 支持 + `RemoteCompactionV2` | `compact_remote_v2.rs` | **服务端**压缩（本地不发 SUMMARIZATION_PROMPT） |
-| **C. Remote V1** | provider 支持 V2 但 feature 关 | `compact_remote.rs` | 远程 API |
-| **D. Local Inline** | `RemoteCompactionSupport::Unsupported` | `compact.rs::run_inline_auto_compact_task` | `SUMMARIZATION_PROMPT` + 全历史 |
+| **C. Local Inline** | `RemoteCompactionSupport::Unsupported`（或 V2 失败 fallback） | `compact.rs::run_inline_auto_compact_task` | `SUMMARIZATION_PROMPT` + 全历史 |
+
+> 原「模式 C Remote V1」(`compact_remote.rs`) **已删除**（`1ac689cc7d`，2026-09-09，#44273）：HEAD 的 `core/src/` 只剩 `compact_remote_v2*` / `compact_remote_history*`。`RemoteCompactionSupport` 也只有 `V2 | Unsupported` 两支（`model-provider`，`session/turn.rs:312-313`）。
 
 **触发时机**（共用）：
 
@@ -562,7 +566,7 @@ Plugin 与 MCP 的边界：**Plugin = 打包的扩展 + 元数据**；运行时�
 | 调用点 | instructions | input | 用途 |
 |--------|--------------|-------|------|
 | `compact.rs` | `get_prompt_base_instructions()` | 全历史 + SUMMARIZATION 用户消息 | 本地压缩 |
-| `compact_remote*.rs` | 同左或精简 | 历史引用 / 服务端定义 | 远程压缩 |
+| `compact_remote_v2*.rs` | 同左或精简 | 历史引用 / 服务端定义 | 远程压缩（V1 已删） |
 | `compact_token_budget.rs` | base + token budget 说明 | 工具状态 + notes | 预算制压缩 |
 | `memories/write/phase1.rs` | `stage_one_system.md` | rollout 正文 | 原始记忆提取 |
 | `memories/write/phase2.rs` | `consolidation.md` | 多条 raw memory | 记忆合并 |
@@ -596,7 +600,7 @@ Memories Phase1 system prompt 开篇（中文意译）：
 | 主 Turn 组装 | `core/src/session/turn.rs` → `build_prompt`, `build_skills_and_plugins` |
 | Initial context | `core/src/session/mod.rs` → `build_initial_context_with_world_state` |
 | WorldState 各段 | `core/src/context/world_state/*.rs` |
-| 压缩 | `core/src/compact.rs`, `compact_remote*.rs`, `compact_token_budget.rs` |
+| 压缩 | `core/src/compact.rs`, `compact_remote_v2*.rs`, `compact_token_budget.rs` |
 | 压缩模板 | `prompts/templates/compact/*.md` |
 | 多 Agent 工具 | `core/src/tools/handlers/multi_agents*`, `multi_agents_spec.rs` |
 | 父异步通知 | `core/src/session/mod.rs` → `maybe_notify_parent_of_terminal_turn` |

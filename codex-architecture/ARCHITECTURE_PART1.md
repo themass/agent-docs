@@ -1,6 +1,7 @@
     # Codex 完整架构设计文档（第一部分）
 
 > **版本**: 2.19（2026-09-03）· **分析方法**: 源码阅读（`codex/codex-rs/`）  
+> **源码基线**：codex `c3bef1e9cc`（核查 2026-12-03）——§1.2.5 目录树、§3.2/§3.3 SQ 结构、§7.5 压缩路径按该 HEAD 重写；其余章节仍以原快照行号为主，符号失效清单见 [CHANGES_2026-12.md](./CHANGES_2026-12.md)  
 > **v2.21**: §1.2.1 rollout 增量 append；§1.2.3 类图补 `LiveThread` / `InputQueue` / `RunningTask` / `TurnInputQueue` 等（修正「Session 直接写 jsonl」误读）。  
 > **v2.20**: 链至 [PLAN_AND_MULTI_AGENT.md](./PLAN_AND_MULTI_AGENT.md)（Plan / `update_plan` / MA 合一、持久化校正）。  
 > **v2.19**: §8.3.1–§8.3.2 校正 InterAgentCommunication / AgentControl 用户补充稿；链至 [FULL_LIFECYCLE_SEQUENCE.md](./FULL_LIFECYCLE_SEQUENCE.md) 全链路时序与 OpenAI Agents Python SDK 对比。  
@@ -81,7 +82,7 @@ flowchart TB
         A1[TUI 终端]
         A2[IDE 插件]
         A3[exec / CI]
-        A4[MCP 宿主]
+        A4[远程 / 云端壳]
     end
 
     subgraph ENTRY["codex-rs Entry"]
@@ -89,7 +90,7 @@ flowchart TB
         E1[tui]
         E2[app-server]
         E3[exec]
-        E4[mcp-server]
+        E4[app-server-daemon]
     end
 
     THM[ThreadManager.start_thread]
@@ -161,7 +162,7 @@ flowchart TB
 | TUI 终端 | `cli` → `tui` |
 | IDE / Desktop 壳 | `app-server`（JSON-RPC） |
 | CI / 脚本 | `exec` |
-| MCP 宿主 | `mcp-server` |
+| 共享后台 / 远程 | `app-server-daemon` · `app-server-remote-client`（`mcp-server` 已删 #42993） |
 
 > **`run_turn` 统一读法**（全文档图示共用，详见 [§1.2.0](#120-图示与术语公约全文档强制)）：源码里是 `session/turn.rs` 的 **`async fn run_turn`**，**不是**与 `Session` / `ActiveTurn` 并列的长期对象。`turn_input` Start 路径调用 `spawn_task` → `start_task` 在 `ActiveTurn` 上挂 **`RunningTask`**（`tokio::spawn`），由 **`RegularTask::run`** 调用 `run_turn`；Steer 只写 `TurnState.pending_input`，由**已在跑的** `run_turn` Step loop drain。`RegularTask::run` 外层还可能因残留 `pending_input` **再次**调用 `run_turn`（见 `tasks/regular.rs`）。
 
@@ -200,10 +201,10 @@ sequenceDiagram
     THM-->>App: Arc CodexThread
 
     Note over App,LLM: 用户首问「修这个 bug」（turn/start）
-    App->>CT: start_or_steer_turn / submit(Op::TurnInput)
+    App->>CT: start_or_steer_turn / submit(SubmissionOp::TurnInput)
     CT->>SIO: tx_sub.send(Submission)
     SIO->>SL: rx_sub.recv（async_channel 串行）
-    SL->>TI: Op::TurnInput mode StartOrSteer
+    SL->>TI: SubmissionOp::TurnInput mode StartOrSteer
     TI->>S: steer_input → NoActiveTurn
     TI->>S: apply_started → 可选 ThreadSettingsApplied
     opt 本回合改了 thread settings
@@ -248,7 +249,7 @@ sequenceDiagram
     App->>CT: start_or_steer_turn(steer 文本)
     CT->>SIO: tx_sub.send(Submission)
     SIO->>SL: recv
-    SL->>TI: Op::TurnInput mode StartOrSteer
+    SL->>TI: SubmissionOp::TurnInput mode StartOrSteer
     TI->>S: steer_input → TurnState.pending_input
     Note over ROL: steer 提交瞬间不写 jsonl
     TI->>S: apply_steered（仅持久化 settings，若有）
@@ -343,7 +344,7 @@ flowchart TD
 
 | 误述（旧图 / 外部笔记） | 源码事实（`codex-rs`） |
 |------------------------|------------------------|
-| App 直接向 `SessionIo.tx_sub` 发 `StartOrSteer` 标记 | App **只**持有 `CodexThread`；经 `submit` / `start_or_steer_turn` → `SessionIo.submit` → `tx_sub`。`StartOrSteer` 是 **`Op::TurnInput` 的 `mode` 字段**（`TurnInputMode`），不是单独通道 |
+| App 直接向 `SessionIo.tx_sub` 发 `StartOrSteer` 标记 | App **只**持有 `CodexThread`；经 `submit` / `start_or_steer_turn` → `SessionIo.submit` → `tx_sub`。`StartOrSteer` 是 **`SubmissionOp::TurnInput` 的 `mode` 字段**（`TurnInputMode`，`protocol/src/turn_input.rs:258`），不是单独通道 |
 | `submission_loop` 先把 `Submission` 推入 `Session.input_queue: VecDeque<Submission>` | ❌ **无此结构**。`submission_loop` 从 `rx_sub.recv()` **直接 dispatch**；串行顺序由 `async_channel` 保证。`Session.input_queue` 是 **`InputQueue`**，只管 **子 Agent 邮箱**（`mailbox_pending_mails`），**不**存 `Submission` |
 | Steer 直接追加到 `active_turn.items` | ❌ **`ActiveTurn` 无 `items` 字段**（只有 `task` + `turn_state`）。Steer 经 `Session::steer_input` → **`TurnState.pending_input`**（`TurnInputQueue`） |
 | 「不存在 `pending_input` / 无 drain」 | ❌ **`TurnState.pending_input` 存在**（`state/turn.rs`）。`run_turn` Step loop 在 `can_drain_pending_input` 时 `get_pending_input` → `record_conversation_items` → **`history`** |
@@ -391,9 +392,9 @@ steer:      App → CodexThread → SessionIo.tx_sub → submission_loop → tur
 
 | 业务行为 | `Op` 类型 | 备注 |
 |----------|-----------|------|
-| 新开 Turn | `Op::TurnInput` + `TurnInputMode::StartOrSteer`（或 `StartIfIdle`） | oneshot 回 `Started` |
+| 新开 Turn | `SubmissionOp::TurnInput` + `TurnInputMode::StartOrSteer`（或 `StartIfIdle`） | oneshot 回 `Started` |
 | 中途插话 steer | 同上 `StartOrSteer` | 有 `active_turn` 时 oneshot 回 `Steered` |
-| 指定 Turn 的 steer | `Op::TurnInput` + `TurnInputMode::Steer { expected_turn_id }` | `CodexThread::steer_turn` |
+| 指定 Turn 的 steer | `SubmissionOp::TurnInput` + `TurnInputMode::Steer { expected_turn_id }` | `CodexThread::steer_turn` |
 | 取消 / 中断 | `Op::Interrupt` | 非 `CancelTurn` |
 | 工具审批 | `Op::ExecApproval` / `Op::PatchApproval` | 非单一 `Approve` |
 
@@ -877,7 +878,7 @@ classDiagram
 | **StepContext** | `session/step_context.rs` | `turn`, `tool_router`, `mcp`, `model_info`, `approval_policy` | **每次采样**冻结工具表 |
 | **ContextManager** | `context_manager/history.rs` | `items: Arc<Vec<ResponseItemEnvelope>>`, `history_version` | 模型真相；常规 **只追加**；压缩/回滚 **整体 replace**（§5.8） |
 | **Submission** | `protocol/src/protocol.rs` | `id`, `op: Op`, `trace`, `parent_turn_id` | `id` 关联 `Event.id` |
-| **Op** | 同上 | `TurnInput`, `Interrupt`, `ExecApproval`, `Compact`, `ThreadRollback`, … | 控制面载荷 |
+| **Op** | `protocol/src/protocol.rs:702`（36 变体） | `Interrupt`, `ExecApproval`, `Compact`, `RecoverTurn`, `ReplaceDynamicTools`, …（`TurnInput`/`UserInput`/`ThreadRollback` 已移出） | 控制面载荷；SQ 层为 core 私有 `SubmissionOp` |
 | **Event / EventMsg** | 同上 | `TurnStarted`, `AgentMessage*`, `ExecCommand*`, `ContextCompacted`, … | UI/审计投影 |
 | **ResponseItem** | `protocol/src/models.rs` | `Message`, `FunctionCall`, `FunctionCallOutput`, `Reasoning`, `Compaction`, … | 模型历史条目 |
 | **RolloutItem** | `history/src/lib.rs` | `SessionMeta`, `ResponseItem`, `EventMsg`, `Compacted`, `TurnContext`, … | jsonl **一行一种**；增量 append（§1.2.1） |
@@ -899,48 +900,76 @@ classDiagram
 
 #### 1.2.5 `codex-rs` 仓库分层目录
 
+**规模（HEAD 实测）**：`codex-rs/` 下 131 个目录，其中 **125 个顶层 crate**；另有 `ext/` 17 个扩展 crate、`utils/` 30 个工具 crate、以及嵌在 `memories/`、`*/tests/support` 下的 8 个 crate —— **全仓 180 个 `Cargo.toml`**，`Cargo.toml` 的 `[workspace] members` 为 **175**。（CHANGES_2026-12 的「144」是 `git ls-tree HEAD:codex-rs` 的**条目总数**（含非 crate 文件），不是 crate 数。）
+
 ```text
 openai/codex/codex-rs/
 ├── 表现层 Entry Points
-│   ├── cli/              # 多子命令 main（tui / exec / app-server / mcp-server）
-│   ├── tui/              # Ratatui 终端 UI
-│   ├── app-server/       # JSON-RPC v2（IDE / 桌面壳）
-│   ├── app-server-daemon/
-│   ├── exec/             # 非交互批处理
-│   └── mcp-server/       # 对外暴露 Codex 为 MCP Server
+│   ├── cli/                # 多子命令 main（无子命令默认起 TUI；见下「cli 子命令」）
+│   ├── tui/                # Ratatui 终端 UI
+│   ├── app-server/         # JSON-RPC v2（IDE / 桌面壳）
+│   ├── app-server-daemon/  # 共享后台 server（--oss / --search 走它）
+│   ├── app-server-protocol/ · app-server-transport/ · app-server-client/
+│   ├── app-server-remote-client/  # 远程 app-server：WebSocket wire client（新）
+│   ├── exec/               # 非交互批处理
+│   └── exec-server-cli/    # 独立 codex-exec-server 启动器（新）
+│       ── 已删除：mcp-server（#42993）、cloud-tasks / -client / -mock-client（#65173）
 ├── 编排层
 │   └── core/
 │       ├── thread_manager.rs   # ThreadManager / ThreadManagerState
 │       ├── codex_thread.rs     # CodexThread 客户端句柄
-│       └── session/            # Session, submission_loop, turn_input, run_turn
+│       └── session/            # Session、submission_loop、submission(SubmissionOp)、turn_input、run_turn
 ├── 领域内核 codex-core（同上 core/）
-│   ├── state/            # SessionState, ActiveTurn, TurnState, SessionServices
-│   ├── context/          # ContextualUserFragment 注入
-│   ├── context_manager/  # ContextManager（模型 history）
-│   ├── tools/            # ToolRouter, ToolOrchestrator, handlers
-│   ├── compact.rs        # 压缩
-│   ├── mcp.rs            # McpManager（配置投影）
-│   ├── agent/            # AgentControl 多 Agent
+│   ├── state/            # SessionState, ActiveTurn, TurnState
+│   ├── context/ · context_manager/   # fragment 注入 / 模型 history
+│   ├── tools/            # ToolRouter, ToolOrchestrator, handlers, code_mode/
+│   ├── compact*.rs       # 压缩（本地 + remote v2 家族；V1 已删 #44273）
+│   ├── guardian/         # Guardian（30 个 .rs，见 SECURITY §8）
+│   ├── agent/ · session/message_delivery 侧  # 多 Agent 与投递
 │   └── rollout.rs        # RolloutRecorder 桥接
-├── 协议层
-│   ├── protocol/         # Op, EventMsg, Submission, Event, 配置类型
-│   └── history/          # ResponseItemEnvelope, RolloutItem, InitialHistory
+├── 协议与历史
+│   ├── protocol/         # Op(36 变体)、EventMsg、ResponseItem；**Submission 已移走**
+│   │   └── turn_input.rs # TurnInputRequest / TurnInputMode / TurnInputSubmission
+│   ├── history/          # ★新：RolloutItem、ResponseItemEnvelope、InitialHistory（从 protocol 抽出 #37871）
+│   ├── user-input/       # ★新：ResolvedUserInput、附件解析（#61949）
+│   └── prompts/          # templates/：compact、goals、permissions、realtime、**guardian/**
 ├── 持久化
-│   ├── rollout/          # jsonl 读写
-│   ├── thread-store/     # Thread 元数据索引
-│   └── state-db/         # 可选 SQLite 状态
-├── 扩展与安全
-│   ├── codex-mcp/        # McpRuntime, McpBinding
-│   ├── skills/           # Skill 发现与调用
-│   ├── core-plugins/     # 插件宿主
-│   ├── sandboxing/       # Seatbelt / Landlock / Windows sandbox
-│   ├── execpolicy/       # 命令策略
-│   └── guardian/         # 自动审批审查（在 core 内）
-└── 外部依赖客户端
-    ├── codex-api/ / codex-client/   # Responses API
-    ├── codex-login/                 # AuthManager
-    └── model-provider/              # 模型路由
+│   ├── rollout/          # jsonl 读写、writer_lock、seekable_reader、search/
+│   ├── thread-store/     # LocalThreadStore、revert_thread、thread_attachments…
+│   ├── state/            # SQLite（migrations 64 个）+ apply_rollout_item
+│   ├── attachment-store/ # ★新：附件持久化（#42634）
+│   └── keyring-store/ · message-history/
+├── 工具与扩展
+│   ├── tools/ · codex-mcp/ · rmcp-client/ · ext/mcp
+│   ├── skills/ · ext/skills · hooks/ · ext/{goal,web-search,image-generation,connectors,items,memories,git-attribution,history-notes}
+│   ├── ext/queue/        # ★新：durable user-message queue（#37204）
+│   ├── core-plugins/ · core-plugin-common/ · plugin/
+│   ├── plugin-host/      # ★新：专用 V8 插件进程（bounded IPC，MAX_INSTANCES=32）
+│   ├── plugin-archive-verification/  # ★新（#63484）
+│   ├── code-mode/ · code-mode-host/ · code-mode-protocol/ · code-mode-runtime/
+│   ├── message-board/ · message-board-mcp/ · agent-message-board-host/ · agent-message-board-client/
+│   │                     # ★新：看板式多 Agent（local/in-memory/remote 后端 + MCP 适配）
+│   └── agent-roles/ · agent-graph-store/ · agent-identity/ · memories/
+├── 安全
+│   ├── sandboxing/       # SandboxManager：seatbelt / landlock / windows token / **MXC**
+│   ├── linux-sandbox/ · mxc-sandbox/ ★新（MS MXC V1 ProcessContainer）
+│   ├── windows-sandbox-rs/ · windows-sandbox-service/ ★新（注册/生命周期/机器策略）
+│   ├── execpolicy/ · execpolicy-rules/ ★新（内存规则独立）
+│   ├── network-proxy/ · network-policy-types/ ★新 · tcp-tunnel/ ★新
+│   ├── guardian-context/ ★新（评审证据与 token 预算）+ ext/{guardian-reviewer,guardian-v2,guardian-v3}
+│   └── process-hardening/ · secrets/ · workload-identity/ ★新 · websocket-auth/ ★新 · user-verification/ ★新
+├── 运行时支撑
+│   ├── runtime-agent-instance/ ★新（installation_id 解析迁此）
+│   ├── worktree/ ★新 · thread-context-ids/ ★新 · tool-call-id/ ★新 · environment-id/ ★新
+│   ├── turn-milestones/ ★新 · direct-tool-timing/ ★新
+│   ├── features/ · config/ · config-schema/ ★新 · cloud-config/
+│   ├── cloud-client/ ★新（ThreadService gRPC Resume/Attach #50113）
+│   ├── codex-api/ · codex-client/ · backend-client/ · login/ · aws-auth/ · models-manager/ · model-provider*
+│   └── analytics/ · otel/ · diagnostics/ ★新 · statsig/ ★新 · feedback/
+└── utils/（30 个工具 crate）· ext/（17 个扩展 crate）
 ```
+
+**cli 子命令（`cli/src/main.rs:143` 起，HEAD）**：无子命令时默认进入 TUI；显式子命令为 `agents`、`tcp-tunnel`、`exec`、`review`、`login`、`git-credential`、`logout`、`mcp`、`plugin`、`app-server`、`remote-control`、`app`、`completion`、`doctor`、`sandbox`、`debug`、`execpolicy`、`resume`、`queue`、`archive`/`unarchive`/`delete`、`migrate-rollouts`、`migrate-nfs-db`、`fork`、`responses-api-proxy`、`exec-server`、`features`、`models` 等。**`cloud` 与 `apply` 已删除**（#65173）；`mcp-server` 子命令亦已不存在（#42993）。
 
 #### 1.2.6 控制面与数据面分离
 
@@ -961,7 +990,7 @@ openai/codex/codex-rs/
 |-------|------|------|
 | `codex-core` | `core/` | Agent loop、Session、工具编排、压缩、context 注入 |
 | `codex-protocol` | `protocol/` | `Op`、`EventMsg`、`ResponseItem`、配置类型 |
-| `codex-cli` | `cli/` | 多子命令入口：TUI、exec、app-server、MCP |
+| `codex-cli` | `cli/` | 多子命令入口：默认 TUI、exec、app-server、review、resume、queue…（无 mcp-server 子命令） |
 | `codex-tui` | `tui/` | Ratatui 终端 UI，消费 Event 流 |
 | `codex-app-server` | `app-server/` | IDE/桌面用的 JSON-RPC v2 |
 | `codex-mcp` | `codex-mcp/` | MCP 连接管理、工具暴露 |
@@ -971,7 +1000,7 @@ openai/codex/codex-rs/
 | `codex-tools` | `tools/` | 工具名、ToolSpec 定义 |
 | `codex-sandboxing` | `sandboxing/` | Seatbelt / Linux sandbox / Windows sandbox |
 
-完整 crate 列表见 [ARCHITECTURE_PART2.md §6](./ARCHITECTURE_PART2.md#第6章-codex-rs-crate-地图)。
+完整分组见本页 [§1.2.5](#125-codex-rs-仓库分层目录)；PART2 附录另有精简 crate 地图。
 
 ### 1.4 设计不变量（来自 AGENTS.md + 源码）
 
@@ -1136,19 +1165,25 @@ pub struct CodexThread {
 
 ### 2.5 Session 结构（源码）
 
-```39:71:codex/codex-rs/core/src/session/session.rs
+```76:130:codex/codex-rs/core/src/session/session.rs
 pub(crate) struct Session {
     pub(crate) thread_id: ThreadId,
+    pub(crate) context_ids: ThreadContextIds,
     pub(crate) installation_id: String,
     pub(super) tx_event: Sender<Event>,
     pub(super) agent_status: watch::Sender<AgentStatus>,
     pub(super) state: Mutex<SessionState>,
+    pub(super) isolation: codex_extension_api::SessionIsolation,
+    pub(crate) tool_policy: Arc<codex_extension_api::ToolPolicy>,
     pub(crate) conversation: Arc<RealtimeConversationManager>,
     pub(crate) active_turn: Mutex<Option<ActiveTurn>>,
     pub(crate) input_queue: InputQueue,
+    pub(crate) services: SessionServices,
     // ...
 }
 ```
+
+`tool_policy` 在 Session 构造时解析：reviewer（Guardian）会话回落到 `reviewer_tool_policy()`（`session/session.rs:1097-1105`）；`isolation` 标记隔离会话（`SessionIsolation::Isolated`，`thread_manager.rs:2825`）。
 
 `SessionIo` 只持有 SQ/EQ **通道端点**；`Session.input_queue` 是 **子 Agent 邮箱**，**不是** `VecDeque<Submission>`。见 [§1.2.0](#120-图示与术语公约全文档强制)。
 
@@ -1268,7 +1303,7 @@ sequenceDiagram
 
     Note over SL,TI: turn_input 在 submission_loop 同一 Tokio 任务内执行（非 OS 主线程）
 
-    SL->>TI: Op::TurnInput Start
+    SL->>TI: SubmissionOp::TurnInput Start
     TI->>S: apply_started → new_turn_with_sub_id
     TI->>S: spawn_task(turn_context, input, RegularTask)
     S->>S: abort_all_tasks(Replaced)
@@ -1537,7 +1572,7 @@ flowchart TB
 
 要点：
 
-- `submission_loop` 串行处理每个 `Submission`；`Op::TurnInput` 在 `turn_input::handle` **oneshot 立即返回**（`Started` / `Steered` / `NotSubmitted`），**不**等待 `run_turn` 结束。
+- `submission_loop` 串行处理每个 `Box<Submission>`；`SubmissionOp::TurnInput` 在 `turn_input::admit`（`handlers.rs:842`）**oneshot 立即返回**（`Started` / `Steered` / `NotSubmitted`），**不**等待 `run_turn` 结束。
 - Turn 运行中用户再发话：`StartOrSteer` → **Steer** → 写入 **`TurnState.pending_input`**，**不是**在 SQ 里等 Idle 再开新 Turn。
 - EQ 事件同时可写入 Rollout（`RolloutRecorder`），与客户端订阅并行。
 
@@ -1657,7 +1692,7 @@ sequenceDiagram
     participant P as TurnState.pending_input
     participant RT as run_turn
 
-    C->>SQ: Submission Op::TurnInput
+    C->>SQ: Box&lt;Submission&gt; SubmissionOp::TurnInput
     SQ->>SL: recv
     SL->>TI: handle
     alt 无 ActiveTurn
@@ -1714,27 +1749,35 @@ sequenceDiagram
     S-->>C: Event { id: turn_id, msg: TurnComplete }
 ```
 
-**Submission 结构**：
+**Submission 结构**（**已移到 core**，HEAD 的 `protocol/src/protocol.rs` 无此结构；移动 commit `acc20df49f` #47240）：
 
-```186:200:codex/codex-rs/protocol/src/protocol.rs
-pub struct Submission {
+```61:75:codex/codex-rs/core/src/session/submission.rs
+#[derive(Debug)]
+pub(crate) struct Submission {
     pub id: String,
-    pub op: Op,
+    pub op: SubmissionOp,
+    pub turn_extension_init: Option<ExtensionDataInit>,
     pub trace: Option<W3cTraceContext>,
     pub parent_turn_id: Option<String>,
     pub root_turn_id: Option<String>,
+    pub residency_guard: Option<OwnedRwLockReadGuard<()>>,
+    pub message_delivery: Option<crate::agent_communication::MessageDelivery>,
 }
 ```
+
+`op` 是 core 私有三支枚举 `SubmissionOp { Protocol(Box<Op>), StopWorker(..), TurnInput {..} }`（`submission.rs:15-23`）：**turn 输入不是协议 `Op`**（`UserInput`/`TurnInput` 均已移出协议，#38275 → #61962）。`residency_guard` 保持 V2 接收方常驻到该 submission 处理完毕；`message_delivery` 拥有子 Agent 邮件投递，失败即丢弃。
 
 `parent_turn_id` / `root_turn_id` 用于子 Agent / mailbox 因果链（`InterAgentCommunication` 路径）。
 
 ### 3.3 Op 路由表（submission_loop → handler）
 
-**入口**：`core/src/session/handlers.rs::submission_loop`
+**入口**：`core/src/session/handlers.rs::submission_loop`（`:715`）
+
+分发是**两级**：先 `match sub.op`（`SubmissionOp`，`:831`）——`TurnInput` / `StopWorker` 在此终结；只有 `SubmissionOp::Protocol(Box<Op>)` 才进入下表 `match op`（`:860`）。`Op` 现有 **36 变体**（`protocol/src/protocol.rs:702`，A 基线 26），`#[non_exhaustive]`，未知 Op 被忽略（`:1142`）。下表未穷举 realtime 族。
 
 | `Op` 变体 | Handler / 模块 | 是否等待采样 | 备注 |
 |-----------|----------------|--------------|------|
-| `TurnInput` | `turn_input::handle` | 否（oneshot 回 `TurnInputSubmission`） | 主路径 |
+| —（**不是协议 Op**；core 私有 `SubmissionOp::TurnInput`，`session/submission.rs:16-19`） | `turn_input::admit`（`handlers.rs:842`） | 否（oneshot 回 `TurnInputSubmission`） | 主路径；见 §3.2 / §3.4 |
 | `RecoverTurn` | `turn_input::handle_recovery` | 否 | 恢复中断 Turn，复用 `turn_id` |
 | `Interrupt` | `interrupt` → `interrupt_task` | 否 | cancel ActiveTurn token |
 | `ExecApproval` | `exec_approval` | 否 | 唤醒 tool future |
@@ -1746,13 +1789,21 @@ pub struct Submission {
 | `InterAgentCommunication` | `inter_agent_communication` | 否 | `Session.input_queue` 邮箱；可能 `maybe_start_turn` |
 | `ThreadSettings` | `thread_settings::update` | 否 | |
 | `Compact` | `compact` | 否 | 独立 CompactTask |
-| `ThreadRollback` | `thread_rollback` | 否 | 内存上下文回滚 |
+| ~~`ThreadRollback`~~ | — | — | **已删除**（`3052bbcf8c` #44915）；现行入口 `thread/revert`（见 PART3 第 2 章） |
 | `SetThreadMemoryMode` | `set_thread_memory_mode` | 否 | |
 | `Review` | `review` | 否 | Review 子任务 |
 | `RefreshMcpServers` | `refresh_mcp_servers` | 否 | |
 | `ReloadUserConfig` | `reload_user_config` | 否 | |
 | `RunUserShellCommand` | `run_user_shell_command` | 否 | 可挂 ActiveTurn 或 spawn |
 | `SuspendTurnAndShutdown` | `turn_suspension::suspend_turn_and_shutdown` | 是（持久化） | 可 break loop |
+| `InterruptAgent` | `SamplingInterrupt::request` | 否 | 尊重子 Agent 采样边界 |
+| `InterruptIfNoPendingInput { turn_id, reply }` | `interrupt_turn_if_no_pending_input` | 否 | 无排队输入才中断；不加合成 `<turn_aborted>` |
+| `CleanBackgroundTerminals` | `clean_background_terminals` | 否 | 终止常驻后台 shell |
+| `ReplaceDynamicTools` | `sess.replace_dynamic_tools` | 否 | 落 `RolloutItem::DynamicToolsUpdated`（#57553） |
+| `TurnSettings { turn_id, update }` | `sess.apply_turn_settings` | 否 | 只改运行中的命名 Turn |
+| `CancelPatchApproval` | `cancel_patch_approval` | 否 | 撤销指定 Turn 的文件改动审批 |
+| `DynamicToolResult` | `dynamic_tool_response` | 否 | 结构化结果版 |
+| `ApproveGuardianDeniedAction` | `approve_guardian_denied_action` | 否 | Guardian Deny 后的人工放行 |
 | `Shutdown` | `shutdown` | — | 退出 loop |
 | Realtime `Op::*` | `handle_realtime_*` | 否 | 并行子系统 |
 | `_` (未知) | 忽略 | — | `non_exhaustive` 扩展点 |
@@ -1780,8 +1831,9 @@ flowchart LR
 
 | 结果 | 含义 | 何时返回 | 副作用 |
 |------|------|----------|--------|
-| `Started { turn_id }` | 新 Turn 已接受 | `StartOrSteer` 无 ActiveTurn；`StartIfIdle` 空闲 | `apply_started`：settings + `spawn_task` |
-| `Steered { turn_id }` | 并入当前 Turn | 有 ActiveTurn 且可 steer | `apply_steered`：仅持久化 settings |
+| `Started { turn_id, root_turn_id }` | 新 Turn 已接受 | `StartOrSteer` 无 ActiveTurn；`StartIfIdle` 空闲 | `apply_started`：settings + `spawn_task` |
+| `Steered { turn_id, root_turn_id }` | 并入当前 Turn | 有 ActiveTurn 且可 steer | `apply_steered`：仅持久化 settings |
+| `Accepted` | 子 Agent follow-up 经原生投递被接受（不隐含新 turn） | 父 turn 仍在跑/收尾时 | 仅 mailbox 投递，不产生 turn id |
 | `NotSubmitted { reason }` | 拒绝 | 见下表 | **不**改 thread settings |
 
 **`NotSubmittedReason` 完整表**：
@@ -1796,6 +1848,8 @@ flowchart LR
 | `ActiveTurnNotSteerable` | Start/Steer | Review/Compact 等不可 steer |
 | `ActiveTurnOutputSchemaMismatch` | Start/Steer | `final_output_json_schema` 冲突 |
 | `EmptyInput` | Start/Steer | steer 路径空输入 |
+| `Superseded` | `ContinueIfIdle` | 内部 continuation 的 `expected_previous_turn_id` 已被新工作取代 |
+| `ServerDraining` | Start | 宿主正在 drain，不再接受新的 regular turn |
 
 ```mermaid
 stateDiagram-v2
@@ -1831,7 +1885,7 @@ stateDiagram-v2
 
 | 阶段 | 通道 | 载荷 | 客户端怎么收 |
 |------|------|------|--------------|
-| 提交 /  steering | **SQ** | `Op::TurnInput` 等 | `TurnInputSubmission` **oneshot**（`Started` / `Steered`）——**不是** EventMsg |
+| 提交 /  steering | **SQ** | `SubmissionOp::TurnInput` 等 | `TurnInputSubmission` **oneshot**（`Started` / `Steered`）——**不是** EventMsg |
 | Turn 运行中 | **EQ** | `Event { id, msg: EventMsg }` | `SessionIo.rx_event` 持续订阅（流式 Delta、工具、审批） |
 | Turn 结束 | **EQ** | `TurnComplete` / `TurnAborted` | 同上；之后 `active_turn` 清空，可接下一 `TurnInput` |
 | 持久化 | **Rollout** | `RolloutItem::ResponseItem` + `RolloutItem::EventMsg` | 不实时推送；Resume / 审计 / ThreadStore |
@@ -2018,7 +2072,7 @@ Steer 路径：用户话先进入 `pending_input` → drain → **同样走 reco
 | 方法 | 文件 | 行为 |
 |------|------|------|
 | `submit(op)` | `codex_thread.rs` | `SessionIo::submit` → 生成 `sub.id` |
-| `submit_turn_input` | `session/mod.rs` `SessionIo` | `Op::TurnInput` + oneshot |
+| `submit_turn_input` | `session/mod.rs:1302` `SessionIo` | `SubmissionOp::TurnInput`（非协议 Op）+ oneshot |
 | `next_event` | `session/mod.rs` | 阻塞读 EQ |
 
 TUI / app-server / MCP **均不**直接调用 `run_turn`。
@@ -2790,7 +2844,7 @@ sequenceDiagram
     participant RK as RegularTask::run
 
     C->>IO: submit_turn_input(request, StartOrSteer)
-    IO->>SL: Op::TurnInput + oneshot reply_tx
+    IO->>SL: SubmissionOp::TurnInput + oneshot reply_tx
     SL->>TI: handle(sess, request, mode, sub.id)
     TI->>S: start_or_steer → spawn_task(RegularTask)
     Note over S,RK: start_task → RunningTask → RegularTask::run → run_turn
@@ -2813,6 +2867,7 @@ sequenceDiagram
 |------|------|
 | `StartOrSteer` | 有 ActiveTurn → **Steer** 进 `TurnState.pending_input`；无 → **Start** 新 Turn |
 | `StartIfIdle` | 仅空闲时 Start；忙则 `NotSubmitted` |
+| `ContinueIfIdle { expected_previous_turn_id }` | **内部 continuation**（非用户输入）：仅空闲时 Start；若自该 previous turn 之后已有新工作 → `Superseded`（`protocol/src/turn_input.rs:265`） |
 | `Steer { expected_turn_id }` | 必须命中当前 turn_id 才 steer |
 
 #### 4.2.2 Steer 与三条通道（见 [§3.1](#31-通道与队列sq--eq--input_queue--pending_input)）
@@ -3137,7 +3192,7 @@ sequenceDiagram
     participant TRY as try_run_sampling_request
     participant LLM as Responses API
 
-    UI->>SL: Op::TurnInput
+    UI->>SL: SubmissionOp::TurnInput
     SL->>TI: handle
     alt Start
         TI->>S: spawn_task(RegularTask)
@@ -3490,7 +3545,7 @@ pub(crate) struct ContextManager {
 
 ```text
 1. 用户输入
-   Op::TurnInput → inject → ResponseItem::Message(user)
+   SubmissionOp::TurnInput → admit → inject → ResponseItem::Message(user)
    → record_conversation_items → items + Rollout ResponseItem
 
 2. 模型流式输出
@@ -3634,8 +3689,8 @@ JSONL 文件（时间向下）:
 #### 5.8.7 运行中 Turn 与关闭
 
 ```text
-Op::TurnInput
-  → spawn RegularTask::run → run_turn
+SubmissionOp::TurnInput（非协议 Op）
+  → admit → spawn RegularTask::run → run_turn
       loop Step:
         for_prompt() 取当前 items
         ModelClient 流式采样
@@ -3942,8 +3997,9 @@ async fn run_pre_sampling_compact(...) -> CodexResult<()> {
 | 路径 | 模块 |
 |------|------|
 | 本地摘要 | `compact.rs` |
-| 远程 v1 | `compact_remote.rs` |
-| 远程 v2 | `compact_remote_v2.rs` |
+| 远程 v2 | `compact_remote_v2.rs`（+ `_attempt` / `_installation` / `_media` / `compact_remote_history.rs`） |
+
+> 远程 v1（`compact_remote.rs`）**已删除**（`1ac689cc7d`，2026-09-09，#44273）；HEAD 无任何 V1 实现。选择顺序：`Feature::TokenBudget` → provider `RemoteCompactionSupport::V2` → 本地 inline（`session/turn.rs:1917 run_auto_compact`）。
 
 ### 7.6 AutoCompactWindow 状态机
 
@@ -4047,7 +4103,7 @@ flowchart TB
 
 ### 8.3 InterAgentCommunication 流
 
-> **纠偏**：**`send_input`（MA v1）走 `Op::TurnInput`，不是本节邮箱路径** — 见 [§4.1.2](#412-子-agent像-tool-一样调用吗)。本节专述 **`Op::InterAgentCommunication`**（MA v2 `send_message` / `followup_task`、子 Agent 结构化回传等）。
+> **纠偏**：**`send_input`（MA v1）走 `SubmissionOp::TurnInput`，不是本节邮箱路径** — 见 [§4.1.2](#412-子-agent像-tool-一样调用吗)。本节专述 **`Op::InterAgentCommunication`**（MA v2 `send_message` / `followup_task`、子 Agent 结构化回传等）。
 
 ```744:761:codex/codex-rs/protocol/src/protocol.rs
 pub struct InterAgentCommunication {
@@ -4087,7 +4143,7 @@ sequenceDiagram
     participant Child as Child Session
 
     Parent->>AC: send_input tool
-    AC->>Child: Op::TurnInput（非 InterAgentCommunication）
+    AC->>Child: SubmissionOp::TurnInput（非 InterAgentCommunication）
     Child->>Child: start_or_steer → pending_input 或新 Turn
 ```
 
@@ -4231,7 +4287,7 @@ sequenceDiagram
 1. **旧版单线程 followup_task**：父线程本地队列，任务自己接着干。（MA‑V2 多 Agent 编排**不用这条路径**）
 2. **MA‑V2 send_message**：跨线程发消息、静默投递（`trigger_turn=false`）。
 3. **MA‑V2 followup_task**：跨线程下发任务，投递 + 唤醒子 Agent 执行（`trigger_turn=true`），消息进入**子 Session 邮箱 (input_queue)**。
-**注意**：V1 的 `send_input` **不走** `InterAgentCommunication`，而是 `Op::TurnInput`（见 §8.3 对比图）。
+**注意**：V1 的 `send_input` **不走** `InterAgentCommunication`，而是 `SubmissionOp::TurnInput`（steer；见 §8.3 对比图）。
 
 **接收侧**：子 Session `record_inter_agent_communication` → 写入子 `ContextManager` + 子 `rollout.jsonl`；若 `trigger_turn` 则 `maybe_start_turn_for_pending_work`。
 
@@ -4285,7 +4341,7 @@ pub(crate) struct AgentControl {
 | 方法 | 作用 |
 |------|------|
 | `spawn_agent_with_metadata` | 创建子 Thread + 首条 `send_input` |
-| `send_input` | V1：`Op::TurnInput` |
+| `send_input` | V1：`SubmissionOp::TurnInput`（steer 路径） |
 | `send_inter_agent_communication` | V2：邮箱消息 |
 | `subscribe_status` / `get_status` | `wait_agent` 同步基础 |
 | `maybe_start_completion_watcher` | V1 子完成 → 父 `SubagentNotification` |
@@ -4463,7 +4519,7 @@ flowchart TB
 | **工具命名空间** | `multi_agent.*` | 可配置（默认 `collaboration.*` / `agents.*`） |
 | **Handler 目录** | `tools/handlers/multi_agents/` | `tools/handlers/multi_agents_v2/` |
 | **派工** | `spawn_agent`, `send_input` | `spawn_agent`, `send_message`, `followup_task` |
-| **跨线程消息** | `send_input` → **`Op::TurnInput`** | `send_message` → **`Op::InterAgentCommunication`**（邮箱） |
+| **跨线程消息** | `send_input` → **`SubmissionOp::TurnInput`** | `send_message` → **`Op::InterAgentCommunication`**（邮箱） |
 | **等待** | `wait` | `wait_agent` |
 | **其它** | `close_agent`, `resume_agent` | `list_agents`, `interrupt_agent` |
 | **消息加密** | 否 | v2 schema 可加密 payload |

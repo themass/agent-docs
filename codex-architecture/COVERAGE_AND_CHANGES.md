@@ -1,6 +1,7 @@
 # Codex 文档覆盖、源码证据与改动记录
 
-> 日期：2026-10-15。对应源码 commit：`b7ba02f88095cd3c039709157618c03909d47a26`。
+> 日期：2026-10-15。对应源码 commit：`b7ba02f88095cd3c039709157618c03909d47a26`。  
+> **源码基线**：codex `c3bef1e9cc`（核查 2026-12-03）——本表已按该 HEAD 复核，下文「本轮核对点」以该基线的符号为准；更早快照的符号名见 CHANGES_2026-12.md。
 > 本轮是文档补充，不是业务代码改造，也不是全部 crate 的安全审计。
 
 ## 目录
@@ -40,7 +41,7 @@
 
 ### 2.2 源码直接可见的改进点
 
-`core/src/session/turn.rs::run_turn` 在 pre-turn compaction 前有 TODO：估算即将写入的 context diffs/full reinjection + user input，并在其会超过阈值时预先触发 compaction。
+`core/src/session/turn.rs::run_turn`（HEAD `:229`）在 pre-turn compaction 前有 TODO（`:271`，TODO(ccunningham)）：估算 pending incoming items（context diffs/full reinjection + user input），若会把线程推过 compaction 阈值则提前触发。签名在 HEAD 已扩：`mcp_startup_requirements`、`prewarmed_client_session`。
 
 这条 TODO 能支持“待输入预算估算需要深化”，不能扩展成“没有 token budget”或“没有 compaction”。后续测试应构造现有 history 接近阈值、单条新 user prompt/context diff 大幅增大的场景，并验证输入保存与错误后恢复。
 
@@ -64,7 +65,7 @@
 | 主题 | 文件 | 本轮核对点 |
 |---|---|---|
 | 请求初始化与双重准入 | `app-server/src/message_processor.rs` | `dispatch_initialized_client_request`、`serialization_scope()`、admit/recheck |
-| turn 启动/服务 drain | `app-server/src/turn_admission.rs` | `TurnAdmission`、`TurnPermit`、`try_admit`、Drop |
+| turn 启动/服务 drain | `app-server/src/turn_admission.rs` | `TurnAdmission`、`TurnPermit`、`admit()`（原 `try_admit` 已改名/收敛，HEAD 全文无该符号）、Drop |
 | 资源队列 | `app-server/src/request_serialization.rs` | `RequestSerializationQueues`、`from_scope`、`drain`、`discard_closed` |
 | 连接权限与关闭 | `app-server/src/connection_rpc_gate.rs` | `run`、`is_closed`、`close`、`shutdown` |
 | 服务器双循环/关闭 | `app-server/src/lib.rs` | `OutboundControlEvent`、`ShutdownState`、main loop counters |
@@ -74,7 +75,7 @@
 | Thread 生命周期 | `core/src/thread_manager.rs` | `start_thread`、`resume_thread_with_history`、`shutdown_all_threads_bounded` |
 | Session state/services | `core/src/session/session.rs` | 独立 state、active turn、settings persistence、input_queue |
 | 通道/事件/持久化 | `core/src/session/mod.rs` | `SessionIo`、SQ/EQ、`send_event_raw_with_persistence`、`persist_rollout_items` |
-| submission loop | `core/src/session/handlers.rs` | shutdown/select/mailbox/Op 分发 |
+| submission loop | `core/src/session/handlers.rs`（`:715`） | select 臂：队列、local-agent-runtime 树收尾（`wait_for_children` + drain mail）、model-catalog、pending-work wake、turn-start admission、mailbox；先分发 `SubmissionOp`（TurnInput/StopWorker），再 `match op`（`:860`） |
 | 输入分层 | `core/src/session/input_queue.rs` | `InputQueue`、`TurnInputQueue`、mailbox activity |
 | turn 完成 | `core/src/session/turn.rs` | `run_turn`、`needs_follow_up`、hooks、预压缩 TODO |
 | 当前任务状态 | `core/src/state/turn.rs` | `ActiveTurn`、`RunningTask`、pending waiter、mailbox phase |
@@ -83,7 +84,7 @@
 | 工具并发 | `core/src/tools/parallel.rs` | `ToolCallRuntime`、parallel_execution、cancellation |
 | 审批与 sandbox | `core/src/tools/orchestrator.rs` | attempt、network approval、远程 capability 安全检查 |
 | 调用记录 | `core/src/tools/executed_tool_calls.rs` | bounded best-effort、completeness、DirectCallPermit |
-| MCP 来源 | `core/src/tools/executed_tool_calls/mcp_attribution.rs` | source identity、revision、checkpoint |
+| 调用来源/去重 | `core/src/tools/executed_tool_calls/request_metadata.rs`、`seen_ids.rs` | `scope_request_metadata*` / `restore_request_metadata` / `attach_to_prompt`；`SeenIds`（`unobserved_history`、`from_history`、`observe_call_id`、`observe_runtime_cell_id`）。原 `mcp_attribution.rs` 已在 #62589 删除，HEAD 该目录只剩这两对文件 |
 | 后台压缩 | `core/src/session/async_compaction.rs` | enable gates、take_ready、wait_for_pending、shutdown |
 | Live persistence | `thread-store/src/live_thread.rs` | `append_items`、policy、metadata sync |
 | Canonical write/view | `thread-store/src/local/live_writer.rs` | `write_and_project`、`durable_write`、flush-before-projection |

@@ -1,0 +1,415 @@
+---
+title: Crews（智能体团队）
+description: 在 crewAI 框架中理解和利用 crews，包含全面的属性和功能
+icon: people-group
+mode: "wide"
+---
+
+## 概述
+
+crewAI 中的 crew 代表一组协作工作的智能体，共同完成一系列任务。每个 crew 定义了任务执行策略、智能体协作和整体工作流。
+
+## Crew 属性
+
+| 属性 | 参数 | 描述 |
+| :------------------------------------ | :--------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tasks（任务）** | `tasks` | 分配给 crew 的任务列表 |
+| **Agents（智能体）** | `agents` | 属于 crew 的智能体列表 |
+| **Process（流程）** _(可选)_ | `process` | crew 遵循的流程（例如，顺序、层级）。默认为 `sequential`（顺序） |
+| **Verbose（详细）** _(可选)_ | `verbose` | 执行期间的日志详细程度。默认为 `False` |
+| **Manager LLM（管理器 LLM）** _(可选)_ | `manager_llm` | 层级流程中管理器智能体使用的语言模型。**使用层级流程时必需** |
+| **Function Calling LLM（函数调用 LLM）** _(可选)_ | `function_calling_llm` | 如果传递，crew 将使用此 LLM 为 crew 中的所有智能体进行工具的函数调用。每个智能体可以有自己的 LLM，这将覆盖 crew 的 LLM 用于函数调用 |
+| **Config（配置）** _(可选)_ | `config` | crew 的可选配置设置，格式为 `Json` 或 `Dict[str, Any]` |
+| **Max RPM（最大每分钟请求数）** _(可选)_ | `max_rpm` | crew 在执行期间遵守的最大每分钟请求数。默认为 `None` |
+| **Memory（记忆）** _(可选)_ | `memory` | 用于存储执行记忆（短期、长期、实体记忆） |
+| **Cache（缓存）** _(可选)_ | `cache` | 指定是否使用缓存来存储工具执行的结果。默认为 `True` |
+| **Embedder（嵌入器）** _(可选)_ | `embedder` | crew 使用的嵌入器配置。目前主要由记忆使用。默认为 `{"provider": "openai"}` |
+| **Step Callback（步骤回调）** _(可选)_ | `step_callback` | 在每个智能体的每个步骤之后调用的函数。这可用于记录智能体的操作或执行其他操作；它不会覆盖智能体特定的 `step_callback` |
+| **Task Callback（任务回调）** _(可选)_ | `task_callback` | 在每个任务完成后调用的函数。对于监控或任务执行后的额外操作很有用 |
+| **Share Crew（共享 Crew）** _(可选)_ | `share_crew` | 你是否希望与 crewAI 团队共享完整的 crew 信息和执行以使库更好，并允许我们训练模型 |
+| **Output Log File（输出日志文件）** _(可选)_ | `output_log_file` | 设置为 True 以将日志保存为当前目录中的 logs.txt 或提供文件路径。如果文件名以 .json 结尾，日志将为 JSON 格式，否则为 .txt。默认为 `None` |
+| **Manager Agent（管理器智能体）** _(可选)_ | `manager_agent` | `manager` 设置一个将用作管理器的自定义智能体 |
+| **Prompt File（提示文件）** _(可选)_ | `prompt_file` | 用于 crew 的提示 JSON 文件的路径 |
+| **Planning（规划）** _(可选)_ | `planning` | 为 Crew 添加规划能力。当在每个 Crew 迭代之前激活时，所有 Crew 数据将发送到 AgentPlanner，它将规划任务，并且此规划将添加到每个任务描述中 |
+| **Planning LLM（规划 LLM）** _(可选)_ | `planning_llm` | AgentPlanner 在规划过程中使用的语言模型 |
+| **Knowledge Sources（知识源）** _(可选)_ | `knowledge_sources` | 在 crew 级别可用的知识源，所有智能体都可以访问 |
+| **Stream（流式）** _(可选)_ | `stream` | 启用流式输出以在 crew 执行期间接收实时更新。返回一个 `CrewStreamingOutput` 对象，可以迭代获取块。默认为 `False` |
+
+<Tip>
+**Crew Max RPM**：`max_rpm` 属性设置 crew 可以执行的最大每分钟请求数以避免速率限制，如果你设置它，将覆盖各个智能体的 `max_rpm` 设置。
+</Tip>
+
+## 创建 Crews
+
+在 CrewAI 中有两种创建 crews 的方式：使用 **YAML 配置（推荐）** 或 **直接在代码中定义**。
+
+### YAML 配置（推荐）
+
+使用 YAML 配置提供了一种更清晰、更可维护的方式来定义 crews，并且与 CrewAI 项目中定义智能体和任务的方式一致。
+
+按照 [Installation](/en/installation) 部分所述创建你的 CrewAI 项目后，你可以在继承自 `CrewBase` 的类中定义你的 crew，并使用装饰器来定义智能体、任务和 crew 本身。
+
+#### 带装饰器的示例 Crew 类
+
+```python code
+from crewai import Agent, Crew, Task, Process
+from crewai.project import CrewBase, agent, task, crew, before_kickoff, after_kickoff
+from crewai.agents.agent_builder.base_agent import BaseAgent
+from typing import List
+
+@CrewBase
+class YourCrewName:
+    """Description of your crew"""
+
+    agents: List[BaseAgent]
+    tasks: List[Task]
+
+    # Paths to your YAML configuration files
+    # To see an example agent and task defined in YAML, checkout the following:
+    # - Task: https://docs.crewai.com/concepts/tasks#yaml-configuration-recommended
+    # - Agents: https://docs.crewai.com/concepts/agents#yaml-configuration-recommended
+    agents_config = 'config/agents.yaml'
+    tasks_config = 'config/tasks.yaml'
+
+    @before_kickoff
+    def prepare_inputs(self, inputs):
+        # Modify inputs before the crew starts
+        inputs['additional_data'] = "Some extra information"
+        return inputs
+
+    @after_kickoff
+    def process_output(self, output):
+        # Modify output after the crew finishes
+        output.raw += "\nProcessed after kickoff."
+        return output
+
+    @agent
+    def agent_one(self) -> Agent:
+        return Agent(
+            config=self.agents_config['agent_one'], # type: ignore[index]
+            verbose=True
+        )
+
+    @agent
+    def agent_two(self) -> Agent:
+        return Agent(
+            config=self.agents_config['agent_two'], # type: ignore[index]
+            verbose=True
+        )
+
+    @task
+    def task_one(self) -> Task:
+        return Task(
+            config=self.tasks_config['task_one'] # type: ignore[index]
+        )
+
+    @task
+    def task_two(self) -> Task:
+        return Task(
+            config=self.tasks_config['task_two'] # type: ignore[index]
+        )
+
+    @crew
+    def crew(self) -> Crew:
+        return Crew(
+            agents=self.agents,  # Automatically collected by the @agent decorator
+            tasks=self.tasks,    # Automatically collected by the @task decorator.
+            process=Process.sequential,
+            verbose=True,
+        )
+```
+
+如何运行上述代码：
+
+```python code
+YourCrewName().crew().kickoff(inputs={"any": "input here"})
+```
+
+<Note>
+任务将按照它们定义的顺序执行。
+</Note>
+
+`CrewBase` 类与这些装饰器一起，自动收集智能体和任务，减少了手动管理的需要。
+
+#### `annotations.py` 中的装饰器概述
+
+CrewAI 在 `annotations.py` 文件中提供了几个装饰器，用于标记 crew 类中的方法以进行特殊处理：
+
+- `@CrewBase`：将类标记为 crew 基类
+- `@agent`：表示返回 `Agent` 对象的方法
+- `@task`：表示返回 `Task` 对象的方法
+- `@crew`：表示返回 `Crew` 对象的方法
+- `@before_kickoff`：（可选）标记在 crew 启动之前执行的方法
+- `@after_kickoff`：（可选）标记在 crew 完成后执行的方法
+
+这些装饰器有助于组织你的 crew 结构并自动收集智能体和任务，而无需手动列出它们。
+
+### 直接代码定义（替代方案）
+
+或者，你可以直接在代码中定义 crew，而无需使用 YAML 配置文件。
+
+```python code
+from crewai import Agent, Crew, Task, Process
+from crewai_tools import YourCustomTool
+
+class YourCrewName:
+    def agent_one(self) -> Agent:
+        return Agent(
+            role="Data Analyst",
+            goal="Analyze data trends in the market",
+            backstory="An experienced data analyst with a background in economics",
+            verbose=True,
+            tools=[YourCustomTool()]
+        )
+
+    def agent_two(self) -> Agent:
+        return Agent(
+            role="Market Researcher",
+            goal="Gather information on market dynamics",
+            backstory="A diligent researcher with a keen eye for detail",
+            verbose=True
+        )
+
+    def task_one(self) -> Task:
+        return Task(
+            description="Collect recent market data and identify trends.",
+            expected_output="A report summarizing key trends in the market.",
+            agent=self.agent_one()
+        )
+
+    def task_two(self) -> Task:
+        return Task(
+            description="Research factors affecting market dynamics.",
+            expected_output="An analysis of factors influencing the market.",
+            agent=self.agent_two()
+        )
+
+    def crew(self) -> Crew:
+        return Crew(
+            agents=[self.agent_one(), self.agent_two()],
+            tasks=[self.task_one(), self.task_two()],
+            process=Process.sequential,
+            verbose=True
+        )
+```
+
+如何运行上述代码：
+
+```python code
+YourCrewName().crew().kickoff(inputs={})
+```
+
+在此示例中：
+
+- 智能体和任务直接在类中定义，没有装饰器
+- 我们手动创建和管理智能体和任务列表
+- 这种方法提供了更多控制，但对于较大的项目可能不太可维护
+
+## Crew 输出
+
+CrewAI 框架中 crew 的输出封装在 `CrewOutput` 类中。此类提供了一种结构化的方式来访问 crew 执行的结果，包括各种格式，如原始字符串、JSON 和 Pydantic 模型。`CrewOutput` 包括来自最终任务输出的结果、token 使用和各个任务输出。
+
+### Crew 输出属性
+
+| 属性 | 参数 | 类型 | 描述 |
+| :--------------- | :------------- | :------------------------- | :--------------------------------------------------------------------------------------------------- |
+| **Raw（原始）** | `raw` | `str` | crew 的原始输出。这是输出的默认格式 |
+| **Pydantic** | `pydantic` | `Optional[BaseModel]` | 表示 crew 结构化输出的 Pydantic 模型对象 |
+| **JSON Dict（JSON 字典）** | `json_dict` | `Optional[Dict[str, Any]]` | 表示 crew JSON 输出的字典 |
+| **Tasks Output（任务输出）** | `tasks_output` | `List[TaskOutput]` | `TaskOutput` 对象的列表，每个对象代表 crew 中任务的输出 |
+| **Token Usage（Token 使用）** | `token_usage` | `Dict[str, Any]` | token 使用摘要，提供对执行期间语言模型性能的洞察 |
+
+### Crew 输出方法和属性
+
+| 方法/属性 | 描述 |
+| :-------------- | :------------------------------------------------------------------------------------------------ |
+| **json** | 如果输出格式是 JSON，则返回 crew 输出的 JSON 字符串表示 |
+| **to_dict** | 将 JSON 和 Pydantic 输出转换为字典 |
+| **str** | 返回 crew 输出的字符串表示，优先 Pydantic，然后 JSON，然后原始 |
+
+### 访问 Crew 输出
+
+一旦 crew 执行完毕，其输出可以通过 `Crew` 对象的 `output` 属性访问。`CrewOutput` 类提供了各种方式来交互和呈现此输出。
+
+#### 示例
+
+```python Code
+# Example crew execution
+crew = Crew(
+    agents=[research_agent, writer_agent],
+    tasks=[research_task, write_article_task],
+    verbose=True
+)
+
+crew_output = crew.kickoff()
+
+# Accessing the crew output
+print(f"Raw Output: {crew_output.raw}")
+if crew_output.json_dict:
+    print(f"JSON Output: {json.dumps(crew_output.json_dict, indent=2)}")
+if crew_output.pydantic:
+    print(f"Pydantic Output: {crew_output.pydantic}")
+print(f"Tasks Output: {crew_output.tasks_output}")
+print(f"Token Usage: {crew_output.token_usage}")
+```
+
+## 访问 Crew 日志
+
+你可以通过将 `output_log_file` 设置为 `True(Boolean)` 或 `file_name(str)` 来查看 crew 执行的实时日志。支持将事件日志保存为 `file_name.txt` 和 `file_name.json`。如果 `output_log_file` 设置为 `True(Boolean)`，将保存为 `logs.txt`。
+
+如果 `output_log_file` 设置为 `False(Boolean)` 或 `None`，则不会填充日志。
+
+```python Code
+# Save crew logs
+crew = Crew(output_log_file = True)  # Logs will be saved as logs.txt
+crew = Crew(output_log_file = file_name)  # Logs will be saved as file_name.txt
+crew = Crew(output_log_file = file_name.txt)  # Logs will be saved as file_name.txt
+crew = Crew(output_log_file = file_name.json)  # Logs will be saved as file_name.json
+```
+
+## 记忆利用
+
+Crews 可以利用记忆（短期、长期和实体记忆）来增强它们的执行和随时间的学习。此功能允许 crews 存储和回忆执行记忆，辅助决策和任务执行策略。
+
+## 缓存利用
+
+缓存可以用于存储工具执行的结果，通过减少重新执行相同任务的需要使流程更高效。
+
+## Crew 使用指标
+
+在 crew 执行后，你可以访问 `usage_metrics` 属性以查看 crew 执行的所有任务的语言模型（LLM）使用指标。这提供了对操作效率和改进领域的洞察。
+
+```python Code
+# Access the crew's usage metrics
+crew = Crew(agents=[agent1, agent2], tasks=[task1, task2])
+crew.kickoff()
+print(crew.usage_metrics)
+```
+
+## Crew 执行流程
+
+- **顺序流程**：任务一个接一个地执行，允许线性工作流程
+- **层级流程**：管理器智能体协调 crew，委派任务并在继续之前验证结果。**注意**：此流程需要 `manager_llm` 或 `manager_agent`，这对于验证流程至关重要
+
+### 启动 Crew
+
+一旦你的 crew 组装完毕，使用 `kickoff()` 方法启动工作流程。这将根据定义的流程启动执行过程。
+
+```python Code
+# Start the crew's task execution
+result = my_crew.kickoff()
+print(result)
+```
+
+### 启动 Crew 的不同方式
+
+一旦你的 crew 组装完毕，使用适当的 kickoff 方法启动工作流程。CrewAI 提供了多种方法来更好地控制 kickoff 过程。
+
+#### 同步方法
+
+- `kickoff()`：根据定义的流程启动执行过程
+- `kickoff_for_each()`：为提供的输入事件或集合中的每个项目顺序执行任务
+
+#### 异步方法
+
+CrewAI 提供两种异步执行方法：
+
+| 方法 | 类型 | 描述 |
+|--------|------|-------------|
+| `akickoff()` | 原生异步 | 整个执行链中的真正 async/await |
+| `akickoff_for_each()` | 原生异步 | 列表中每个输入的原生异步执行 |
+| `kickoff_async()` | 基于线程 | 在 `asyncio.to_thread` 中包装同步执行 |
+| `kickoff_for_each_async()` | 基于线程 | 列表中每个输入的基于线程的异步 |
+
+<Note>
+对于高并发工作负载，推荐使用 `akickoff()` 和 `akickoff_for_each()`，因为它们使用原生异步进行任务执行、记忆操作和知识检索。
+</Note>
+
+```python Code
+# Start the crew's task execution
+result = my_crew.kickoff()
+print(result)
+
+# Example of using kickoff_for_each
+inputs_array = [{'topic': 'AI in healthcare'}, {'topic': 'AI in finance'}]
+results = my_crew.kickoff_for_each(inputs=inputs_array)
+for result in results:
+    print(result)
+
+# Example of using native async with akickoff
+inputs = {'topic': 'AI in healthcare'}
+async_result = await my_crew.akickoff(inputs=inputs)
+print(async_result)
+
+# Example of using native async with akickoff_for_each
+inputs_array = [{'topic': 'AI in healthcare'}, {'topic': 'AI in finance'}]
+async_results = await my_crew.akickoff_for_each(inputs=inputs_array)
+for async_result in async_results:
+    print(async_result)
+
+# Example of using thread-based kickoff_async
+inputs = {'topic': 'AI in healthcare'}
+async_result = await my_crew.kickoff_async(inputs=inputs)
+print(async_result)
+
+# Example of using thread-based kickoff_for_each_async
+inputs_array = [{'topic': 'AI in healthcare'}, {'topic': 'AI in finance'}]
+async_results = await my_crew.kickoff_for_each_async(inputs=inputs_array)
+for async_result in async_results:
+    print(async_result)
+```
+
+这些方法提供了在你管理 crew 内任务和执行方式的灵活性，允许根据你的需求定制同步和异步工作流。有关详细的异步示例，请参阅 [Kickoff Crew Asynchronously](/en/learn/kickoff-async) 指南。
+
+### 流式 Crew 执行
+
+为了实时查看 crew 执行，你可以启用流式传输以在生成时接收输出：
+
+```python Code
+# Enable streaming
+crew = Crew(
+    agents=[researcher],
+    tasks=[task],
+    stream=True
+)
+
+# Iterate over streaming output
+streaming = crew.kickoff(inputs={"topic": "AI"})
+for chunk in streaming:
+    print(chunk.content, end="", flush=True)
+
+# Access final result
+result = streaming.result
+```
+
+在 [Streaming Crew Execution](/en/learn/streaming-crew-execution) 指南中了解更多关于流式传输的信息。
+
+### 从特定任务重放
+
+你现在可以使用我们的 CLI 命令 `replay` 从特定任务重放。
+
+重放功能允许你使用命令行界面（CLI）从特定任务重放。通过运行命令 `crewai replay -t <task_id>`，你可以指定重放过程的 `task_id`。
+
+Kickoffs 现在将在本地保存最新的 kickoff 返回的任务输出，以便你可以从中重放。
+
+### 使用 CLI 从特定任务重放
+
+要使用重放功能，请按照以下步骤操作：
+
+1. 打开你的终端或命令提示符
+2. 导航到你的 CrewAI 项目所在的目录
+3. 运行以下命令：
+
+要查看最新的 kickoff 任务 ID，使用：
+
+```shell
+crewai log-tasks-outputs
+```
+
+然后，要从特定任务重放，使用：
+
+```shell
+crewai replay -t <task_id>
+```
+
+这些命令让你可以从最新的 kickoff 任务重放，仍然保留之前执行任务的上下文。

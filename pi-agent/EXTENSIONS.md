@@ -3,6 +3,8 @@
 > **版本核验：2026-10-17 / Pi v1.3.0**。本目录当前源码结论固定到官方 tag `71023aec1546d6d677a65669c5665c0927ce0dd0`。旧文中的 `agent/src/harness/`、Lane/registers、`LeafEntry` 和 Prime/第三方生态不能视为 v1.3.0 的 core 实现；具体差异见 [版本核验与纠错](./VERSION_ALIGNMENT.md)。历史示例保留并就地标记，旧行号不作为当前定位依据。
 
 > **2026-10-15 源码校正**：原正文保留；请同时阅读本文末尾新增的当前源码补充和 [全景入口](./PI_SOURCE_DEEP_DIVE_2026.md)。涉及旧 Harness 路径、消息类型、第三方插件版本的描述不能直接视为当前实现。
+>
+> **版本边界（2026-12-03）**：官方已发布到 **v1.7.0**（tag commit `fb0fe823539f6d04850f6e34748c01f01f212e1f`，2026-11-27）。本页 Part I/II 的 extension 概念、事件表与生命周期仍然成立，但三处已变：**工具参数校验自 v1.5.0 起改由 `@earendil-works/pi-schema` 执行**（I.3.2 的例子照样编译运行，语义不同，见该节注意框）、**codemode 命名空间改由 extension 自己声明 `ToolNamespace`**（III.3，v1.6.0 Breaking）、**Durable `beforeTool` 新增 `{ sleep }` 门禁**（III.5，v1.6.0）。逐版本改动与失效点清单见 [CHANGES_v1.3_to_v1.7.md](./CHANGES_v1.3_to_v1.7.md)。
 
 > 源码：`packages/coding-agent/src/core/extensions/`  
 > 官方教程：`packages/coding-agent/docs/extensions.md`  
@@ -181,6 +183,16 @@ flowchart LR
 ### I.3.2 最小例子
 
 `~/.pi/agent/extensions/hello.ts`：
+
+> **下面例子里的 `import { Type } from "typebox"` 与 `parameters: Type.Object({...})` 在 v1.7.0 照样编译、照样运行** —— coding-agent 的 `ToolDefinition` 仍是 `<TParams extends TSchema = TSchema, ...>`，那个字段的注释也还写着 `Parameter schema (TypeBox)`（v1.7.0 `core/extensions/types.ts:605`、`:616`），包也仍直接依赖 `typebox`。但**校验引擎与语义自 v1.5.0 已换**，别按 TypeBox 的行为预期它：
+>
+> - **谁在校验**：工具参数由 `@earendil-works/pi-schema` 校验 —— `compile(schema, { formats, coerce: true, unresolvedRefs: "reject" })`（v1.7.0 `ai/src/utils/validation.ts:15`），调用点在 agent-core loop（`agent/src/agent-loop.ts:736`）和 Durable 工具任务（`durable/src/harness/tool.ts:532`）。v1.3.0 用的是 `typebox/compile` + `Value`（同文件 v1.3.0 的 1-3 行）。
+> - **对工具参数失效的 TypeBox 语义**（官方口径见 v1.7.0 `coding-agent/docs/extensions.md` §「Tool parameter schemas and TypeBox」）：`Type.Refine()` 的 refinement **不会运行**（该拒的参数会被放行，要校验得写进 `execute()`）；codecs（`Type.Codec()`）**不解码**，`execute()` 收到的是 JSON 原值；`Format.Set()` 注册的自定义 format **不检查**（标准 2020-12 格式加 `url`、`json-pointer-uri-fragment` 会检查）；属性名按字面匹配，**不当正则**，且 `additionalProperties` 只作用于未声明的属性；`$ref` 指不到东西时只拒绝该位置的参数。
+> - **两个层次要分清**：pi-schema 这个库本身**支持** `{type:"bigint"}` / `{type:"undefined"}`（即 TypeBox 的 `Type.BigInt()` / `Type.Undefined()`，v1.5.1 起按其 `Value.Convert` 规则强转，见 `schema/README.md` §TypeBox schemas 与其 CHANGELOG）；但**工具参数走的是 JSON**，JSON 里没有 bigint/undefined，所以官方明确写着：`Type.BigInt()`、`Type.Undefined()`、`Type.Void()` 用在工具参数上会**拒绝所有实参**。别把「pi-schema 支持 BigInt」读成「工具参数可以用 BigInt」。
+> - **类型层面不受影响的**：`String`/`Number`/`Integer`/`Boolean`/`Null`/`Literal`/`Array`/`Object`（含 `Type.Optional`/`Type.Readonly`）/`Union`/`Record`/`Enum`/`Tuple`/`BigInt`/`Undefined`/`Unsafe`/`Unknown`/`Any` 在 pi-schema 的 `Static` 下给出与 TypeBox 相同的静态类型；`Intersect`/`Cyclic`/`Ref` 等 kind 退化为 `unknown`（`schema/README.md:92-96`）。
+> - **强转范围扩大**：`coerce: true` 的规则是 TypeBox `Value.Convert` 的超集，且现在**对所有** JSON Schema 生效（过去只对 TypeBox 建的 schema 生效），MCP 工具也吃到：必需 string 上的 `null` → `"null"`、`"3.5"` → 3（integer）、单值包成数组。校验失败的报错文案也换成 pi-schema 的 `- path: message`（pi-ai CHANGELOG [1.5.0]）。
+> - **另一处类型边界**：pi-ai 自己的 `Tool` 已从 `Tool<TParameters extends TSchema>` 放宽为 `Tool<TParameters extends object>`（v1.3.0 `ai/src/types.ts:754` → v1.7.0 `:800`），主入口不再 re-export `Type`/`Static`/`TSchema`。coding-agent 的扩展 API 没变，所以本页示例的 `params` 静态类型仍来自 TypeBox 的 `Static`。
+> - 换成 pi-schema builder 会改变 schema 序列化出的 JSON，从而改变 Chord contract 的 fingerprint；跨版本对等时要留意。
 
 ```typescript
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -707,6 +719,20 @@ flowchart LR
 
 内置 tool-search 使用 BM25 检索工具名称、description、schema 字段和 namespace；激活经 active tool set 更新，历史中的 tool changes 使 tree/resume/fork 能重放该分支的选择。具体 exposure 的筛选以 `_getCallableTools()`、tool-search 与 Code Mode 集成代码为准。
 
+**namespace 的来源在 v1.6.0 变了：不再是「工具名字的前缀」，而是 extension 自己声明。** 工具定义上挂 `namespace?: ToolNamespace`（v1.7.0 `core/extensions/types.ts:638`；接口定义 `:560`，该接口自 v1.5.0 就在 `:554`）：
+
+```typescript
+/** A group of related tools, such as the tools of one MCP server. Codemode tools list them together. */
+export interface ToolNamespace {
+  name: string;                 // 例如 mcp__docs
+  aliases?: readonly string[];  // codemode 的 describeNamespace() 与 searchTools() 的 namespace 选项可按别名查
+  description?: string;         // 在模型可见的工具清单里随该组出现一次
+  instructions?: string;        // 更长的用法说明；不进清单，由 describeNamespace() 这类工具按需返回
+}
+```
+
+读取方是 `ToolLoadout.getNamespace(name)`（`:586`；`extensions/codemode/tool.ts:384` 用它给工具分组）。对应地，durable 侧的 **`CodemodeNamespace`、它的 `prefix`、`namespaceOf()` 与 `CodemodeToolOptions.namespaces` 在 v1.6.0 已移除且无回退**（durable CHANGELOG [1.6.0]；v1.5.1 的 `durable/src/codemode/describe.ts` 里还有，v1.6.0 起 `packages/durable/src/codemode` 里 0 命中）——凡是按「工具名前缀推断命名空间」写的旧说法都不成立。官方迁移：把 `namespaces: [{name, description, prefix}]` 挪进带来这些工具的 extension，写成 `namespace: {name, description, instructions?}`；`namespacesOf(extensions)`（`@earendil-works/pi-durable/codemode`）反向把工具名映射到命名空间。`ToolExposure` 的取值本身没变（v1.3.0 与 v1.7.0 都是同一组）。
+
 ### III.4 Nested tool 不能绕开 hook
 
 CLI `ctx.executeTool()` 经 `NestedToolCallTracker` 和 agent-core `runToolCall()`，仍有参数校验、before/after hooks。`runToolCall()` 自己不发事件、不追加消息，宿主 tracker 才组织 nested events、usage 和父结果记录。
@@ -717,8 +743,9 @@ Durable 的对应能力则以 nested ToolTask + `NestedCallDoc` 保存 receipt�
 
 - agent-core `beforeToolCall`：`block`、`reason`、`terminate`；不提供任意工具结果替换/参数重写的返回契约。
 - coding-agent `tool_call`：返回值同样没有 `args`；但 `event.input` 可原地修改，后续 handler 可见，且**不会再次校验**。这与工具的 `prepareArguments` 及 Durable 的“改参后再校验”不同。
-- Durable `beforeTool`：可 block 或返回 arguments，之后再次校验。
-- `afterToolCall`：字段级替换，不是 deep merge；content 改了却未同步 structuredContent 时，旧 structuredContent 会移除，防止两种输出不一致。
+- Durable `beforeTool`：v1.3.0 只能返回 `arguments`（替换调用参数，之后再次校验）或 `block`（v1.3.0 `harness/types.ts:780-784`）；**v1.6.0 起还接受 `{ sleep: GateSleep }`**，`GateSleep = { until?, signals? }`（v1.7.0 `harness/types.ts:1183`、`:1200`）。链上第一个 `block` 或 `sleep` 生效，hook 抛异常等同 block。`sleep` 在**写入执行意图之前**把这次调用 park 住：每次唤醒、每次 registry 变更都会**重跑整个 `call` phase**，所以门禁要在唤醒后用 `api.readSignal()` 读它等的那个 key，再决定放行 / block / 换新 key 继续睡；违反 park 规则的 sleep 让这次调用以 `invalid_park` 结束。另外别混：工具自身 `execute()` 返回的 park 是另一种形态——v1.6.0 是 `{sleep:{...}} | {wait:{...}}`，**v1.6.1 起改成 tagged union `{kind:"sleep"|"wait"}`**（`harness/types.ts:265-279`）。
+- `afterToolCall`（agent-core / coding-agent 路径）：字段级替换，不是 deep merge；content 改了却未同步 structuredContent 时，旧 structuredContent 会移除，防止两种输出不一致。
+- Durable 的 `afterTool` **不是同一件事**：v1.5.0 起它在**该工具任务写出的每一条结果**上运行，包括 Harness 自己写的错误结果，用 diagnostic code 区分：工具没解析（`tool_unavailable`）、参数非法（`invalid_arguments`，此时 `call.arguments` 是模型原始发送内容）、被 block（`blocked`），以及从部分输出重建的 `interrupted`、`restart_limit`、`aborted`/`abandoned`（注释见 v1.7.0 `harness/types.ts:1202-1213`）。被切断超过 `settings.restartLimit` 次之后 hooks 不再运行（它们可能就是反复被切断的原因），调度器留给 abort handler 的最后一次尝试（上限减一）里也不跑。见 CHANGES §4 F28。
 - `turn_end` 和 `agent_settled` 不等同：一个低层 run 结束后还可能 retry/compaction/新增排队消息，产品 settled 是更后面的边界。
 
 源码：[`extensions/types.ts`](https://github.com/earendil-works/pi/blob/v1.3.0/packages/coding-agent/src/core/extensions/types.ts)、[`nested-tool-calls.ts`](https://github.com/earendil-works/pi/blob/v1.3.0/packages/coding-agent/src/core/nested-tool-calls.ts)、[`agent-loop.ts`](https://github.com/earendil-works/pi/blob/v1.3.0/packages/agent/src/agent-loop.ts)、[`durable/define.ts`](https://github.com/earendil-works/pi/blob/v1.3.0/packages/durable/src/harness/define.ts)。

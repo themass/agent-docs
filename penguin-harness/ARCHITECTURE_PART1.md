@@ -1,6 +1,6 @@
 # PenguinHarness — 架构文档（第1部分）· 核心主干
 
-> **主题**：产品命题 · 包边界 · 核心实体 · OmniMessage · Session / Human 边界 · ContextEngine · Trace · LLM / Environment 端口 · 与 DSH/Pi 对照 · 改代码决策树  
+> **主题**：产品命题 · 包边界 · 核心实体 · AmspRecord · Session / Human 边界 · ContextEngine · Trace · LLM / Environment 端口 · 与 DSH/Pi 对照 · 改代码决策树  
 > **配套**：[00-顶层设计与实体边界.md](./00-顶层设计与实体边界.md) · [DOC_QUALITY.md](./DOC_QUALITY.md) · [GLOSSARY.md](./GLOSSARY.md) · [ARCHITECTURE_PART2.md](./ARCHITECTURE_PART2.md) · [ARCHITECTURE_PART3.md](./ARCHITECTURE_PART3.md)  
 > **源码根**：`/Users/gqli/work/deepagents/penguin-harness/packages/core/src/`  
 > **权威行为**：官方 `packages/docs/content/` + 本仓测试；本文是学习向中文长文，与源码冲突时以源码与官方 docs 为准。  
@@ -16,11 +16,11 @@
 | [§1](#1-产品命题与故意不做) | 产品命题与故意不做（对标 Pi I.1） |
 | [§2](#2-包依赖与边界) | packages/core、cli、server、web… |
 | [§3](#3-核心实体总表--类图) | 实体总表 + 类图（对齐 00） |
-| [§4](#4-omnimessage-数据模型) | 类型 · 谁产生 · 是否进 Trace · 是否进下一轮 LLM |
+| [§4](#4-amsprecord-数据模型) | 类型 · 谁产生 · 是否进 Trace · 是否进下一轮 LLM |
 | [§5](#5-sessionrun--ensureready--bootstrap--human-边界) | Session.run / ensureReady / bootstrap / Human |
 | [§6](#6-contextenginerun--runturn) | 完整控制流 · 审批串行 vs 工具并行 · MergeQueue · steer · carry-over · stop_reason |
 | [§7](#7-trace路径appendresume与-sqlite-关系) | Trace 路径 · append · resume · SQLite |
-| [§8](#8-llminterface--generativemodel--agenthub-边界) | LLM 端口与 AgentHub |
+| [§8](#8-llminterface--generativemodel--mmsp-边界) | LLM 端口与 MMSP（`@prismshadow/mmsp`；旧名 agenthub 已废） |
 | [§9](#9-environmentinterface-边界端口定约) | Environment 端口（细节 PART2） |
 | [§10](#10-与-dsh--pi-对照表) | 对照表 |
 | [§11](#11-改代码决策树--本章总结) | 决策树 + 总结 |
@@ -59,7 +59,7 @@ Human（CLI / Web / SDK）
   └── Session.run(Prompt, { approve, signal })
         ├── ensureReady（首次：MCP + listTools + 建 LLM + new ContextEngine）
         └── ContextEngine.run  ←── 固定 ReAct while
-              ├── LLMInterface.streamGenerate  → OmniMessage 流
+              ├── LLMInterface.streamGenerate  → AmspRecord 流
               ├── ApproveFn(tool_call)         → 串行决策
               ├── EnvironmentInterface.executeTool → 并行副作用
               ├── MergeQueue                   → 合流 yield
@@ -78,7 +78,7 @@ Project → Agent → Workspace → Session → Task → Request
 
 | 新词 | 旧知识 | 不是什么 |
 |------|--------|----------|
-| OmniMessage | 统一 DTO / 事件信封 | 仅 UI 视图模型；也不是第二套「内部私有格式」 |
+| AmspRecord | 统一 DTO / 事件信封 | 仅 UI 视图模型；也不是第二套「内部私有格式」 |
 | ContextEngine | 应用服务里的 ReAct 编排器 | 可热插的 Cordis 插件包 / DSH Loop Driver |
 | Session.run | 用例入口（一进一出） | 持久消息队列消费者 |
 | Human 边界 | 端口上的 I/O 约定 | `class Human` / `HumanInterface` |
@@ -88,7 +88,7 @@ Project → Agent → Workspace → Session → Task → Request
 | steer | 运行中插 USER 文本 | DSH Inbox 事件溯源 |
 | carry-over | 中断后待补输入 | Trace 里单独一种「合成事件类型」 |
 | Skill | 提示词 + 流程说明书文件 | npm 插件 / Bundle |
-| AgentHub | Provider 协议适配层 | core 直连厂商 SDK |
+| MMSP | Provider 协议适配层 | core 直连厂商 SDK |
 
 ## 0.5 读完本卷必须能回答的五个问题
 
@@ -96,7 +96,7 @@ Project → Agent → Workspace → Session → Task → Request
 2. **一轮 Request 里，审批串行、工具并行如何同时成立？** 谁保证「流给 UI 的顺序」可以不同于「喂给下一轮模型的顺序」？  
 3. **为什么 Trace JSONL 是恢复唯一真源？** Server SQLite 救不了对话正文吗？丢一个 `traces/...jsonl` 意味着什么？  
 4. **改「允不允许跑某工具」该动谁？** 改「模型流怎么解析」该动谁？想「换一整套循环哲学」当前产品边界允不允许？  
-5. **Penguin 相对 DSH 故意缺了什么？**（Cordis / Profile / Bundle / Inbox splice / Loop setFactory）缺了之后扩展路径是什么？
+5. **Penguin 相对 DSH 故意缺了什么？**（Cordis 的 loop 插件 / Profile / Bundle / Inbox splice / `setFactory`）——注意 **插件机制本身是有的**（§见 PART3 §5），缺的是「插件换 loop」。缺了之后扩展路径是什么？
 
 带着这五个问题读正文，比对着目录扫标题更有收获。
 
@@ -124,9 +124,9 @@ Project → Agent → Workspace → Session → Task → Request
 | 目标 | 落在哪个实体 | 产品语言 |
 |------|----------------|----------|
 | 精简工具 + 文件 Skill，少抽象 | `Environment` 内置工具 + `Skill` 文件；**无插件运行时** | 更少工具、更低成本，对开放模型友好 |
-| 流、存、内部传同一种消息 | **`OmniMessage`** 唯一信封 | 前后端与存储之间没有第二套私有格式 |
+| 流、存、内部传同一种消息 | **`AmspRecord`** 唯一信封 | 前后端与存储之间没有第二套私有格式 |
 | 可恢复、可审计 | **`Trace` JSONL** 为 Session 恢复真源 | 分析页能复盘「当时发生了什么」 |
-| Human 进一出清晰 | **`Session.run`**：Prompt + approve → `AsyncGenerator<OmniMessage>` | CLI / Web / SDK 都是不同宿主，同一边界 |
+| Human 进一出清晰 | **`Session.run`**：Prompt + approve → `AsyncGenerator<AmspRecord>` | CLI / Web / SDK 都是不同宿主，同一边界 |
 | 模型与工具可替换 | **`LLMInterface` / `EnvironmentInterface`**（端口） | core 不直连厂商 SDK；副作用不进引擎 |
 | 编排集中一处 | **`ContextEngine`**（ReAct while） | 改循环哲学 = 改源码或 fork，不是装另一个 Driver |
 
@@ -143,15 +143,15 @@ README 式三句主张（与 [01-项目介绍与设计思路.md](./01-项目介�
 | Cordis / Profile / Bundle 插件树 | 产品选择：扩展用 Skill / MCP / 配置，不热插 Driver |
 | 持久 Inbox（splice / claim） | 用 **`steer` + carry-over**；排队不事件溯源 |
 | Session 类写磁盘格式细节 | Session 持 `TraceSink`；**Writer** 管 JSONL |
-| core 直连厂商 SDK | **`AgentHub` / GenerativeModel** 在 LLM 适配层 |
-| 把 UI 渲染塞进 core | Human（CLI/Web）自己订 OmniMessage 流 |
+| core 直连厂商 SDK | **`MMSP` / GenerativeModel** 在 LLM 适配层 |
+| 把 UI 渲染塞进 core | Human（CLI/Web）自己订 AmspRecord 流 |
 | `HumanInterface` 方法类 | Human **就是** `Session.run` 的入参与出参边界 |
-| DSH 式 `setFactory` 换整包 Loop | ReAct while **固定**在 ContextEngine；要换哲学就改源码 |
+| DSH 式 `setFactory` 换整包 Loop | ReAct while **固定**在 ContextEngine（tip 全仓 `setFactory`/`LoopFactory` 0 命中）；要换哲学就改源码 |
 | 用 SQLite 当对话正文真源 | SQLite 只存索引与聚合（见 §7） |
 
 ## 1.3 产品命题 → 架构公理（操作化）
 
-1. **一种信封**：凡是「给人看 / 给人存 / 给引擎传」的，默认是 OmniMessage；加新事件类型 = 协议变更。  
+1. **一种信封**：凡是「给人看 / 给人存 / 给引擎传」的，默认是 AmspRecord；加新事件类型 = 协议变更。  
 2. **真源在文件**：Agent State、Skill、Trace 在磁盘；Server 库是索引层。  
 3. **端口可换、内核固定**：LLM / Environment / ApproveFn 可注入；`runTurn` 的 while 不是插件。  
 4. **审批是 Human 边界的一部分**：每个完整 `tool_call` 一次；子 Agent **继承**父审批回调。  
@@ -169,7 +169,7 @@ README 式三句主张（与 [01-项目介绍与设计思路.md](./01-项目介�
 
 一句话记住：
 
-> **固定三接口的 ReAct 引擎 + OmniMessage/Trace 真源 + 文件即定义的 Skill/配置 + 产品化 CLI/Web/Desktop。**
+> **固定三接口的 ReAct 引擎 + AmspRecord/Trace 真源 + 文件即定义的 Skill/配置 + 产品化 CLI/Web/Desktop。**
 
 ## 1.5 本节小结
 
@@ -209,7 +209,7 @@ Penguin 的命题是「少抽象、一种信封、文件真源、固定编排」
 └─────────────────────────────────────────────────────────┘
          │                                      │
          ▼                                      ▼
-   ~/.penguin/data（Agent State, Trace…）    AgentHub（厂商协议）
+   ~/.penguin/data（Agent State, Trace…）    MMSP（厂商协议）
 ```
 
 ## 2.3 包地图实体边界
@@ -219,8 +219,8 @@ Penguin 的命题是「少抽象、一种信封、文件真源、固定编排」
 | 表面 | `packages/cli` | 终端交互、审批旗标、子命令 | ReAct 内层、Trace 格式细节 | core | ContextEngine 私有方法 |
 | 表面 | `packages/web` | SPA 渲染、审批 UI | 业务引擎、对话真源 | server API | 直接改 core 循环 |
 | 组合/常驻 | `packages/server` | HTTP/SSE、认证、SQLite 索引、并发互斥 | 第二套引擎 | core + node:sqlite | 把 messages 正文塞进 SQLite 当真源 |
-| 引擎 | `packages/core` | OmniMessage、ContextEngine、Session、Trace Writer、端口 | 多用户、React 气泡 | AgentHub、本地 FS | Cordis、厂商 SDK 直连 |
-| 扩展库 | `packages/skills` | 内置 SKILL.md | 运行时插件注册 | 被 state 拷贝安装 | 注册进程内服务 |
+| 引擎 | `packages/core` | AmspRecord、ContextEngine、Session、Trace Writer、端口 | 多用户、React 气泡 | MMSP、本地 FS | Cordis、厂商 SDK 直连 |
+| 扩展内容 | 根 `plugins/*`（21 目录，29 个 SKILL.md）+ `packages/skills`（解析库，0 内容） | 内置 Skill/Hook/MCP/workbench | 运行时加载插件代码（CLI 构建期接线） | 被 state 拷贝安装 | 注册进程内服务 |
 | 壳 | `packages/desktop` | Electron 壳 | 独立引擎 | 本地 server/数据约定 | 另造一套 Trace |
 | 文档 | `packages/docs` / `landing` | 官方说明与落地页 | 运行时行为权威以外的「私货协议」 | — | 与 core 类型打架 |
 
@@ -244,7 +244,7 @@ packages/
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/session.ts` | Human 边界、`run`/`ensureReady`/`steer` | §5 |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts` | ReAct、MergeQueue、carry-over | §6 |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/interfaces.ts` | LLM / Environment / ApproveFn 端口 | §3 §8 §9 |
-| `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/omnimessage/` | 信封类型与 builders | §4 |
+| `/Users/gqli/work/deepagents/penguin-harness/packages/amsp/src/records/` | 信封类型与 builders | §4 |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/trace/` | Writer / resume | §7 |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/llm/` | GenerativeModel | §8 |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/environment/` | 工具实现 | §9 + PART2 |
@@ -305,15 +305,15 @@ packages/
 | **`Agent`** | 一个 Agent State 上的工厂：开/恢复多个 Session | agentId、project、vault、proxy、子 Agent 深度策略 | 单次 run 的 turn 循环 | ProjectConfig、Environment 工厂、Writer | HTTP、React |
 | **`Session`** | 同一 Agent+Workspace 的连续对话；**Human I/O 边界** | `run`/`steer`、bootstrap、meta、与 Engine 绑定、标题素材 | 工具 exec 细节、UI 画气泡 | ContextEngine、TraceSink、ApproveFn | 厂商 SSE 解析 |
 | **`ContextEngine`** | ReAct 编排：LLM→审批→工具→再 LLM | turn/request、MergeQueue、carry-over、compaction 触发、steer 缓冲 | 磁盘路径、HTTP、厂商 SDK | LLMInterface、EnvironmentInterface、TraceSink、ApproveFn | Cordis、Inbox |
-| **`LLMInterface`** | 模型端口：`streamGenerate` | 流式 token/tool_call → OmniMessage；`LLMOutcome` | 何时停 Task、如何 approve | AgentHub（实现侧） | 审批策略 |
+| **`LLMInterface`** | 模型端口：`streamGenerate` | 流式 token/tool_call → AmspRecord；`LLMOutcome` | 何时停 Task、如何 approve | MMSP（实现侧） | 审批策略 |
 | **`EnvironmentInterface`** | 工具端口：`listTools` / `executeTool` | 工具注册表、MCP、权限、workspace 相对路径 | 何时发起 tool_call | 工作区 FS/进程 | ReAct while |
 | **`ApproveFn`** | 每个 tool_call 一次允许与否 | 表面注入的策略 | 不是 core 全局单例服务 | 由 CLI/Server 注入 | Environment 内部「偷偷自批」绕过（子 Agent 应转发父回调） |
-| **`OmniMessage`** | 统一消息信封 | 类型与 payload 约定 | 「怎么存文件」 | 全链路 | 第二套私有事件模型 |
+| **`AmspRecord`** | 统一消息信封 | 类型与 payload 约定 | 「怎么存文件」 | 全链路 | 第二套私有事件模型 |
 | **`Trace` / `Writer`** | 追加 JSONL；恢复真源 | 文件切分、容错读、resume | 审批文案、模型选哪家 | FS | 业务审批策略 |
 | **`AgentState`** | 磁盘上的人设/技能/系统配置 | `system_config.yaml`、AGENTS.md、skills、vault 引用 | 某次 Session 的 transcript | 路径约定 | Trace 内容 |
 | **`Project`** | 项目模型表与凭据 | `.project_config.toml` | Trace 正文 | Agent 加载 | 会话消息 |
 | **`Skill`** | 文件型扩展 | 元数据+正文，渐进加载 | Cordis 式服务注册 | Agent/提示组装 | 插件生命周期 |
-| **`Goal` 循环** | 多 Task 直到完成/阻塞/预算 | `runGoalLoop` 外环 | 替代 ContextEngine 内环 | 多次 Session/Engine Task | 改写 ReAct |
+| **`Goal` 模式** | 多 Task 直到完成/阻塞/预算 | `goal` 插件的 **stop hook**（core 无 `runGoalLoop`） |
 | **Subagent** | `run_subagent` 派生子 Session | 深度上限（默认 1）、继承代理策略 | 无限嵌套 Agent 网 | Environment 工具 → Agent | 父 Trace 写入子正文 |
 
 ## 3.3 熟悉对照
@@ -377,7 +377,7 @@ classDiagram
   class Writer {
     +JSONL files
   }
-  class OmniMessage {
+  class AmspRecord {
     <<envelope>>
   }
   class AgentState {
@@ -387,7 +387,7 @@ classDiagram
   class ApproveFn {
     <<callback>>
   }
-  class AgentHub {
+  class MMSP {
     <<external>>
   }
 
@@ -403,9 +403,9 @@ classDiagram
   GenerativeModel ..|> LLMInterface : implements
   Environment ..|> EnvironmentInterface : implements
   Writer ..|> TraceSink : implements
-  GenerativeModel --> AgentHub : protocol
-  ContextEngine ..> OmniMessage : yields/records
-  Session ..> OmniMessage : Human I/O
+  GenerativeModel --> MMSP : protocol
+  ContextEngine ..> AmspRecord : yields/records
+  Session ..> AmspRecord : Human I/O
 ```
 
 **读图规则**：
@@ -422,28 +422,47 @@ classDiagram
 | 组合/持有 | Session 持有 ContextEngine | Session 生命周期覆盖引擎 |
 | 端口实现 | GenerativeModel implements LLMInterface | 可换实现，不改引擎 |
 | 回调注入 | ApproveFn | 每 run 可不同；非全局服务定位 |
-| 外部库 | AgentHub | core 不拥有厂商协议细节 |
+| 外部库 | MMSP | core 不拥有厂商协议细节 |
 
 ## 3.6 源码：`createAgent` 与 `Agent` 入口
 
-```152:165:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/agent.ts
-/** Create or load an Agent. */
+```packages/core/src/agent.ts::createAgent  L500-532
 export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent> {
-  const state = await loadOrInitAgentState(opts);
+  await ensureDataRootLayout(opts.root ?? resolveRoot());
+  const state = await loadAgentState({
+    ...(opts.agentId !== undefined ? { agentId: opts.agentId } : {}),
+    ...(opts.projectId !== undefined ? { projectId: opts.projectId } : {}),
+    ...(opts.root !== undefined ? { root: opts.root } : {}),
+    init: {},
+  });
   const projectConfig = await loadProjectConfig(state.root, state.projectId);
-  return new Agent(state, projectConfig, opts.proxyEnv);
+  return new Agent(
+    state,
+    projectConfig,
+    opts.proxyEnv,
+    opts.controlEnv,
+    opts.pathPrepend,
+    opts.confineSpawn,
+    opts.assembly,
+  );
 }
 
 export class Agent {
   constructor(
     readonly state: AgentState,
-    readonly projectConfig: ProjectConfig,
+    /** The Project config as this Agent last read it from disk (see `projectConfig`). */
+    private config: ProjectConfig,
     /** See {@link CreateAgentOptions.proxyEnv}; forwarded into every Session's Environment. */
     private readonly proxyEnv?: () => ProxyEnvPolicy | null,
-  ) {}
+    /** See {@link CreateAgentOptions.controlEnv}; evaluated per Session with that Session's coordinates. */
+    private readonly controlEnv?: (ctx: ControlEnvContext) => Record<string, string>,
+    /** See {@link CreateAgentOptions.pathPrepend}; forwarded into every Session's Environment and hooks. */
+    private readonly pathPrepend?: () => string[],
+    /** See {@link CreateAgentOptions.confineSpawn}; evaluated per Session with that Session's coordinates. */
+    private readonly confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null,
 ```
 
-```71:76:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/agent.ts
+```packages/core/src/agent.ts::MAX_SUBAGENT_DEPTH  L129-134
 /**
  * Maximum subagent spawn depth. Currently capped at 1 level (a subagent cannot spawn
  * another subagent); the depth mechanism is designed to support multiple levels —
@@ -469,7 +488,7 @@ const MAX_SUBAGENT_DEPTH = 1;
 
 ---
 
-# §4 OmniMessage 数据模型
+# §4 AmspRecord 数据模型
 
 ## 4.1 设计目标 / 非目标
 
@@ -490,7 +509,7 @@ const MAX_SUBAGENT_DEPTH = 1;
 | **拥有** | `timestamp` / `type` / `payload` / 可选 `origin` 约定 |
 | **不拥有** | 磁盘路径、Writer 实现、UI 组件 |
 | **依赖** | 被 Session、Engine、LLM、Environment、Writer 共同使用 |
-| **禁止渗入** | 第二套「仅前端」事件模型；引擎私有非 Omni 结构对外 yield |
+| **禁止渗入** | 第二套「仅前端」事件模型；引擎私有非 AmspRecord 结构对外 yield |
 
 ## 4.3 熟悉对照
 
@@ -501,15 +520,15 @@ const MAX_SUBAGENT_DEPTH = 1;
 | `event_msg` | 控制/审计/统计事件 | 必须喂给下一轮 LLM 的内容 |
 | `origin` | 子会话来源链 | 空数组（缺省=主 Session） |
 | `fidelity` | Provider 保真载荷 | Penguin 业务字段 |
-| `stop_reason` | 六值终态协议 | 任意字符串 |
+| `stop_reason` | 终态协议字段（现 **4** 值，见 §4.5；旧记录字段名保留） | 任意字符串 |
 
 ## 4.4 信封与三类外层 type
 
 源码文件头把协议钉死：
 
-```1:17:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/omnimessage/types.ts
+```packages/amsp/src/records/types.ts::(文件头) 协议总述  L1-14
 /**
- * OmniMessage — PenguinHarness's primary message protocol.
+ * AMSP records — PenguinHarness's one message format.
  *
  * All messages share one envelope: `timestamp` (ISO 8601 UTC), `type`, and `payload`.
  * The outer `type` falls into three categories:
@@ -522,17 +541,19 @@ const MAX_SUBAGENT_DEPTH = 1;
  * the Human interface communicates using: complete `model_msg`, streaming `partial_*`, and all
  * `event_msg`.
  *
- * Docs: packages/docs/content/omni-message.{zh,en}.md (site path /docs/omni-message) documents
- * this protocol payload-for-payload — keep the page in sync when changing types here.
- */
 ```
 
-```497:505:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/omnimessage/types.ts
-/** The unified message envelope. */
-export interface OmniMessage<P extends OmniPayload = OmniPayload> {
+```packages/amsp/src/records/types.ts::AmspRecord  L737-750
+/**
+ * One AMSP record: the envelope every Trace line and every unnamed Session-stream event is. The
+ * outer `type` is `session_meta`, `model_msg` or `event_msg`; `origin` names the child Session
+ * chain (outer→inner) a subagent's record came through, and is absent on the main Session's own
+ * records.
+ */
+export interface AmspRecord<P extends AmspPayload = AmspPayload> {
   /** ISO 8601 UTC timestamp. */
   timestamp: string;
-  type: OmniMessageType;
+  type: AmspRecordType;
   payload: P;
   /** Nested-origin marker: the chain of child Session ids ordered outer-to-inner; absent = from the main Session (see MessageOrigin). */
   origin?: MessageOrigin[];
@@ -541,28 +562,34 @@ export interface OmniMessage<P extends OmniPayload = OmniPayload> {
 
 ## 4.5 stop_reason 六值
 
-```25:42:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/omnimessage/types.ts
+> **计数更正**（标题保留以稳住 TOC 锚点）：tip 上 `StopReason` 是 **4 值**——`completed` / `aborted` / `retryable` / `fatal`（见下面代码块）。旧的 `failed`/`timeout`/`malformed` 折进 `retryable`/`fatal`，具体原因走 `error_code`/`error_message`。另外 core 内部另有一个更细的 `LLMOutcome`（`context-engine.ts:428` 注释仍写 completed/failed/aborted/timeout/malformed），**那是引擎内部态，不是协议字段**——别把两者混成一谈。
+
+```packages/amsp/src/records/types.ts::StopReason  L46-67
 /**
- * The reason a model response or message generation ended. Only six protocol values are
- * allowed:
- *   - `completed`: finished normally, including completed text, thinking, tool requests, or
- *     tool output;
- *   - `failed`: a non-retryable error or tool execution failure;
+ * How an operation ended — an LLM Request (`request_end.status`, the only record of why a
+ * Request ended), a compaction, an MCP connect:
+ *   - `completed`: it ended normally;
  *   - `aborted`: user-initiated interruption or cancellation;
- *   - `timeout`: LLM request timed out;
- *   - `malformed`: the LLM response was malformed (e.g. AgentHub JSON parsing exception).
- *     Only LLM timeout / malformed trigger a context_engine reconnect;
- *   - `auth`: the LLM rejected the credentials (see `isAuthenticationError`) — a
- *     `failed`-shaped stop that no in-run retry can fix; hosts disable input until the
- *     model's API key is updated (only the model reference is fixed at Session creation —
- *     credentials come from the current Project config), after which the Session
- *     continues.
- * Docs: /docs/omni-message § "stop_reason".
+ *   - `retryable`: a failure worth retrying — transport drops, timeouts, 408/429/5xx,
+ *     malformed responses, a response cut off at its output cap (`output_truncated`), and
+ *     anything unclassifiable. The classified cause rides on `error_code` and the specific
+ *     error on `error_message`, never on the value;
+ *   - `fatal`: a failure no retry can fix — a provider 4xx rejection (invalid request,
+ *     quota, and the credential failures of `isAuthenticationError`) or a deterministic
+ *     client-side rejection (fast mode on a model without a fast tier). The fix is a
+ *     config/credential change, then a new request.
+ *
+ * No record carries a per-item end reason. Every streamed item has its complete record, one an
+ * interruption cut off included (it holds what arrived); whether an item entered the model
+ * history is its Request's `request_end.status`, and a tool result's nature is its own `status`
+ * (see ToolStatus). Records written before that change carry a `stop_reason` field on every
+ * model payload; readers ignore it.
+ * Docs: /docs/amsp-records § "End reasons".
  */
-export type StopReason = "completed" | "failed" | "aborted" | "timeout" | "malformed" | "auth";
+export type StopReason = "completed" | "aborted" | "retryable" | "fatal";
 ```
 
-> 注：注释里「Only LLM timeout / malformed trigger reconnect」是历史措辞；**现行引擎**对 `failed`/`timeout`/`malformed` 都会在 run 内重连（见 §6.9 `RETRY_STATUSES`），唯独 `auth` 不重试。以 `context-engine.ts` 为准。
+> 注：注释里「Only LLM timeout / malformed trigger reconnect」是历史措辞；**现行协议**收敛成两档：`retryable` 在 run 内重连，`fatal`（含 4xx 拒绝、`isAuthenticationError` 的凭据失败）不重试，修复靠改配置再发新请求（`packages/amsp/src/records/types.ts::StopReason` L46-67）。旧的 `failed`/`timeout`/`malformed` 拼写在 `library/trace/src/trace-service.ts:1734` 一带仍被读，为的是让收敛前的旧 Trace 可分析。以 `context-engine.ts` 为准。
 
 ## 4.6 总表：类型 × 谁产生 × Trace × 下一轮 LLM × 流给 Human
 
@@ -587,15 +614,15 @@ export type StopReason = "completed" | "failed" | "aborted" | "timeout" | "malfo
 
 ```mermaid
 erDiagram
-  OmniMessage ||--|| OmniPayload : payload
-  OmniMessage {
+  AmspRecord ||--|| AmspPayload : payload
+  AmspRecord {
     string timestamp
     string type
     string origin_optional
   }
-  OmniPayload ||--o| SessionMetaPayload : session_meta
-  OmniPayload ||--o| ModelPayload : model_msg
-  OmniPayload ||--o| EventPayload : event_msg
+  AmspPayload ||--o| SessionMetaPayload : session_meta
+  AmspPayload ||--o| ModelPayload : model_msg
+  AmspPayload ||--o| EventPayload : event_msg
   ModelPayload ||--o| CompleteModelPayload : complete
   ModelPayload ||--o| PartialModelPayload : partial
 ```
@@ -605,7 +632,7 @@ erDiagram
 | 动作 | 执行者 | 写谁的状态 | 落盘 |
 |------|--------|------------|------|
 | yield partial_text | GenerativeModel → MergeQueue → Session.run | UI 订阅流 | 不写 Trace |
-| 段结束后 append 完整 text | GenerativeModel | AgentHub history（实现内）+ Trace | Writer |
+| 段结束后 append 完整 text | GenerativeModel | MMSP history（实现内）+ Trace | Writer |
 | approve 决策 | 表面 ApproveFn；Engine 发 `approval_decision` | — | Trace |
 | 子 Agent 消息 | 子 Session | 子 Trace；父只 pointer | 父 `subagent` 事件 |
 
@@ -624,25 +651,25 @@ erDiagram
 
 ## 4.10 加事件类型 = 协议变更清单
 
-1. 改 `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/omnimessage/types.ts`  
+1. 改 `/Users/gqli/work/deepagents/penguin-harness/packages/amsp/src/records/types.ts`  
 2. 补 builders / 判别函数  
 3. 确认 Writer `isRecordable` 是否应记录  
 4. 确认 Engine 是否 yield / 是否喂模型  
-5. 更新官方 `omni-message` docs 与 Web 渲染  
+5. 更新官方 `amsp-records` docs 与 Web 渲染  
 6. 加测试：resume / 分析页 / SSE  
 
 禁止：引擎先 yield 一种私有 payload，前端再特判。
 
 ## 4.11 DSH 对照
 
-| | Penguin OmniMessage | DSH 常见 |
+| | Penguin AmspRecord | DSH 常见 |
 |--|---------------------|----------|
 | 统一性 | 一流/存/调度 | 常有 Inbox 事件与 UI 模型分叉 |
 | 恢复判据 | `request_end` 成对 + completed | 依赖 Inbox/Driver 状态机更多 |
 
 ## 4.12 本节小结
 
-学 Penguin，先把 OmniMessage 当成「唯一真相格式」。后面 Session、引擎、Trace 的行为，都是在规定：什么时候 yield、什么时候 write、什么时候喂给下一轮模型。
+学 Penguin，先把 AmspRecord 当成「唯一真相格式」。后面 Session、引擎、Trace 的行为，都是在规定：什么时候 yield、什么时候 write、什么时候喂给下一轮模型。
 
 ---
 
@@ -680,15 +707,15 @@ erDiagram
 
 ## 5.4 文件头契约（无 HumanInterface）
 
-```1:18:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/session.ts
+```packages/core/src/session.ts::(文件头) Human 边界  L1-18
 /**
  * Session — a continuous conversation context under the same Agent and Workspace.
  *
  * Human is the SDK's input/output boundary: there is no "Human
  * implementation/interface".
- *   - Input: the OmniMessage list (Prompt) passed to `run(newMessages, opts?)`, plus the abort
+ *   - Input: the AmspRecord list (Prompt) passed to `run(newMessages, opts?)`, plus the abort
  *     signal `signal` and the per-call approval callback `approve` in `opts`;
- *   - Output: `run` streams OmniMessage via an async generator.
+ *   - Output: `run` streams records via an async generator.
  *
  * Approval is a **within-turn interaction**: as soon as a tool_call finishes streaming, `approve`
  * is requested immediately, and it executes if allowed. Approvals for multiple tools happen one
@@ -697,74 +724,90 @@ erDiagram
  * longer produces a tool_call (final reply).
  *
  * Rendering tool calls is not Session/core's responsibility: the CLI / Web frontend renders it
- * from the streamed OmniMessage on its own.
+ * from the streamed records on its own.
  * Docs: /docs/agent-loop; /docs/interfaces § "The Human boundary".
- */
 ```
 
 `interfaces.ts` 同样写死「故不在此定义 Human interface」：
 
-```1:16:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/interfaces.ts
+```packages/core/src/interfaces/index.ts::(文件头) 契约拆分 + no Human interface  L1-21
 /**
- * Internal SDK interface contracts: LLM, Environment.
+ * Internal SDK interface contracts, split by which side of `context_engine` needs them:
+ * `./llm.ts` (the model request), `./environment.ts` (tool execution and the environment's
+ * management plane), and `./shared.ts` (the vocabulary both genuinely need). Beside them,
+ * `./history-elision.ts` is the one rule a server and the Web App share for folding a history
+ * record's bulky values (it is not an engine contract; it lives here because this is the
+ * subpath the Web App may import at run time). This barrel is
+ * the published `@prismshadow/penguin-core/interfaces` entry and re-exports all three, so
+ * every existing import path keeps working.
  *
- * `context_engine` only handles OmniMessage; protocol conversion and concrete implementations
- * are each interface's own responsibility.
+ * `context_engine` only handles AMSP records: the content crossing all three boundaries is
+ * records and nothing else. What crosses alongside them is the **control plane** —
+ * `signal`, `thinkingLevel`, the `approve` callback, the LLM's `LLMOutcome` return value, and
+ * the in-process mark on a tool call closed early (`markInterruptedToolCall`) — deliberately
+ * not message-shaped, because none of it is conversation content.
+ * Protocol conversion and concrete implementations are each interface's own responsibility.
+ *
  * Human is not an "interface/class with methods" but the SDK's input/output boundary itself:
  * output is streamed by `Session.run()` as an async generator, and input is delivered via
  * `run`'s `RunOptions` — approvals are requested one at a time through the injected `approve`
  * callback, and interruption goes through `signal`. Hence no Human interface is defined here.
- *
- * These types form the foundational contract shared by all units; implementing units integrate
- * against them.
- *
- * Docs: packages/docs/content/interfaces.{zh,en}.md (site path /docs/interfaces) explains each
- * contract and its extension seams — keep the page in sync when changing signatures here.
- */
 ```
 
 ## 5.5 ApproveFn
 
-```92:98:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/interfaces.ts
+```packages/core/src/interfaces/shared.ts::ApproveFn  L66-82
 /**
  * Per-tool approval callback: the Human boundary gives allow/deny for each complete `tool_call`.
- * `context_engine` calls it once per tool call within a turn. Subagents forward the parent's
- * approval callback, so the child Agent **inherits the parent Agent's approval mode**.
+ * `context_engine` calls it once per tool call within a turn, with the call alone. Subagents
+ * forward the parent's approval callback, so the child Agent **inherits the parent Agent's
+ * approval mode**. The third decision, `"forbidden"`, is never a host's answer: `Session.run`
+ * wraps the injected callback with the project sandbox command policy (see
+ * {@link CommandPolicyConfig}). A call a `deny` rule matches answers `"forbidden"` without the
+ * wrapped callback being consulted; a call an `ask` rule matches reaches it with
+ * `context.reason`, which the host answers by asking a person whatever its approval mode. The
+ * context is optional, so a one-argument callback still fits — it then decides an `ask` hit
+ * like any other call.
  * Docs: /docs/interfaces § "ApproveFn".
  */
-export type ApproveFn = (toolCall: OmniMessage<ToolCallPayload>) => Promise<ApprovalDecision>;
+export type ApproveFn = (
+  toolCall: AmspRecord<ToolCallPayload>,
+  context?: ApprovalContext,
+) => Promise<ApprovalDecision>;
 ```
 
 默认策略（引擎内）：未注入则 **deny**（保守，防无人值守误批）。
 
 ## 5.6 `run` / `runTask` 控制流
 
-```296:320:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/session.ts
-  async *run(newMessages: OmniMessage[], opts?: SessionRunOptions): AsyncGenerator<OmniMessage> {
-    if (opts?.goal) {
-      // Rounds run with the caller's per-call options minus `goal` (each round is a plain Task).
-      const { goal, ...roundOpts } = opts;
-      yield* this.runGoal(newMessages, goal, roundOpts);
-      return;
+```packages/core/src/session.ts::Session.run  L619-645
+   *
+   * When the Task ends, the Session's stop hooks are consulted (see hooks/stop-hook.ts):
+   * every answer is recorded as a `hook` event on the stream and in the Trace, and the first
+   * `continue` drives another Task inside this same call, with a pair of its own — its input is
+   * yielded right after that Task's `task_begin`, as a user text message, since a plain run
+   * never yields its own input and hosts render the injected one from the stream. No
+   * `continue`, a cutoff (abort, LLM failure, the max_turns cap) or an aborted signal ends the
+   * call; the return value is the last Task's cutoff, exactly as for a single Task.
+   */
+  async *run(
+    newMessages: AmspRecord[],
+    opts?: SessionRunOptions,
+  ): AsyncGenerator<AmspRecord, RunCutoff | null> {
+    // The sandbox command policy is applied here, at the Human boundary itself: the
+    // injected callback is wrapped so a `deny` hit is refused before the host is ever asked
+    // and an `ask` hit reaches the host with a policy reason, which the host puts to a person
+    // whatever its approval mode — which is what makes the policy outrank every approval
+    // mode. Wrapped once for every Task of this call. A child Session wraps its own forwarded
+    // callback again: that callback is this wrapper, so the child's `ask` hit arrives here
+    // with its reason and is matched once more (see internal/command-policy.ts). With no
+    // callback at all the engine denies everything anyway, so there is nothing to guard.
+    if (opts?.approve) {
+      opts = { ...opts, approve: withCommandPolicy(opts.approve, this.commandPolicy) };
     }
-    yield* this.runTask(newMessages, opts);
-  }
-
-  /** The single-Task path (a goal round runs one of these per round). */
-  private async *runTask(
-    newMessages: OmniMessage[],
-    opts?: RunOptions,
-  ): AsyncGenerator<OmniMessage> {
-    // Folded before Trace and title material, so the path lines are what gets recorded.
-    if (!this.modelHasVision) newMessages = await this.foldImages(newMessages);
-    // A previously aborted bootstrap dropped these before the engine existed: they lead
-    // this run's input (already folded by their own run), so the model finally sees them
-    // and the engine's run-start write persists them.
-    if (this.carryOverInput.length > 0) {
-      newMessages = [...this.carryOverInput, ...newMessages];
-      this.carryOverInput = [];
-    }
-    const ready = yield* this.ensureReady(opts?.signal);
+    // Pre-tool-use hooks ride the engine's consult seam (RunOptions.preToolUse): the
+    // engine records their events in stream order and applies the first decision before
+    // the approval callback. One rule is enforced here, where the command policy lives:
 ```
 
 ### 写入归属表：`runTask`
@@ -780,35 +823,32 @@ export type ApproveFn = (toolCall: OmniMessage<ToolCallPayload>) => Promise<Appr
 
 ## 5.7 `ensureReady`：懒 bootstrap
 
-```373:400:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/session.ts
-  /**
-   * First-run bootstrap: writes `session_meta`, resolves the toolset and builds the
-   * engine — streaming the phase as it happens. With MCP Servers configured, the connect
-   * + discovery wait is bracketed by one `mcp_connect_begin` / `mcp_connect_end` pair
-   * (overall status + per-server outcomes; the wall time is the pair's timestamp
-   * difference). The resolved toolset then flows as one `tool_list_ready` event — split
-   * out of session_meta precisely so the meta never has to wait for this phase.
-   *
-   * The three messages are yielded live here, but their Trace writes are DEFERRED to the
-   * engine (ContextEngineDeps.bootstrapRecords): the engine writes them right after this
-   * run's input, so the connect phase belongs to the new turn in the Trace — after the
-   * user's message — instead of dangling before it (their earlier timestamps keep the
+```packages/core/src/session.ts::Session.ensureReady  L856-880
+   * The records are yielded live, but their Trace writes are DEFERRED to the engine
+   * (ContextEngineDeps.bootstrapRecords / toolList): the engine writes them right after
+   * this run's input, so the connect phase belongs to the new turn in the Trace — after
+   * the user's message — instead of dangling before it (their earlier timestamps keep the
    * file chronological, since the input message was created before the connect began).
    *
    * Returns false when `signal` aborts mid-bootstrap: the attempt is CANCELLED
    * (`cancelBootstrap` → the provider aborts pending connects and resets — the next run
-   * reconnects from scratch), the pair closes with `status: "aborted"`, and a standard
-   * abort event follows. The aborted records are stashed (abortedBootstrapRecords) for
-   * the caller, which writes the turn to the Trace itself — input first, then the pair
-   * and the abort — since no engine exists to do it; the input is also carried
-   * (carryOverInput) so the next run delivers it to the model without re-writing it.
-   * No-op returning true once the engine exists; a rejected
-   * bootstrap (unreadable resume history, LLM construction) throws to the caller, and a
-   * later run retries with a fresh attempt.
+   * reconnects from scratch), a connect the abort cut short is closed with a
+   * `status: "aborted"` end, and a standard abort event follows. The records are stashed
+   * (abortedBootstrapRecords) for the caller, which writes the turn to the Trace itself —
+   * input first, then the records — since no engine exists to do it; the input is also
+   * carried (carryOverInput) so the next run delivers it to the model without re-writing
+   * it. No-op returning true once the engine exists; a rejected bootstrap (unreadable
+   * resume history, LLM construction) throws to the caller, and a later run retries with
+   * a fresh attempt.
    */
-  private async *ensureReady(signal?: AbortSignal): AsyncGenerator<OmniMessage, boolean> {
-    await this.ensureMetaWritten();
+  private async *ensureReady(signal?: AbortSignal): AsyncGenerator<AmspRecord, boolean> {
+    if (await this.ensureMetaWritten()) yield this.meta;
     if (this.engine) return true;
+    const records: AmspRecord[] = [];
+    const { queue, result: work } = pumpOpener((emit) => this.bootstrap({ emit }));
+    for (;;) {
+      const res = await raceAbort(queue.next(), signal);
+      if (res === "aborted") {
 ```
 
 关键纪律：
@@ -834,7 +874,7 @@ sequenceDiagram
   end
   S->>E: engine.run
   E->>T: append JSONL
-  E-->>H: OmniMessage 流
+  E-->>H: AmspRecord 流
 ```
 
 ## 5.8 SessionConfig 里「组装层塞进来的东西」
@@ -853,8 +893,8 @@ sequenceDiagram
 
 ## 5.9 `steer` / `compact` / 无引擎时的语义
 
-```550:553:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/session.ts
-  steer(input: OmniMessage[]): boolean {
+```packages/core/src/session.ts::Session.steer  L959-962
+  steer(input: AmspRecord[]): boolean {
     // No engine yet = no running Task to steer (the first run's bootstrap hasn't finished).
     return this.engine?.steer(input) ?? false;
   }
@@ -901,7 +941,7 @@ Session = 产品边界 + 懒 bootstrap + Goal/标题旁路；真正的 ReAct 司
 |--------|------|
 | 把 while 包装成「全插件」 | 改循环 = 改源码 |
 | 持久 Inbox | 只有内存 steer 队列 |
-| 在引擎里解析厂商 SSE | 那是 GenerativeModel/AgentHub |
+| 在引擎里解析厂商 SSE | 那是 GenerativeModel/MMSP |
 
 ## 6.2 实体边界：ContextEngine
 
@@ -926,20 +966,27 @@ Session = 产品边界 + 懒 bootstrap + Goal/标题旁路；真正的 ReAct 司
 
 ## 6.4 `run`：打开 steer 窗口
 
-```455:472:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
+```packages/core/src/engine/context-engine.ts::ContextEngine.run  L627-651
   /**
-   * Runs a Task to completion, streaming out OmniMessage. `newMessages` is this call's
+   * Runs a Task to completion, streaming out AmspRecord. `newMessages` is this call's
    * Prompt (only the newly added input, not the full history — history is maintained by the
    * stateful GenerativeModel); `opts.signal` is the abort signal, `opts.approve` is the
-   * per-tool approval callback.
+   * per-tool approval callback. An empty `newMessages` sends only what is held (see
+   * `hasPendingInput`) — a Retry of a failed or interrupted run — and returns null at once
+   * when nothing is.
    * Docs: /docs/agent-loop § "The loop at a glance".
    */
-  async *run(newMessages: OmniMessage[], opts?: RunOptions): AsyncGenerator<OmniMessage> {
+  async *run(
+    newMessages: AmspRecord[],
+    opts?: RunOptions,
+  ): AsyncGenerator<AmspRecord, RunCutoff | null> {
     // Steering window: only while this generator is being driven. The finally also covers
     // abort/failure exits — anything still queued is discarded (see steeringQueue).
     this.taskRunning = true;
     try {
-      yield* this.runToCompletion(newMessages, opts);
+      // The return value says how the run ended (yield* propagates it): null = ran to
+      // completion; a RunCutoff = ended early, with the terminal record's error pair.
+      return yield* this.runToCompletion(newMessages, opts);
     } finally {
       this.taskRunning = false;
       this.steeringQueue = [];
@@ -951,14 +998,23 @@ Session = 产品边界 + 懒 bootstrap + Goal/标题旁路；真正的 ReAct 司
 
 ## 6.5 `steer` / `deliverSteering`
 
-```474:494:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
+```packages/core/src/engine/context-engine.ts::ContextEngine.steer  L653-673
   /**
    * Queues a steering message for the running Task: it is delivered with the next request
    * input as a standalone `[user_steering]` user message — alongside that turn's tool
    * outputs, or alone as the continuation input when the turn produced no tool calls.
-   * ...
+   * `input` is an AmspRecord list, the shape `run` takes a Prompt in: its user text becomes
+   * the block's body and its images ride behind that text, exactly as a Prompt carries them;
+   * on a model without vision they are folded into path lines at delivery (see
+   * deliverSteering). Returns false when no Task is running (the host should then submit the
+   * message as a normal task instead).
+   *
+   * An input with neither text nor images queues nothing and still returns true: `false` is
+   * specifically "send this as a normal task", which would be the wrong advice for an empty
+   * one. Every host guards against this already; the check is here so an empty
+   * `[user_steering]` block can't reach the model through a host that forgets.
    */
-  steer(input: OmniMessage[]): boolean {
+  steer(input: AmspRecord[]): boolean {
     if (!this.taskRunning) return false;
     if (!input.some(carriesSteering)) return true;
     this.steeringQueue.push(input);
@@ -976,44 +1032,26 @@ Session = 产品边界 + 懒 bootstrap + Goal/标题旁路；真正的 ReAct 司
 
 ## 6.6 `runToCompletion`：Task 主循环骨架
 
-```552:588:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
+```packages/core/src/engine/context-engine.ts::ContextEngine.runToCompletion  L750-768
+  /** The actual Task loop behind `run` (split out so run's finally can close the steering window on every exit path). */
   private async *runToCompletion(
-    newMessages: OmniMessage[],
+    newMessages: AmspRecord[],
     opts?: RunOptions,
-  ): AsyncGenerator<OmniMessage> {
+  ): AsyncGenerator<AmspRecord, RunCutoff | null> {
     const signal = opts?.signal;
     // Default approval policy: deny (conservative). CLI/Web will inject a real callback (interactive or permission-mode based).
     const approve: ApproveFn = opts?.approve ?? (async () => "deny");
-    // Per-turn thinking level: applies to each of this run's LLM requests (reconnects included);
-    // compaction requests are out of scope and keep the LLM default.
-    const thinkingLevel = opts?.thinkingLevel;
+    const preToolUse = opts?.preToolUse;
 
     // Merge the Task-boundary compaction summary (the new context's first input, merged with
     // this Prompt), the carry-over left over from the last interruption, and this call's new
     // input, to form this Request's input.
     const summary = this.pendingSummary;
     this.pendingSummary = null;
-    const carryOver = this.pendingCarryOver.map(downgradeCarriedGoalInput);
+    const carryOver = this.pendingCarryOver;
     this.pendingCarryOver = [];
     const prefix = summary ? [summary, ...carryOver] : carryOver;
-    const input = prefix.length ? [...prefix, ...newMessages] : newMessages;
-
-    // Input is written to Trace (Prompt record, incl. audit trail) but not replayed to
-    // the render layer. carry-over is not written to Trace: real messages (tool outputs etc.)
-    // are already written when produced; synthetic content (flatten text, backfilled
-    // placeholders) is **sent to the model only, never persisted** — Trace records only real
-    // messages, and resumption replay best-effort reconstructs from original messages.
-    // Exception: the compaction summary, which is the new
-    // context's first input record, is written as usual.
-    if (summary) await this.write(summary);
-    for (const msg of newMessages) await this.write(msg);
-    if (this.pendingBootstrapRecords) {
-      // First run only: the connect pair, then the toolset record, follow the input into
-      // the Trace (see ContextEngineDeps.bootstrapRecords for the ordering rationale).
-      for (const msg of this.pendingBootstrapRecords) await this.write(msg);
-      this.pendingBootstrapRecords = null;
-      if (this.deps.toolList) await this.write(this.deps.toolList);
-    }
+    let input = prefix.length ? [...prefix, ...newMessages] : newMessages;
 ```
 
 ### 写入归属：`runToCompletion` 开头
@@ -1026,70 +1064,47 @@ Session = 产品边界 + 懒 bootstrap + Goal/标题旁路；真正的 ReAct 司
 
 循环尾部组装下一轮输入（工具输出 + steer）：
 
-```783:800:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
-      // Next-input assembly — the steering delivery point: everything queued so far becomes
-      // standalone [user_steering] user messages riding alongside this turn's tool outputs
-      // (or alone as the continuation input when the turn produced no tool calls, instead of
-      // ending the Task — subject to the max-turns guard at the top of the loop).
-      const steering = yield* this.deliverSteering();
-      // No tool_call this turn and no steering left -> the Task ends (the final reply has
+```packages/core/src/engine/context-engine.ts::runToCompletion（循环尾部）  L1108-1130
+      // Next-input assembly — the injection delivery point: queued background notices
+      // (harness user messages) and steering ([user_steering] user messages) ride alongside
+      // this turn's tool outputs (or alone as the continuation input when the turn produced
+      // no tool calls, instead of ending the Task — subject to the max-turns guard at the
+      // top of the loop). Notices first; the user's own words come last. The whole batch is
+      // user-side and reaches MMSP as ONE user message (streamGenerate merges a
+      // request's input into a single UniMessage), so injections never put two adjacent
+      // user messages on the wire — the per-message granularity exists only in the
+      // AmspRecord stream and the Trace.
+      const injected = [
+        ...(yield* this.deliverBackgroundNotices()),
+        ...(yield* this.deliverSteering()),
+      ];
+      // No tool_call this turn and nothing injected -> the Task ends (the final reply has
       // already been streamed out). A compaction stash, if any, rides the next run.
-      if (!midTask && steering.length === 0) return;
-      // Anything a failed compaction stashed mid-run (synthesized repair outputs from
-      // rejected attempts) rides the very next request, ahead of the turn outputs so
+      if (!midTask && injected.length === 0) return null;
+      // Anything a boundary compaction that kept the context stashed (outputs owed to its last
+      // committed response) rides the very next request, ahead of the turn outputs so
       // tool_results stay contiguous and first.
       const stashed = this.pendingCarryOver;
       this.pendingCarryOver = [];
-      nextInput = [...stashed, ...turnOutputs, ...steering];
-      // Mid-task, but a committed compaction consumed the outputs and nothing else remains
-      // to send: the run ends here — the failure was surfaced via compaction_end(failed),
-      // the context is intact, and the next prompt continues from the committed state.
-      if (nextInput.length === 0) return;
+      nextInput = [...stashed, ...turn.toolOutputs, ...injected];
+      if (nextInput.length === 0) return null;
 ```
 
 **Task 结束条件**：本轮无 tool 输出（`!midTask`）且 steer 队列空。
 
 ## 6.7 MergeQueue：合流点
 
-```275:320:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
+```packages/core/src/internal/merge-queue.ts::MergeQueue（已移到 internal/）  L3-12
 /**
- * Merge queue: lets multiple concurrent producers (the LLM stream consumer + several tool
- * executions) push OmniMessage entries; a single consumer (run's generator) pulls and
- * yields them in push order. Finishes once all producers are done and the queue is drained.
- * Docs: /docs/message-flow § "The merge point: MergeQueue".
+ * Merge queue: lets multiple concurrent producers push AmspRecord entries; a single
+ * consumer pulls and yields them in push order. Finishes once all producers are done and
+ * the queue is drained. It is the engine's merge point for a turn's concurrent streams
+ * (the LLM consumer plus N tool executions — see /docs/message-flow § "The merge point:
+ * MergeQueue"), and the same pump turns a context opener's published records into live
+ * yields (see `pumpOpener`): the engine's post-compaction `openNextContext` and the Session's
+ * first-run bootstrap deliver through one mechanism.
  */
-class MergeQueue {
-  private items: OmniMessage[] = [];
-  private producers = 0;
-  private wake: (() => void) | null = null;
-
-  /** Registers a producer. */
-  addProducer(): void {
-    this.producers += 1;
-  }
-
-  /** Deregisters a producer (its stream has finished). */
-  removeProducer(): void {
-    this.producers -= 1;
-    this.signal();
-  }
-
-  /** Pushes a message and wakes the consumer. */
-  push(msg: OmniMessage): void {
-    this.items.push(msg);
-    this.signal();
-  }
-  // ...
-  async next(): Promise<OmniMessage | null> {
-    for (;;) {
-      if (this.items.length > 0) return this.items.shift()!;
-      if (this.producers === 0) return null;
-      await new Promise<void>((resolve) => {
-        this.wake = resolve;
-      });
-    }
-  }
-}
+export class MergeQueue {
 ```
 
 | 生产者 | 推什么 |
@@ -1103,68 +1118,40 @@ class MergeQueue {
 
 ## 6.8 `runTurn`：审批串行 × 工具并行
 
-```953:999:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
-  /**
+```packages/core/src/engine/context-engine.ts::ContextEngine.runTurn  L1366-1390
    * Runs one LLM turn: consumes the LLM stream, approving each complete tool_call immediately;
    * "allow" runs it concurrently (without blocking further stream consumption/approval), "deny"
    * feeds back an aborted output. partial/complete tool_call_output is yielded in completion
    * order. Returns all of this turn's tool outputs (for the next turn) and whether it was
    * interrupted midway.
+   *
+   * A compaction's requests go through here too (`span`): the same LLM object, frozen config,
+   * toolset and effective thinking level as every turn — a changed tool list would change the
+   * request prefix and invalidate the provider's prompt cache when the context is largest (#84).
    * Docs: /docs/agent-loop § "Lifecycle of a turn".
    */
   private async *runTurn(
-    input: OmniMessage[],
-    approve: ApproveFn,
-    signal?: AbortSignal,
-    thinkingLevel?: ThinkingLevelName,
-    /** Retries already performed for this turn (from the caller's reconnect loop): lets request_end announce the NEXT attempt's planned backoff. */
-    reconnectsSoFar = 0,
-  ): AsyncGenerator<OmniMessage, TurnResult> {
+    input: AmspRecord[],
+    opts: TurnOptions,
+  ): AsyncGenerator<AmspRecord, TurnResult> {
+    const { approve, preToolUse, signal, span = false } = opts;
+    // Which partial kinds of a compaction request carried content (see streamsInSpan).
+    const partials = { text: false, thinking: false };
     const queue = new MergeQueue();
     // Tool outputs are collected in **completion order** (for streaming yield to the frontend);
     // the tool_calls' **original order** is recorded separately, and reordered back to original
     // order when fed into the next LLM turn (async tool calls: feedback order is preserved).
-    const toolOutputs: OmniMessage[] = [];
-    const toolCalls: OmniMessage<ToolCallPayload>[] = [];
+    const toolOutputs: AmspRecord[] = [];
+    const toolCalls: AmspRecord<ToolCallPayload>[] = [];
     const callOrder: string[] = [];
 ```
 
 审批与并发启动：
 
-```1062:1112:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
-            let decision: ApprovalDecision;
-            try {
-              decision = await approve(tc);
-            } catch (err) {
-              const message = err instanceof Error ? err.message : String(err);
-              process.stderr.write(`[penguin] approve callback threw: ${message}; denying.\n`);
-              decision = "deny";
-            }
-            if (signal?.aborted) continue;
-            // approve is a callback; context_engine emits its decision as an approval_decision
-            // OmniMessage: pushed to the stream for frontend rendering, and written to Trace.
-            const decisionMsg = approvalDecision(decision, toolCallId);
-            queue.push(decisionMsg);
-            await this.write(decisionMsg);
-            if (decision !== "allow") {
-              // User denied: feed back an aborted output, indicating the tool call was
-              // manually canceled.
-              const denied = toolCallOutput({
-                output: "Tool call denied by user.",
-                toolCallId,
-                stopReason: "aborted",
-              });
-              queue.push(denied);
-              await this.write(denied);
-              toolOutputs.push(denied);
-              continue;
-            }
-            // Approved: run concurrently, without blocking further consumption of the LLM
-            // stream or approval of the next tool.
-            queue.addProducer();
-            void this.executeOne(tc, queue, toolOutputs, signal, approve).finally(() => {
-              queue.removeProducer();
-            });
+```packages/core/src/engine/context-engine.ts::runTurn（并发派发+消费者）  L1540-1556
+            // Approved calls run concurrently, without blocking further consumption of the
+            // LLM stream or approval of the next tool.
+            await this.decideAndRun(tc, queue, toolOutputs, approve, signal, hooked);
           }
         }
       } finally {
@@ -1199,49 +1186,39 @@ LLM 流仍在走
 | 完成序 | Human UI | 谁先跑完谁先出气泡 |
 | callOrder | 下一轮 LLM | 与模型发出的 tool_call 一一配对 |
 
-```1116:1131:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
+```packages/core/src/engine/context-engine.ts::runTurn（按调用序回填）  L1560-1568
     // Feed into the next turn: reordered to the original tool_call order (each tool_call has
     // exactly one output, see the executeOne invariant).
-    const byId = new Map<string, OmniMessage>();
-    for (const out of toolOutputs) {
-      const id = (out.payload as { tool_call_id?: string }).tool_call_id;
-      if (id !== undefined) byId.set(id, out);
-    }
-    const orderedOutputs: OmniMessage[] = [];
-    const seen = new Set<string>();
-    for (const id of callOrder) {
-      if (seen.has(id)) continue; // Dedupe: feed back exactly one output per tool_call_id, to preserve pairing
-      seen.add(id);
-      const out = byId.get(id);
-      if (out) orderedOutputs.push(out);
-    }
-    return { toolOutputs: orderedOutputs, toolCalls, assistantSegments, outcome };
+    const orderedOutputs = outputsByCall(callOrder, toolOutputs).filter(
+      (out): out is AmspRecord => out !== undefined,
+    );
+    return {
+      toolOutputs: orderedOutputs,
+      toolCalls,
+      assistantSegments,
 ```
 
 ## 6.9 stop_reason / 重连 / `RETRY_STATUSES`
 
-```362:389:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
-/**
- * LLM outcomes that reconnect in-run — everything but `auth`, which cannot be retried into
- * working. `failed` is included on purpose: the classifier producing it is an allowlist of
- * known transport codes and message vocabulary, so a gateway phrasing a transient fault its
- * own way lands here; retrying a genuinely permanent error costs the ladder and ends the same
- * way, while aborting a transient one destroys the turn.
- * ...
- */
-const RETRY_STATUSES: readonly StopReason[] = ["failed", "timeout", "malformed"];
+> `RETRY_STATUSES` 作为 core 符号在 tip 已不存在（`packages/core/src` 0 命中）；现行机制是 **`StopReason === "retryable"` 触发 run 内重连**（`context-engine.ts:901/967/987`），`fatal` 直接结束。标题保留以稳住锚点。
 
+```packages/core/src/engine/context-engine.ts::reconnectDelayMs  L461-468
+ * keeps every planned wait at or above the hosts' 2s countdown floor (the Web App's
+ * COUNTDOWN_MIN_MS), so no retry ever looks like a silent stall. Transport blips pay at
+ * most one visible 2s wait — an acceptable trade for retries the user can see.
+ */
 export function reconnectDelayMs(base: number, max: number, attempt: number): number {
   return Math.min(base * 2 ** (attempt - 1), max);
 }
+
 ```
 
 | status | 引擎策略 | 宿主常见动作 |
 |--------|----------|--------------|
 | `completed` | 正常 | — |
-| `timeout` / `malformed` / `failed` | 同 run 内指数退避重连（默认最多 5 次） | Web 可显示 `retry_in_ms` 倒计时 |
+| `retryable`（旧的 timeout / malformed / 可重试 failed 都折进这里） | 同 run 内指数退避重连（`maxReconnects` 默认 **5**，`context-engine.ts:246/588`） | Web 可显示 `retry_in_ms` 倒计时 |
 | `aborted` | 停；构造 carry-over | 把控制权交还用户 |
-| `auth` | **不重试** | 禁用输入直到改 API Key |
+| `fatal`（含 4xx 拒绝与凭据失败 `isAuthenticationError`） | **不重试** | 禁用输入直到改 API Key |
 
 默认退避：2s、4s、8s、16s、30s ≈ 60s 耐心（issue #218）。
 
@@ -1252,17 +1229,31 @@ export function reconnectDelayMs(base: number, max: number, attempt: number): nu
 | Request 发出前 abort | 本轮 input 原样 | input 已写；不再写合成 |
 | max_turns 触顶 | 未提交的 nextInput（常为工具输出） | 真实 output 已写 |
 | LLM 重连耗尽 | attemptInput / flatten 等 | 合成不落盘 |
-| Goal 死轮被带回 | `downgradeCarriedGoalInput` 降级协议块 | 降级后文本喂模型 |
+| ~~Goal 死轮被带回~~ | `downgradeCarriedGoalInput` 在 tip 已 0 命中（未验证其替代）；goal 续轮现在由 stop hook 的 `continue.input` 注入 | 注入文本喂模型 |
 
-**安全不变量**：可重试的 LLM 失败**不会**提交进 AgentHub history；因此重连不会制造「未回答的 tool_use」。
+**安全不变量**：可重试的 LLM 失败**不会**提交进 MMSP history；因此重连不会制造「未回答的 tool_use」。
 
 ## 6.11 `executeOne` 与子会话
 
-```1148:1179:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts
+```packages/core/src/engine/context-engine.ts::ContextEngine.executeOne  L1632-1660
+  /**
+   * Executes a single approved tool: streams its partial/complete tool_call_output (through the
+   * queue), and collects the complete tool_call_output into toolOutputs.
+   *
+   * Environment is contracted to handle all errors internally: it guarantees exactly one
+   * complete `tool_call_output` to close out and never throws. But since
+   * EnvironmentInterface can be injected by consumers via a public API, if a contract-violating
+   * exception escapes, this fire-and-forget promise would take down the process with an
+   * unhandled rejection, and the missing output would leave the already-committed tool_use
+   * unanswered (the next request gets rejected by the provider) — so a boundary safety net is
+   * kept here, collapsing a contract-violating exception into a failed output. This guarantees
+   * exactly one complete output per tool enters toolOutputs, keeping tool_use and tool_result
+   * paired.
+   */
   private async executeOne(
-    toolCall: OmniMessage<ToolCallPayload>,
+    toolCall: AmspRecord<ToolCallPayload>,
     queue: MergeQueue,
-    toolOutputs: OmniMessage[],
+    toolOutputs: AmspRecord[],
     signal?: AbortSignal,
     approve?: ApproveFn,
   ): Promise<void> {
@@ -1274,23 +1265,6 @@ export function reconnectDelayMs(base: number, max: number, attempt: number): nu
         // Pass through the parent approval callback: run_subagent uses this so the child
         // Session inherits the parent Agent's approval mode.
         ...(approve ? { approve } : {}),
-      })) {
-        queue.push(out);
-        // Nested-session messages carrying an origin: forwarded to the frontend as a stream;
-        // their content is not written to the parent Trace (the child Session has its own
-        // Trace). When a direct child session's (origin length 1) session_meta arrives, write a
-        // subagent pointer event to the parent Trace (recording only the child Session id), so
-        // reopening the session can recursively expand child Traces — pointers for grandchild
-        // sessions are recorded by the child Trace itself, so only depth 1 is recognized here.
-        // Never fed back — a child session's tool_call_output has no pairing with the parent's
-        // tool_call, and feeding it back by mistake would be rejected by the Provider.
-        if (out.origin && out.origin.length > 0) {
-          if (isSessionMeta(out) && out.origin.length === 1) {
-            await this.write(subagentEvent(out.origin[0]!));
-          }
-          continue;
-        }
-        await this.write(out);
 ```
 
 Environment 契约违反时：Engine 边界兜底成一条 `failed` output，保证 tool_use/tool_result 配对。
@@ -1322,7 +1296,7 @@ flowchart TB
 | 步骤 | 执行实体 | 内存 | 磁盘/事件 |
 |------|----------|------|-----------|
 | request_begin | Engine | — | Trace + yield |
-| LLM 流 | LLMInterface | AgentHub history（完成时） | partial 不落；complete 落 |
+| LLM 流 | LLMInterface | MMSP history（完成时） | partial 不落；complete 落 |
 | approve | 表面回调 | — | approval_decision 落 Trace |
 | executeTool | Environment | 工作区副作用 | tool output 落 Trace（无 origin） |
 | request_end / token_usage | Engine / LLM | sessionTurns 等 | Trace |
@@ -1375,7 +1349,7 @@ flowchart TB
 |------|----------|------------|----------|--------------|
 | `TraceSink` | write/rotate 端口 | 路径策略细节 | Engine/Session 调用 | 审批策略 |
 | `Writer` | JSONL 文件、单写 append、串行链、rotate | 业务语义 | FS | UI |
-| `resumeTrace` / `readTraceTolerant` | 重放算法、结构合法性 | 改写历史文件 | 解析 OmniMessage | 假装合成事件曾落盘 |
+| `resumeTrace` / `readTraceTolerant` | 重放算法、结构合法性 | 改写历史文件 | 解析 AmspRecord | 假装合成事件曾落盘 |
 | Server SQLite | 用户/授权/用量/Session 索引 | 对话正文 | node:sqlite | 与 Trace 争真源 |
 
 ## 7.3 熟悉对照
@@ -1397,7 +1371,7 @@ flowchart TB
 一个 Trace 文件 = **一份完整模型上下文**；compaction 成功可 `rotate()` → `_002`、`_003`…  
 resume 找 **最高 index**（`findLatestTraceFile`）。
 
-```1:17:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/trace/writer.ts
+```packages/core/src/trace/writer.ts::(文件头) append-only  L1-18
 /**
  * Trace writer — append-only JSON Lines.
  *
@@ -1420,11 +1394,15 @@ resume 找 **最高 index**（`findLatestTraceFile`）。
 
 ## 7.5 `isRecordable` 规则
 
-```63:66:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/trace/writer.ts
-function isRecordable(msg: OmniMessage): boolean {
+```packages/core/src/trace/writer.ts::isRecordable  L56-63
+ * Docs: /docs/sessions-and-traces § "Trace design".
+ */
+function isRecordable(msg: AmspRecord): boolean {
   if (msg.origin && msg.origin.length > 0) return false;
   return isCompleteModelMessage(msg) || isEventMessage(msg) || isSessionMeta(msg);
 }
+
+/**
 ```
 
 | 跳过 | 原因 |
@@ -1440,7 +1418,7 @@ Writer 类注释写明：每次 append **单次 `write(2)`** 整行并关句柄�
 
 ## 7.7 resume 重放产物
 
-```1:25:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/trace/resume.ts
+```packages/core/src/trace/resume.ts::(文件头) 重放产物  L1-11
 /**
  * Trace replay — the core of Session resume.
  *
@@ -1450,16 +1428,8 @@ Writer 类注释写明：每次 append **单次 `write(2)`** 整行并关句柄�
  * placeholders) is never written to Trace — replay reconstructs from the original messages
  * (unanswered input is resent as-is, pairing placeholders are resynthesized as needed). History is
  * guaranteed to be **structurally valid** (turns complete, tool_call pairs matched), not a
- * byte-for-byte match of what AgentHub actually received; incomplete model output (thinking/text)
+ * byte-for-byte match of what MMSP actually received; incomplete model output (thinking/text)
  * is allowed to be lost.
- *
- * Messages are attributed to a Request by **position**, not by content inspection:
- *   - Input = user-side messages accumulated after the previous `request` `stop` (the first
- *     Request is `session_meta`) and before this `start` (messages are written to Trace before
- *     being sent with the request); user-side messages that land between `start` and `stop`
- *     (output from parallel tools completing during the request) count toward the **next** turn's
- *     input.
- *   - Output = assistant messages between this `start` and `stop`.
 ```
 
 `ResumeResult` 字段（概念）：
@@ -1475,7 +1445,19 @@ Writer 类注释写明：每次 append **单次 `write(2)`** 整行并关句柄�
 
 ## 7.8 Agent.resumeSession 写入归属
 
-```381:390:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/agent.ts
+```packages/core/src/agent.ts::Agent.resumeSession  L856-878
+   * names, which the next context opens on — and the context is assembled from the current Agent
+   * State, keeping the recorded system prompt when the file's context is still open (see
+   * below). A resume never changes the model on its own; switching goes through
+   * `Session.switchModel`. The replayed,
+   * already-committed history is injected once via MMSP's
+   * setHistory (used only on resume); any leftover input is rebuilt as carry-over (paired
+   * fallback placeholders are synthesized in memory only, never written to the Trace).
+   * Messages after resume continue in the original Trace file (the file follows the
+   * context, not the date), and Token / turn-count stats carry over from their original
+   * values.
+   * Docs: /docs/sessions-and-traces § "Session recovery".
+   */
   async resumeSession(opts: ResumeSessionOptions): Promise<Session> {
     const { sessionId } = opts;
     const dir = tracesDir(this.state.root, this.state.projectId, this.state.agentId);
@@ -1485,7 +1467,8 @@ Writer 类注释写明：每次 append **单次 `write(2)`** 整行并关句柄�
         `Session does not exist: ${sessionId} (no matching Trace file found under ${dir}).`,
       );
     }
-    const resumed = resumeTrace(await readTraceTolerant(located.path));
+    // A file a compaction closed opens its next context here, so a hand-off note it ended with
+    // is built from the template on disk now.
 ```
 
 | 步骤 | 执行 | 内存 | 磁盘 |
@@ -1507,18 +1490,25 @@ Agent.resumeSession(sessionId)
 
 ## 7.9 与 SQLite 关系（server）
 
-```1:6:/Users/gqli/work/deepagents/penguin-harness/packages/server/src/db/schema.ts
+```library/db/src/schema.ts::(文件头) SQLite 只做索引  L1-13
 /**
  * SQLite table-creation SQL.
  *
  * SQLite stores only indexes and aggregates: users / login sessions / Project authorization /
  * Agent & Session indexes / usage summaries / error records / UI preferences. Agent State,
  * Trace, and Workspace still follow the local directory-based storage rules.
+ * Product not yet released: no migration branches — everything is CREATE IF NOT EXISTS, formed
+ * once. The one exception: columns added to an existing table after release of a web.db are
+ * ALTERed in by the idempotent per-column guard in database.ts (ensureColumn), since CREATE
+ * TABLE IF NOT EXISTS never touches an existing table. A *reshaped* index follows the same
+ * rule under a new name, with the superseded one dropped on open (idx_usage_session →
+ * idx_usage_session_ts): CREATE INDEX IF NOT EXISTS never rebuilds an existing index either.
+ */
 ```
 
 | 存 SQLite | 不存 SQLite |
 |-----------|-------------|
-| users / auth_sessions | OmniMessage 正文 |
+| users / auth_sessions | AmspRecord 正文 |
 | project 授权 | Trace JSONL |
 | Session 索引 / 标题索引等 | Agent State 文件 |
 | usage 汇总 / errors | Workspace 文件内容 |
@@ -1564,15 +1554,15 @@ flowchart LR
 
 ---
 
-# §8 LLMInterface / GenerativeModel / AgentHub 边界
+# §8 LLMInterface / GenerativeModel / MMSP 边界
 
 ## 8.1 设计目标 / 非目标
 
 | 目标 | 说明 |
 |------|------|
-| 引擎只认 OmniMessage | 协议转换封在 LLM 实现内 |
+| 引擎只认 AmspRecord | 协议转换封在 LLM 实现内 |
 | 永不向 Engine 抛异常 | 一律 `LLMOutcome` 收束 |
-| core 不直连厂商 SDK | 经 AgentHub |
+| core 不直连厂商 SDK | 经 MMSP |
 
 | 非目标 | 说明 |
 |--------|------|
@@ -1583,9 +1573,9 @@ flowchart LR
 
 | 实体 | **拥有** | **不拥有** | **依赖** | **禁止渗入** |
 |------|----------|------------|----------|--------------|
-| `LLMInterface` | `streamGenerate` 契约 | 审批、何时停 Task | OmniMessage 类型 | Environment |
-| `GenerativeModel` | Omni↔Uni 翻译、流式聚合、usage、中断收尾 | ReAct while、磁盘 Trace 路径策略 | AgentHub AutoLLMClient | ApproveFn 决策 |
-| `AgentHub` | Provider 协议 / 状态历史 | Penguin 业务事件名 | 网络 | ContextEngine 私有状态 |
+| `LLMInterface` | `streamGenerate` 契约 | 审批、何时停 Task | AmspRecord 类型 | Environment |
+| `GenerativeModel` | AmspRecord↔Uni 翻译、流式聚合、usage、中断收尾 | ReAct while、磁盘 Trace 路径策略 | MMSP AutoLLMClient | ApproveFn 决策 |
+| `MMSP` | Provider 协议 / 状态历史 | Penguin 业务事件名 | 网络 | ContextEngine 私有状态 |
 | `(provider, model_id)` | 二元组身份 | 拼接猜测 | Project 模型表 | 半边引用 |
 
 ## 8.3 熟悉对照
@@ -1595,16 +1585,17 @@ flowchart LR
 | LLMInterface | 端口 / 策略接口 | 具体 DeepSeek client |
 | GenerativeModel | 适配器 | 编排器 |
 | LLMOutcome | Result 类型 | 抛错 |
-| UniMessage | AgentHub 内部消息 | OmniMessage |
+| UniMessage | MMSP 内部消息 | AmspRecord |
 | thinkingLevel | 每 turn 参数 | session_meta 不变量 |
 
 ## 8.4 端口定义
 
-```195:207:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/interfaces.ts
-/**
+```packages/core/src/interfaces/llm.ts::LLMInterface  L181-194
  * A stateful LLM object attached to a Session.
  * `streamGenerate` yields streaming `partial_*` messages as an async generator, and appends the
- * corresponding complete `model_msg` once each fragment ends; Token usage is emitted as a
+ * corresponding complete `model_msg` once each item ends — an item still streaming when the
+ * request ends early is closed with what had arrived, and such a tool call is marked with
+ * `markInterruptedToolCall` so the engine never dispatches it; Token usage is emitted as a
  * `token_usage` event_msg. **Never throws to `context_engine`**: any interruption/exception is
  * closed off in well-formed structure and returned normally, and **must** report the terminal
  * state via `LLMOutcome` — error handling happens entirely inside the LLM interface, and
@@ -1612,36 +1603,29 @@ flowchart LR
  * Docs: /docs/interfaces § "LLMInterface".
  */
 export interface LLMInterface {
-  streamGenerate(parameters: GenerativeModelParameters): AsyncGenerator<OmniMessage, LLMOutcome>;
-}
+  streamGenerate(parameters: GenerativeModelParameters): AsyncGenerator<AmspRecord, LLMOutcome>;
+  /**
 ```
 
 `GenerativeModelParameters.newMessages`：**本轮新增**，实现必须合并进单一 UniMessage（多 role 不接受一次乱塞）。
 
 ## 8.5 GenerativeModel 职责清单
 
-```1:27:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/llm/generative-model.ts
+```packages/core/src/llm/generative-model.ts::(文件头) 协议翻译  L1-14
 /**
  * GenerativeModel —— the SDK's LLM interface implementation.
  *
- * Responsibilities (protocol translation + streaming aggregation):
- *   1. Merge a group of OmniMessages that **share the same role** into a single AgentHub `UniMessage`;
- *   2. Issue the request via `AutoLLMClient.streamingResponseStateful` (stateful — AgentHub
- *      maintains history internally), translating streamed `UniEvent`s back into OmniMessages:
- *        - text/thinking/tool-call deltas → `partial_*` (before the first delta of each segment
- *          `yield` a `start`; after the segment ends `yield` a `stop`);
- *        - after a segment ends, append the full `model_msg` (thinking / text / tool_call);
- *        - a `token_usage` event_msg is produced **only on normal completion**
- *          (observability/Token).
- *   3. Interruption/error handling: `finishInterrupted` first closes any open
- *      streaming segments and backfills the complete message, then the output ends — never
- *      leaking a malformed structure. This interface **never retries internally** — it only
- *      labels, and `context_engine` owns the retry policy: every LLM error retries on the
- *      engine's ladder EXCEPT `auth`. ...
- *
- * `context_engine` only consumes OmniMessage; all Uni* protocol details are encapsulated here.
- * Docs: /docs/interfaces § "The built-in implementation: GenerativeModel".
- */
+ * Responsibilities (protocol translation):
+ *   1. Merge a group of records that **share the same role** into a single MMSP `UniMessage`;
+ *   2. Issue the request via `AutoLLMClient.streamingResponseStateful` (stateful — MMSP
+ *      maintains history internally), translating streamed `UniEvent`s back into records.
+ *      MMSP streams every item as `.delta` fragments closed by its `.done` item, one item at a
+ *      time, and ends the stream with one `stop` event; the translation is one to one:
+ *        - a text / thinking / tool-call `.delta` → `partial_*` (a `start` before the item's
+ *          first fragment, a `stop` when it ends);
+ *        - a `.done` item → the full `model_msg` (thinking / text / tool_call);
+ *        - the `stop` event → a `token_usage` event_msg, produced **only on normal
+ *          completion** (observability/Token) and on a response cut off; a finish reason other
 ```
 
 | 标签（LLM 侧） | 引擎策略 |
@@ -1656,7 +1640,7 @@ export interface LLMInterface {
 
 | 步骤 | 执行 | 内存 | 磁盘 |
 |------|------|------|------|
-| streamGenerate | GenerativeModel | AgentHub `_history`（提交后） | 不直接写；Engine write Trace |
+| streamGenerate | GenerativeModel | MMSP `_history`（提交后） | 不直接写；Engine write Trace |
 | setHistory（resume） | GenerativeModel | 注入历史 | 来自 Trace 重放 |
 | compaction 换对象 | createLLM 工厂 | 新对象 + 延续 sessionTokens | Trace rotate |
 
@@ -1670,11 +1654,11 @@ classDiagram
     +streamGenerate()
   }
   class GenerativeModel
-  class AgentHub
+  class MMSP
   class ToolCallIdAllocator
   ContextEngine --> LLMInterface
   GenerativeModel ..|> LLMInterface
-  GenerativeModel --> AgentHub
+  GenerativeModel --> MMSP
   GenerativeModel --> ToolCallIdAllocator : Session 级唯一性
 ```
 
@@ -1682,12 +1666,12 @@ classDiagram
 
 | | Penguin | DSH |
 |--|---------|-----|
-| 模型适配 | AgentHub + GenerativeModel | 常绑具体 Provider 插件 |
+| 模型适配 | MMSP + GenerativeModel | 常绑具体 Provider 插件 |
 | 重试所有权 | Engine | 视 Driver |
 
 ## 8.9 本节小结
 
-换模型/换协议：动 `llm/` 与 AgentHub 配置，**不要**改 Session 或在 Engine 里特判厂商。重试策略在 Engine；标签在 GenerativeModel。
+换模型/换协议：动 `llm/` 与 MMSP 配置，**不要**改 Session 或在 Engine 里特判厂商。重试策略在 Engine；标签在 GenerativeModel。
 
 ---
 
@@ -1726,7 +1710,7 @@ classDiagram
 
 ## 9.4 端口源码
 
-```370:391:/Users/gqli/work/deepagents/penguin-harness/packages/core/src/interfaces.ts
+```packages/core/src/interfaces/environment.ts::EnvironmentInterface  L546-559
 /**
  * Environment interface: executes approved tool calls within the Workspace.
  * `executeTool` yields `partial_tool_call_output` as an async generator and ends with exactly one
@@ -1739,16 +1723,8 @@ classDiagram
  */
 export interface EnvironmentInterface {
   listTools(): Promise<ToolDefinition[]>;
-  executeTool(request: ToolExecutionRequest): AsyncGenerator<OmniMessage>;
+  executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord>;
   /** Looks up a tool's permission level (for frontend permission-mode decisions); returns undefined for unknown tools. */
-  toolPermission(name: string): ToolPermission | undefined;
-  /** Background command processes this environment currently owns (host UI process list). Optional — standalone embedders may not track any. */
-  listBackgroundCommands?(): BackgroundCommandInfo[];
-  /** Kills one background command process by id (whole process group); false when the id is unknown. Optional, like listBackgroundCommands. */
-  killBackgroundCommand?(processId: string): boolean;
-  /** Releases runtime resources held by the environment (e.g. managed long-running command sessions); called by the host when the Session ends. Optional, idempotent. */
-  dispose?(): void;
-}
 ```
 
 ## 9.5 写入归属（端口层）
@@ -1788,10 +1764,10 @@ Environment 是**副作用端口**。本卷只定边界；要换沙箱/加 MCP/�
 | 编排内核 | **固定** ContextEngine | Loop **可 setFactory** | 强调固定算法 vs 扩展点拆开 |
 | 插件运行时 | **无**（Skill 文件） | Cordis / Bundle / Profile | — |
 | Human | `Session.run` 边界，无类 | 常有 Human/UI 插件 | 端口思维 |
-| 消息 | OmniMessage 一流/存/调度 | 常多套事件+Inbox | 统一协议偏好 |
+| 消息 | AmspRecord 一流/存/调度 | 常多套事件+Inbox | 统一协议偏好 |
 | 插话 | steer 内存队列 | Inbox splice/claim | — |
 | 持久真源 | Trace JSONL | 视 Driver/Inbox | 落盘先于信任 UI（Pi/LHH 同类主张） |
-| 模型适配 | AgentHub + GenerativeModel | Provider 插件 | — |
+| 模型适配 | MMSP + GenerativeModel | Provider 插件 | — |
 | 多 Agent | Subagent 深度默认 1 | 常更自由的 Agent 网 | — |
 | 扩展主路径 | Skill + MCP + 配置 | 装 Bundle | — |
 
@@ -1834,7 +1810,7 @@ Penguin ≈「固定 Engine + 端口 + 文件 Skill + Trace 真源」。不是�
   → 表面 ApproveFn / 权限模式 / toolPermission，不是改 Trace 格式，不是改 Writer
 
 改「模型流怎么解析 / 哪家协议」
-  → llm/GenerativeModel + AgentHub，不是 Session，不是 ContextEngine while
+  → llm/GenerativeModel + MMSP，不是 Session，不是 ContextEngine while
 
 改「多一轮直到没 tool」的循环哲学
   → ContextEngine（认清这是固定内核；无 DSH setFactory）
@@ -1846,7 +1822,7 @@ Penguin ≈「固定 Engine + 端口 + 文件 Skill + Trace 真源」。不是�
   → Trace Writer + resume 路径（agent.resumeSession）
 
 改「Web 气泡怎么画」
-  → packages/web，只订 OmniMessage，不进 core
+  → packages/web，只订 AmspRecord，不进 core
 
 改「工具副作用 / 新内置工具 / MCP」
   → Environment（PART2），端口保持 executeTool 契约
@@ -1871,19 +1847,19 @@ Penguin ≈「固定 Engine + 端口 + 文件 Skill + Trace 真源」。不是�
 1. **无 HumanInterface**：Human 是 `Session.run` 的入参（Prompt/approve/signal）与出参（AsyncGenerator），不是第三个带方法的接口类。  
 2. **串行审批 + 并行工具**：drive 协程里 `await approve` 一次一个；allow 后 `void executeOne` 不阻塞后续审批与 LLM 流；UI 看完成序，模型看 callOrder。  
 3. **Trace 是真源**：SQLite 只索引；丢 JSONL 就丢可恢复对话。  
-4. **改审批→ApproveFn；改模型解析→llm/AgentHub；换循环哲学→改 Engine（产品默认不提供插件换 Driver）**。  
-5. **故意缺 Cordis/Profile/Inbox/setFactory**；扩展靠 Skill、MCP、配置与端口实现。
+4. **改审批→ApproveFn；改模型解析→llm/MMSP；换循环哲学→改 Engine（产品默认不提供插件换 Driver）**。  
+5. **故意缺 Cordis 的 loop 插件 / Profile / Inbox / `setFactory`**；扩展靠**插件数据槽**（7 slots）+ Skill、MCP、hook、配置与端口实现。
 
 ## 11.4 本章总结（十条）
 
 1. **命题**：少抽象、一种信封、文件真源、固定编排。  
 2. **切包**：core 流动消息；server 常驻与索引；web/cli 渲染；skills 文件库。  
 3. **实体**：Agent 工厂；Session Human 边界；ContextEngine 内核；端口 LLM/Env；Trace 真源。  
-4. **OmniMessage**：一流/存/调度；加类型=协议变更。  
+4. **AmspRecord**：一流/存/调度；加类型=协议变更。  
 5. **Session**：懒 bootstrap；Goal 外环；steer/compact 转发。  
 6. **Engine**：ReAct while；MergeQueue；串行批、并行跑、保序回填。  
 7. **Trace**：append-only JSONL；resume best-effort；SQLite 非正文。  
-8. **LLM**：GenerativeModel 翻译；Engine 重试；AgentHub 协议。  
+8. **LLM**：GenerativeModel 翻译；Engine 重试；MMSP 协议。  
 9. **Environment**：副作用端口；细节 PART2。  
 10. **对照**：无 Cordis/Inbox；扩展靠 Skill+端口。
 
@@ -1913,10 +1889,10 @@ Penguin ≈「固定 Engine + 端口 + 文件 Skill + Trace 真源」。不是�
 | 6 | `Session.ensureReady` | `this.engine = new ContextEngine(...)` | **yield** `tool_list_ready`；Trace 仍 defer |
 | 7 | `ContextEngine.runToCompletion` | 清 `pendingSummary`/`pendingCarryOver` 拼 input | Trace：写 Prompt；再写 bootstrapRecords + toolList |
 | 8 | `ContextEngine.runTurn` | MergeQueue producers++ | Trace+yield：`request_begin` |
-| 9 | `LLMInterface.streamGenerate` | AgentHub 流式状态 | yield partial；complete 后 Engine write |
+| 9 | `LLMInterface.streamGenerate` | MMSP 流式状态 | yield partial；complete 后 Engine write |
 | 10 | `ApproveFn`（表面） | 宿主审批 UI 状态 | Engine 写 `approval_decision` |
 | 11 | `Environment.executeTool` | 工作区文件/Shell | Engine 写 `tool_call_output`（无 origin） |
-| 12 | `GenerativeModel`（完成） | 提交 AgentHub history | yield+write `token_usage`；Engine `request_end` |
+| 12 | `GenerativeModel`（完成） | 提交 MMSP history | yield+write `token_usage`；Engine `request_end` |
 | 13 | `ContextEngine` 组装 nextInput | `deliverSteering` 清队列 | steer 消息 write+yield |
 | 14 | 无 tool 且无 steer | `taskRunning=false`；清 steeringQueue | Task 结束，生成器 return |
 
@@ -1943,7 +1919,7 @@ Penguin ≈「固定 Engine + 端口 + 文件 Skill + Trace 真源」。不是�
 
 ### B.3 `request_end` 为什么可以在工具还没跑完时发出？
 
-因为 `request_end` 描述的是 **LLM Request** 的提交边界，不是 Task 边界。AgentHub 在流结束后提交 history；工具结果属于**下一轮 input**。resume 用 `request_end.status===completed` 判断「这一轮模型输出是否提交」。
+因为 `request_end` 描述的是 **LLM Request** 的提交边界，不是 Task 边界。MMSP 在流结束后提交 history；工具结果属于**下一轮 input**。resume 用 `request_end.status===completed` 判断「这一轮模型输出是否提交」。
 
 ### B.4 steer 丢了怎么办？
 
@@ -1963,7 +1939,7 @@ Task `finally` 会清空 `steeringQueue`。若用户在 Task 结束后才看到�
 
 ### B.8 想「只换 Loop、不换工具」——有官方钩子吗？
 
-**没有**一等 `setFactory`。只能 fork/改 `ContextEngine`，或在外环（Goal）包一层仍回调同一 Engine。
+**没有**一等 `setFactory`（tip 全仓 0 命中）。只能 fork/改 `ContextEngine`。插件能挂的是 **hook 进程**（stop / pre_tool_use / user_prompt，`packages/core/src/hooks/`）——goal 模式就是靠 stop hook 在同一个 run 里注入下一轮，但它换不掉单轮 ReAct 的算法（见 PART3 §5、PART2 §4）。
 
 ### B.9 `maxTurns` 与 `maxSessionTurns`（compaction）区别？
 
@@ -1985,12 +1961,12 @@ Task `finally` 会清空 `steeringQueue`。若用户在 Task 结束后才看到�
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/interfaces.ts` | 端口、ApproveFn、LLMOutcome |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/session.ts` | Human 边界、run、ensureReady、steer |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/engine/context-engine.ts` | ReAct、MergeQueue、carry-over、重连 |
-| `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/omnimessage/types.ts` | 信封与 payload |
+| `/Users/gqli/work/deepagents/penguin-harness/packages/amsp/src/records/types.ts` | 信封与 payload |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/trace/writer.ts` | append-only JSONL |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/trace/resume.ts` | 重放 |
 | `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/agent.ts` | createAgent、resumeSession、深度上限 |
-| `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/llm/generative-model.ts` | Omni↔AgentHub |
-| `/Users/gqli/work/deepagents/penguin-harness/packages/server/src/db/schema.ts` | SQLite 非正文声明 |
+| `/Users/gqli/work/deepagents/penguin-harness/packages/core/src/llm/generative-model.ts` | AmspRecord↔MMSP |
+| `library/db/src/schema.ts` | SQLite 非正文声明（旧路径 `packages/server/src/db/schema.ts` 已不存在） |
 | `/Users/gqli/work/deepagents/penguin-harness/doc-sn/00-顶层设计与实体边界.md` | 边界权威短文 |
 | `/Users/gqli/work/deepagents/penguin-harness/doc-sn/DOC_QUALITY.md` | 写作铁律 |
 | `/Users/gqli/work/deepagents/penguin-harness/doc-sn/GLOSSARY.md` | 术语 |
@@ -2016,11 +1992,11 @@ Task `finally` 会清空 `steeringQueue`。若用户在 Task 结束后才看到�
 ```text
 ┌──────────────────────────────────────────────┐
 │  Human = Session.run(Prompt, approve, signal) │
-│           ↓ AsyncGenerator<OmniMessage>       │
+│           ↓ AsyncGenerator<AmspRecord>       │
 │  Session = 懒 bootstrap + 旁路(Goal/标题)      │
 │           ↓                                   │
 │  ContextEngine = 固定 ReAct while             │
-│     ├─ LLMInterface（AgentHub）               │
+│     ├─ LLMInterface（MMSP）               │
 │     ├─ ApproveFn（表面）                      │
 │     ├─ EnvironmentInterface（副作用）         │
 │     └─ TraceSink（JSONL 真源）                │

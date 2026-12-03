@@ -35,7 +35,7 @@
 | 禁止 | 反例 |
 |------|------|
 | 只有时序图/流程图，无实体表 | 「见下图」然后结束 |
-| 名词墙无对照 | 连续抛 OmniMessage、MergeQueue、carry-over 无比喻 |
+| 名词墙无对照 | 连续抛 AmspRecord、MergeQueue、carry-over 无比喻 |
 | 伪深度 | 「高度解耦、可扩展」而无边界 |
 | 把表面当内核 | 教人改 Web 来「换 ReAct」 |
 | 照抄 DSH 心智 | 写 Profile/Bundle/Cordis/Inbox splice 当 Penguin 概念 |

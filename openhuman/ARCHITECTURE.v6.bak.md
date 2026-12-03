@@ -1,5 +1,7 @@
 # OpenHuman 架构设计文档（v6.1 归档 · 由 v7 重组文档还原）
 
+> **⚠ 已归档 · 不再维护（2026-12-03）**：本文件是 2026-09-04 文档重组前的自动合并快照，仍写着 `openhuman/src/` 单包路径与 MEMORY.md 注入等**已失效**结论。日常阅读请走 [README.md](./README.md) 的文档地图；本归档只供 diff / 检索，**不要照它改代码**。
+
 > **说明**：此为重组前的完整技术内容归档，由 `ARCHITECTURE.md` Part I + `IMPLEMENTATION.md` + Part II 语义 **自动合并** 生成，供 diff / 检索。日常阅读请用 [README.md](./README.md) 五文档地图。
 
 ---

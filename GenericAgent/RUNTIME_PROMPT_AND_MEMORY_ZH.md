@@ -11,10 +11,10 @@
 ```mermaid
 flowchart TB
     subgraph first["首轮 System（ToolClient 文本协议）"]
-        A["assets/sys_prompt.txt"]
+        A["assets/sys_prompt{,_en}.txt"]
         B["Today: 日期"]
-        C["get_global_memory()"]
-        D["backend.extra_sys_prompt 可选"]
+        C["get_global_memory()<br/>= 固定结构 + L1"]
+        D["extra_sys_prompt 可选"]
         E["[Peer] 多会话提示 可选"]
         F["_prepare_tool_instruction 交互协议+tools_schema"]
     end
@@ -23,12 +23,12 @@ flowchart TB
         H["turn_end_callback 合并的 next_prompt"]
         I["_get_anchor_prompt WORKING MEMORY"]
     end
-    subgraph cond["条件注入"]
-        J["每 7/10/75 轮 DANGER"]
-        K["Plan Hint"]
+    subgraph cond["条件注入（现行节拍）"]
+        J["turn%175 ask_user / %17 checkpoint<br/>/%41 落盘 / %15 重注入 global_memory"]
         L["[MASTER] _intervene/_keyinfo"]
-        M["缺 summary 警告"]
-        N["start_long_term_update → L0+记忆块"]
+        M["缺 summary 提示"]
+        N["start_long_term_update → L0 全文+提纯指令"]
+        O["file_write 命中 L1 → 直接拒绝"]
     end
     first --> each
     each --> cond
@@ -36,18 +36,26 @@ flowchart TB
 
 | 阶段 | 来源 | 何时注入 |
 |------|------|----------|
-| System 固定块 | `sys_prompt` + 日期 + `get_global_memory()` | 首轮（及 Native 模式 `set_system`） |
-| 工具协议 | `ToolClient._prepare_tool_instruction` | 拼在 system 末尾；工具 JSON 未变时可缩短为「工具仍有效」 |
+| System 固定块 | `sys_prompt` + 日期 + `get_global_memory()` | 首轮（及 Native 模式 `set_system`）——`agentmain.py:35-39`、`:186` |
+| `[Peer]` 多会话提示 | `peer_hint` | 仅主交互会话；`--subagent`/`--reflect` 关闭——`agentmain.py:58,187,282,298` |
+| 工具协议 | `ToolClient._prepare_tool_instruction` | 拼在 system 末尾；工具 JSON 未变时缩短为「工具仍有效」 |
 | 历史对话 | `=== USER/ASSISTANT ===` 块 | 每轮 `_build_protocol_prompt` |
 | 工具结果 | `<tool_result>` | 每轮 user 段 |
-| 工作记忆锚点 | `_get_anchor_prompt` | 每轮 `next_prompt` 末尾 |
-| 轮次护栏 | `[DANGER]` / 重注入 L1 | turn % 7 / 10 / 75（Plan 另有 120 轮上限） |
-| 主从干预 | `[MASTER]` | 子任务目录 `_intervene` / `_keyinfo` |
-| 长期记忆结算 | `start_long_term_update` | Agent 主动调用工具时 |
+| 工作记忆锚点 | `_get_anchor_prompt` | 每轮 `next_prompt` 末尾——`ga.py:542-552` |
+| 轮次护栏 | `[DANGER]` / `<global_memory>` 重注入 | `turn % 175 / 17 / 41 / 15`——`ga.py:564-570`（**已无 Plan 分支**） |
+| 主从干预 | `[MASTER]` | 子任务目录 `_intervene` / `_keyinfo`——`ga.py:572-576` |
+| 长期记忆结算 | `start_long_term_update` | Agent 主动调用工具时——`ga.py:513-526` |
+| L1 写保护 | `file_write` 前置校验 | 目标路径含 `global_mem_insight.txt` 时直接返回 error——`ga.py:402-403` |
 
-**工作目录约定**：`get_global_memory()` 会注入 `cwd = <CodeRoot>/temp (./)`，Agent 在 `temp/` 下读写任务文件。
+**工作目录约定**：`get_global_memory()` 注入 `cwd = <CodeRoot>/temp (./)`，Agent 在 `temp/` 下读写任务文件（`ga.py:592`）。
+
+**记忆的两条注入通道**（其余层不进 prompt）：
+
+1. **System 常驻**：`get_global_memory()` = `cwd` 行 + `[Memory]` 头 + `assets/insight_fixed_structure{suffix}.txt` + `memory/global_mem_insight.txt` 全文（`ga.py:586-597`）。即 **L1 常驻**，L2/L3 只以指针形式出现。
+2. **周期性重注入**：`turn % 15 == 0` 时把整段 `get_global_memory()` 包进 `<global_memory>…</global_memory>` 追加到 `next_prompt`（`ga.py:570`）。这条是 2026-10 之后加的，旧文档没有；它让 L1 在长任务里不会因滑窗推出 30 条 `<history>` 而消失。
 
 ---
+
 
 ## 二、System 固定块（全文·中文）
 
@@ -67,44 +75,71 @@ flowchart TB
 Today: {YYYY-MM-DD Weekday}
 ```
 
-### 2.3 记忆固定结构（`assets/insight_fixed_structure.txt` 中文译）
+### 2.3 记忆固定结构（`assets/insight_fixed_structure.txt` 原文）
 
-事实库(L2): ../memory/global_mem.txt | GA 代码根目录: ../ | SOP库(L3): ../memory/*.md 或 *.py | 元 SOP(L0): ../memory/memory_management_sop.md
-L1 Insight 是极简索引；L2/L3 变更时必须同步 L1，索引必须极简。写任何记忆前必须先读 META-SOP(L0)。
+> 该文件在本区间**零 diff**，以下为仓库原文（本身就是中文，无需翻译）。
 
-[宪法]
-1. 修改自身源码须先请示；`./` 内可自主实验，允许安装包与 portable 工具
-2. 决策前查记忆，有 SOP/utils 必用；多次失败回看 SOP；未查证不断言
-3. 分步执行，控制粒度，限制失败半径；3 次失败请求干预
-4. 密钥文件仅引用，不读取/不移动
-5. 写任何记忆前读 META-SOP 核验；memory 下文件只能 patch 修改（除非新建）
+```text
+Facts(L2): ../memory/global_mem.txt | GA CodeRoot: ../ | SOPs(L3): ../memory/*.md or *.py | META-SOP(L0): ../memory/memory_management_sop.md
+L1 Insight是极简索引，L2/L3变更时同步L1，索引必须极简。写记忆前先读META-SOP(L0)。
+
+[CONSTITUTION]
+1. 改自身源码先请示；./内可自主实验，允许装包和portable工具
+2. 决策前查记忆，有SOP/utils必用；多次失败回看SOP；未查证不断言
+3. 分步执行，控制粒度，限制失败半径
+4. 密钥文件仅引用，不读取/移动
+5. 写任何记忆前读META-SOP核验，memory下文件只能patch修改（除非新建）
+```
+
+英文变体 `assets/insight_fixed_structure_en.txt` 由 `GA_LANG=en` 选用（`ga.py:589-591`）。
+
+注意第 3 条宪法里**没有**「3 次失败请求干预」——那句在 L1 的 `[RULES]` 第 4 条，不在宪法里（旧文档把它并进了宪法，属误记）。
+
+---
 
 
-### 2.4 L1 当前索引（`memory/global_mem_insight.txt` 中文译）
+### 2.4 L1 当前索引（`memory/global_mem_insight.txt`）
 
-# [全局记忆 Insight]
+**这个文件不在版本库里**：`.gitignore` 里 `memory/*` 未放行，`global_mem_insight.txt` 与 `global_mem.txt` 都被忽略（`git check-ignore -v memory/global_mem_insight.txt` 命中）。运行时若不存在，则由 `assets/global_mem_insight_template{,_en}.txt` 生成一份初始索引（`agentmain.py:26-33`）。因此 system 里出现的 L1 **是本机实时状态，不是仓库内容**——引用它必须带「本机」限定。
 
-需要时读 L2 或 `ls ../memory/` 定位 L3
-L0（META-SOP）: memory_management_sop
-L2: 当前为空
-L3: memory_cleanup_sop（记忆整理）| skill_search | ui_detect.py | ocr_utils.py | subagent | web_setup_sop | plan_sop
+本机当前文件（2026-12 快照，**英文**）：
+
+```text
+# [Global Memory Insight]
+Read L2 or ls ../memory/ for L3 when needed
+L0(META-SOP): memory_management_sop
+L2: currently empty
+L3: memory_cleanup_sop(memory cleanup) | skill_search | ui_detect.py | ocr_utils.py | subagent | web_setup_sop | plan_sop
 | procmem_scanner | keychain | ljqCtrl_sop+.py | tmwebdriver_sop | autonomous_operation_sop | scheduled_task_sop | vision_sop | adb_ui.py
-L4: L4_raw_sessions/ 历史会话
+L4: L4_raw_sessions/ historical sessions
 
-浏览器特殊操作: tmwebdriver_sop（文件上传/以图搜图/PDF blob/物理坐标/HttpOnly Cookie/自动填充绕过/跨域 iframe/CDP/跨标签）
-键鼠: ljqCtrl_sop（禁 pyautogui/先激活窗口）截图/视觉: ocr/vision_sop | 禁全屏截图，优先窗口
-调度: scheduled_task_sop | 自主行动: autonomous_operation_sop | watchdog/reflect: agentmain --reflect
-移动端: adb_ui.py
+Browser special ops: tmwebdriver_sop(file upload/image search/PDF blob/physical coords/HttpOnly Cookie/autofill bypass/cross-origin iframe/CDP/cross-tab)
+Keyboard & Mouse: ljqCtrl_sop(no pyautogui/activate first) Screenshot/Vision: ocr/vision_sop | No fullscreen capture, prefer window
+Scheduling: scheduled_task_sop | Autonomous: autonomous_operation_sop | watchdog/reflect: agentmain --reflect
+Mobile: adb_ui.py
 
 [RULES]
-1. 搜索优先: 文件名搜索必须用 es（禁 PS 递归/禁目录遍历），网页搜索优先 Google（禁 duckduckgo 等），先查 cwd，禁止猜路径
-2. 交叉验证: 不信摘要，数字须在详情页核实
-3. 编码安全: 读文件用 file_read 不用 PS cat/type；改前先读；import memory 模块直接 import（已在 PATH，禁止假前缀）
-4. 闭环: 物理模拟后须确认；3 次失败请求干预；Git 流程须完整
-5. 进程: 禁止无条件杀 python（会杀自己），用精确 PID，不用 os.kill 做存活检查
-6. Windows: GUI 状态优先 win32gui 标题枚举
-7. Web JS: 输入用原生 setter + 事件链，点击前查 disabled，注意引号转义；scan 空/不全则等待后重扫，禁止凭首次 scan 下结论
-8. SOP: 读 SOP 不要凭记忆；有 utils 必用 | 复杂长任务/用户提到规划 → 读 plan_sop
+1. Search first: must use es for filename search (no PS recursion/no dir traversal), always prefer Google for web search (no duckduckgo etc), check cwd first, no guessing paths
+2. Cross-verify: never trust summaries, verify numbers on detail pages
+3. Encoding safety: use file_read not PS cat/type; read before modify; import memory modules directly (already in PATH, no fake prefixes)
+4. Close the loop: confirm after physical simulation; request intervention after 3 failures; complete Git workflow
+5. Processes: never kill python unconditionally (kills self), use exact PID, no os.kill for liveness check
+6. Windows: prefer win32gui title enumeration for GUI state
+7. Web JS: use native setter + event chain for input, check disabled before click, mind quote escaping; if scan empty/incomplete wait then rescan, no conclusions from first scan
+8. SOP: read SOPs not from memory, must use utils if available | complex long-running/user mentions planning -> read plan_sop
+```
+
+**按现行 L0/cleanup SOP 复检，这份 L1 至少有三处不合格**：
+
+| 问题 | 违反的规约 | 证据 |
+|------|-----------|------|
+| `skill_search` 是幽灵条目——`memory/` 下无此文件 | `memory_cleanup_sop.md` 整理流程第 4 步「审计幽灵条目」 | `git ls-tree --name-only HEAD memory/` 无匹配；全仓 `find` 无 `skill_search*` |
+| `plan_sop` 仍被索引为「复杂长任务 → 读 plan_sop」 | 引擎侧 plan 模式已整体删除（无 `enter_plan_mode` / `[Plan Hint]`），索引指向一个没有运行时支撑的流程 | `git grep -n "def enter_plan_mode" HEAD` → 空；`ga.py:471-511` `do_no_tool` 无 plan 分支 |
+| 括号触发词过多（`memory_cleanup_sop(memory cleanup)`、`tmwebdriver_sop(…9 项)`） | `memory_management_sop.md:60-61`「优先改名，99% 禁加括号」「括号极严准入」；`memory_cleanup_sop.md:21`「99% sop 没有必要加括号触发词」 | 与 SOP 文本直接冲突 |
+
+另：`global_mem_insight_template.txt` 的 L3 清单里**没有** `skill_search`，而有 `project_mode_sop`——本机这份 L1 落后于模板，也落后于 `memory/` 实际内容（`computer_use.md`、`deliverable_audit_sop.md`、`ganet_pc_setup_sop.md`、`project_mode_sop.md`、`ultraplan_sop.md` 五个文件未进索引）。
+
+---
 
 
 ### 2.5 可选扩展
@@ -155,213 +190,254 @@ L4: L4_raw_sessions/ 历史会话
 
 ## 四、每轮动态块（中文模板）
 
-### 4.1 WORKING MEMORY 锚点（`_get_anchor_prompt`）
+### 4.1 WORKING MEMORY 锚点（`_get_anchor_prompt`，`ga.py:542-552`）
 
-```
+```text
 ### [WORKING MEMORY]
 <earlier_context>
-{超过最近 30 条 [Agent] 摘要时，更早行折叠为「（N turns）」}
+{history_info 超过 30 条时，更早部分折叠——仅 current_turn % 4 == 1 的轮次出现}
 </earlier_context>
 <history>
-{最近 30 条 history_info，含 [USER] 与 [Agent] <summary> 摘要}
+{最近 30 条 history_info：[USER] 原文 + [Agent] <summary> 摘要}
 </history>
+{以上两块仅 current_turn % 2 == 1 时出现——奇数轮整段刷新，偶数轮不重复}
 Current turn: {current_turn}
 <key_info>{working.key_info 若有}</key_info>
-有不清晰的地方请再次读取{related_sop 若有}
 ```
 
-### 4.2 缺 `<summary>` 时
+现行结构只有 `earlier_context` / `history` / `Current turn` / `key_info` 四项。**旧文档里的 `有不清晰的地方请再次读取{related_sop}` 一行不存在**（基线也已没有），锚点不做 SOP 指向；SOP 发现靠 L1 索引 + `ls`。
 
+`earlier_context` 的折叠由 `_fold_earlier`（`ga.py:528-540`）完成：连续 `[Agent]` 行按 `[USER]` 分段，段末摘要重复时压成 `[Agent]（N turns）`，最后取末 70 段。
+
+### 4.2 缺 `<summary>` 时（`ga.py:556-562`）
+
+未匹配到 `<summary>` 时，仍会把回复正文压 80 字写入 `history_info`，并在 `next_prompt` 追加提示；**仅当本轮有工具调用且首个工具不是 `no_tool`** 才追加：
+
+```text
+[TIPS] 必须在回复文本中包含<summary>！
 ```
-[SYSTEM] 必须在回复文本中包含<summary>！
-```
 
-（同时用工具调用信息生成临时摘要行写入 `history_info`。）
+旧文档写作 `[SYSTEM] …`，现行前缀是 `[TIPS]`。
 
-### 4.3 轮次护栏 `[DANGER]`
+### 4.3 轮次护栏 `[DANGER]`（`ga.py:564-570`）
 
-| 条件 | 注入文案 |
+`elif` 链，自上而下短路；**现行节拍**：
+
+| 条件 | 注入内容 |
 |------|----------|
-| `turn % 75 == 0` 且非 Plan | 已连续执行第 N 轮。必须总结情况进行 ask_user，不允许继续重试。 |
-| `turn % 7 == 0` | 已连续执行第 N 轮。禁止无效重试。若无有效进展，必须切换策略：1. 探测物理边界 2. 请求用户协助。可调用 update_working_checkpoint。 |
-| `turn % 10 == 0` | 重新注入整段 `get_global_memory()` |
-| Plan 且 `turn >= 10` 且 `turn % 5 == 0` | `[Plan Hint] 正在计划模式。必须 file_read(plan.md) 确认当前步骤，回复开头引用：📌 当前步骤：...` |
-| Plan 且 `turn >= 120` | Plan 模式已运行 N 轮，已达上限。必须 ask_user 汇报进度并确认是否继续。 |
+| `turn % 175 == 0` | `[DANGER] Turn N. Must call ask_user to summarize progress and get direction. No more blind retries.` |
+| `turn % 17 == 0` | `[DANGER] … Call update_working_checkpoint to save key context. Stop ineffective retries; if no progress, switch strategy: 1) Probe physical boundaries 2) **Re-read relevant SOPs**` |
+| `turn % 41 == 0` | `[DANGER] … Write checkpoints/key findings/tried approaches to a **file** for future reference (not only working_checkpoint!). Avoid losing critical info.` |
+| `turn % 15 == 0` | `<global_memory>{get_global_memory()}</global_memory>` ——**不是** `[DANGER]`，而是整段 L1 重注入 |
 
-### 4.4 主 Agent 干预（子任务目录）
+旧文档的 `% 7 / % 10 / % 75` 与「Plan 120 轮上限」「`[Plan Hint]`」全部失效：节拍改为 `% 17 / % 41 / % 15 / % 175`，且 `plan` 相关分支已从 `turn_end_callback` 移除。`% 41` 这条新增的「落盘到文件」护栏，本质是记忆护栏——它要求把关键发现写进文件而不只放 working checkpoint。
 
-- `_keyinfo` → 合并进 `working['key_info']`，前缀 `[MASTER]`
-- `_intervene` → 追加到 `next_prompt`，前缀 `[MASTER]`
+### 4.4 主 Agent 干预（`ga.py:572-576`）
 
-### 4.5 大段代码未调工具
+- `_keyinfo`（或 `parent.extrakeyinfo`）→ 合并进 `working['key_info']`，前缀 `[MASTER] `
+- `_intervene`（或 `parent.intervene`）→ 追加到 `next_prompt`，前缀 `[MASTER] `
+- 消费后清空；随后执行 `_turn_end_hooks`（只读 `locals()`）
 
-```
+### 4.5 大段代码未调工具（`ga.py:495-509`）
+
+```text
 [System] 检测到你在上一轮回复中主要内容是较大代码块，且本轮未调用任何工具。
-如果这些代码需要执行、写入文件或进一步分析，请重新组织回复并显式调用相应工具（例如：code_run、file_write、file_patch 等）；
-如果只是向用户展示或讲解代码片段，请在回复中补充自然语言说明，并明确是否还需要额外的实际操作。
+如果这些代码需要执行、写入文件或进一步分析，请重新组织回复并显式调用相应工具
+（例如：code_run、file_write、file_patch 等）；
+如果只是向用户展示或讲解代码片段，请在回复中补充自然语言说明，
+并明确是否还需要额外的实际操作。
 ```
 
-### 4.6 `start_long_term_update` 触发块
+触发条件在旧文档里没写清：剥掉 `<thinking>`/`<summary>` 后残余文本 ≤30 字符才算「主要是代码块」（`ga.py:497-500`）。
 
-```
-### [总结提炼经验] 既然你觉得当前任务有重要信息需要记忆，请提取最近一次任务中【事实验证成功且长期有效】的环境事实、用户偏好、重要步骤，更新记忆。
-本工具是标记开启结算过程，若已在更新记忆过程或没有值得记忆的点，忽略本次调用。
-**如果没有经验证的，未来能用上的信息，忽略本次调用！**
-**只能提取行动验证成功的信息**：
-- **环境事实**（路径/凭证/配置）→ file_patch 更新 L2，同步 L1
-- **复杂任务经验**（关键坑点/前置条件/重要步骤）→ L3 精简 SOP（只记你被坑得多次重试的核心要点）
-**禁止**：临时变量、具体推理过程、未验证信息、通用常识、你可以轻松复现的细节、只是做了但没有验证的信息
-**操作**：严格遵循提供的L0的记忆更新SOP。先 file_read 看现有 → 判断类型 → 最小化更新 → 无新内容跳过，保证对记忆库最小局部修改。
+### 4.6 `start_long_term_update` 触发块（`ga.py:513-526`）
 
-{再次附加 get_global_memory()}
+Agent 认为有重要信息要记时调用。**现行返回内容分三段**：
 
-This is L0:
-{memory_management_sop.md 全文}
+**① `next_prompt`（提纯指令，前置 `get_global_memory()`）**：
+
+```text
+{get_global_memory()}【记忆提纯】任务完成或到达重要检查点后，按L0提取最近一次任务中【事实验证成功且长期有效】的环境事实、用户偏好、重要步骤；已在整理则不重复启动。
+先读后patch，将已验证、长期有用且难以重建的新知识融入旧条目，合并重复、压缩冗述，不堆叠流水账。以更少文字保留更高复用价值；无提纯价值则跳过，索引按需同步，非必要不可增加触发词。
+禁止：临时状态、推理过程、未验证信息、通用常识、易重建细节；不得将模型推测或建议记作用户要求。
+**只允许记忆未来会复用的信息，需要高度概括，禁止无脑追加。**
+记忆整理仅是内部收尾；完成或跳过后，仍须向用户报告原任务结果。
 ```
 
----
+**② tool result**：`This is L0:
+` + `memory/memory_management_sop.md` **全文**（按代码根解析绝对路径，不再是相对 `'./memory/…'`）。
 
-## 五、L0：记忆管理元 SOP（`memory/memory_management_sop.md`）
+**③ 两道闸门**：
 
-## 0. 核心公理 (Core Axioms - 最高优先级)
-1.  **行动验证原则 (Action-Verified Only)**
-    *   **定义**：任何写入 L1/L2/L3 的信息，必须源自**成功的工具调用结果**（如 `shell` 执行成功、`file_read` 确认内容存在、代码运行通过）。
-    *   **禁止**：严禁将模型的“固有知识”、“推理猜测”、“未执行的计划”或“未验证的假设”作为事实写入。
-    *   **口号**：**No Execution, No Memory. (无行动，不记忆)**
-2.  **神圣不可删改性 (Sanctity of Verified Data)**
-    *   **定义**：凡是经过行动验证的有效配置、避坑指南、关键路径，在重构（Refactoring/GC）时**严禁丢弃**。
-    *   **操作**：可以压缩文字、可以迁移层级（从 L2 移到 L3），但绝不能丢失信息的准确性和可追溯性。
-    *   记忆修改时请极度小心，尽量不要overwrite或code run。只能少量patch，改不动宁愿不改。
-3.  **禁止存储易变状态 (No Volatile State)**
-    *   **定义**：严禁存储随时间/会话高频变化的数据。
-    *   **示例**：当前时间戳、临时 Session ID、正在运行的 PID、某个具体绝对路径、连接的设备信息
-4.  **最小充分指针 (Minimum Sufficient Pointer)**
-    *   上层只留能定位下层的最短标识，多一词即冗余。
----
-## 记忆层级架构
-```
-L1: global_mem_insight.txt (极简索引层 - 严格控制 ≤30 行)  
-    ↓ 导航指向 (Pointer)  
-L2: global_mem.txt (事实库层 - 现短但会膨胀)  
-    ↓ 详细引用 (Reference)  
-L3: ../memory/ (记录库层 - 包含 .md/.py 等各类文件)  
-L4: ../memory/L4_raw_sessions/ (历史会话层 - scheduler反射自动收集，可定位过往上下文)  
-```
----
-## 各层职责与原则
-### L1：全局内存索引 (global_mem_insight.txt)
-**职责**：为 L2 和 L3 提供极简导航索引，确保关键能力可被发现。
-**特征**：
-- 体积限制：≤ 30 行（硬约束），< 1k tokens（期望）。严禁填写细节（除非极高频任务）
-- 内容：两层「场景关键词→记忆定位」映射 + RULES（红线规则 + 高频犯错点）
-  - 第一层：高频场景 key→value（直接给出 sop/py/L2 section 名），自包含名称只写一词不重复翻译
-  - 第二层：低频场景仅列关键词，需要时 read L2 或 ls L3 自行定位
-  - 核心：场景触发词极重要（不索引则不知有此能力），但严禁写How-to细节
-  - RULES：压缩版避坑准则，包含：
-    - 红线规则（致命型）：违反会导致进程终止或系统崩溃（如 `禁无条件杀python(会杀自己)`）
-    - 红线规则（隐蔽型）：违反不报错但产生错误结果（如 `搜索用google不用百度`）
-    - 高频犯错点：容易遗忘的关键约束（如 `es(PATH有)` 防止找路径）
-- 更新：L2/L3 有新增/删除时，判断频率归入对应层。修改时请极度小心，不允许overwrite或code run。只能少量patch，改不动宁愿不改。
-**禁止**：严禁写入密码、API Key。允许内联非敏感触发参数（如代理端口）。不写 "How to" 或详细解释。严禁包含特定任务的技术细节（特定任务细节应该在L3）。更加严禁写入日志记录！
----
-### L2：全局事实库 (global_mem.txt)
-**职责**：存储全局环境性事实（路径、凭证、配置、常量等）。
-**特征**：
-- 趋势：随环境扩展而膨胀（可接受）
-- 内容：按 `## [SECTION]` 组织的事实条目
-- 同步：变化时更新 L1 的相应 TOPIC 导航行，只能导航
-**禁止**：禁止存储易变状态、禁止存储猜测、严禁存储大模型可推理的通用常识
----
-### L3：任务级精简记录库 (../memory/)
-职责：补充 L1/L2 无法容纳、但对**特定任务**未来复用至关重要的少量详细信息。内容必须在满足复用需求的前提下**尽可能短**。
-原则：
-- 只记录：跨会话仍重要、且难以通过少量 file_read / web_scan / 简单脚本快速重建的要点。
-- 优先写：该任务特有的隐藏前置条件、典型易踩坑点，一旦遗忘会导致高成本重试的信息。
-- 不记录：普通操作步骤、可在几步探测中重新获得的路径或状态信息。
-形式：
-- SOP（*_sop.md）：为单一任务或小类任务保留极简的「关键前置 + 典型坑」清单，避免长篇教程。
-- 工具脚本（*.py）：仅封装高复用、逻辑相对复杂且不希望每次都重新推理的处理流程。
----
-## L1 ↔ L2/L3 同步规则
-| 操作 | L1 同步 |
-|---------|--------|
-| L2/L3 新增场景 | 新建默认低频→L3列表加文件名（自解释不加描述，反直觉场景才能加括号触发词） |
-| L2/L3 删除场景 | 删除对应层的关键词/映射行 |
-| L2/L3 修改值 | 若不影响场景定位则不动 L1 |
-| 发现通用避坑规律 | 压缩为一句加入 RULES |
+| 条件 | 行为 |
+|------|------|
+| L0 文件不存在 | result = `Memory Management SOP not found. Do not update memory.` |
+| `len(load_L1()) > 6000` | result 追加 `L1 (insight or index) is too large, follow L0 and cleanup sop to fix it!`（`ga.py:524`）——**新增**，L1 超限强制先整理 |
+| `current_turn < 10` | result 改为 `start_long_term_update is only used after completing a long turn task!`，`prompt` 置空（`ga.py:525`）——**新增**，短任务拒绝结算 |
 
-> **同步红线**：L1 只写关键词/名称，禁搬细节。括号内只写反直觉的场景触发词(2-4字)，禁写机制/方法/步骤。需要评估L1中的token数和索引效用。
-> 反例：❌ sop_name(场景A:方法1+方法2+方法3) → ✅ sop_name(场景A)
-> 反例：名字已自解释时 ❌ discord_slate_sop(Slate输入框) → ✅ discord_slate_sop
+与旧版的主要差异：旧「### [总结提炼经验] …」长模板（分「环境事实→L2 / 复杂任务经验→L3」两栏）已整体替换为上述压缩式指令；`get_global_memory()` 从**尾部附加**改为**前置**；旧文案里「只能提取行动验证成功的信息」的分层指引移交给 L0 本身。
 
----
-## 信息分类快速决策树
-```
-"这条信息该放哪层？"
+### 4.7 引擎侧硬约束：L1 禁整写（`ga.py:402-403`）
 
-是『环境特异性事实』? (IP、非标路径、凭证、ID、API 密钥等，大模型 Zero-shot 无法生成准确)
-  ├─ YES → L2 (global_mem.txt)
-  │        然后 → 按频率归入 L1 第一层(key→value)或第二层(仅关键词)
-  │
-  └─ NO
-       ↓
-       是『通用操作规律』? (全局性避坑指南、排查方法、不针对特定任务的通用准则)
-       ├─ YES → L1 [RULES] (仅限 1 句压缩准则)
-       │
-       └─ NO
-            ↓
-            是『特定任务技术』? (艰难尝试才能成功，且未来还能用到的任务，如：微信解析参数、特定游戏坐标、临时工具配置)
-            ├─ YES → L3 (../memory/ 专项 SOP 或脚本)
-            │
-            └─ NO → 判定为『通用常识』或『冗余信息』: 严禁存储，直接丢弃
+`file_write` 在落盘前检查目标路径，命中 `global_mem_insight.txt` 直接返回错误，不执行写入：
+
+```text
+L1 must be patched carefully, no whole write! See template in assets/, the patch should be **short**, **literal** index, **general** enough to reuse next time in different context!
 ```
 
+也就是说 L0「L1 只能 patch、禁 overwrite」不再是纪律要求，而是**运行时强制**（`file_patch` 与新建文件不受影响）。旧文档只把它当约定描述。
+
 ---
+
+
+## 五、L0：记忆管理元 SOP（`memory/memory_management_sop.md` 原文收录）
+
+> **该文件已被全文重写**（92 行 → 64 行；演进链 `5205f40 → b70079d → e4d956f → 5ec4b12 → fb49f86 → 7395dfd → 84bd389 → 847981d → 77a7e37`，终态 2026-12-01）。
+> 旧版四段结构（`核心公理 (Core Axioms)` / `记忆层级架构` 图 / `各层职责与原则` / `L1 ↔ L2/L3 同步规则` 表 / `信息分类快速决策树`）**已全部不存在**——`grep -c "信息分类快速决策树\|核心公理 (Core Axioms" memory/memory_management_sop.md` → 0。
+> 现行结构是三段：`0. 核心公理` → `1. 未来预测原则（四问）` → `2. 落盘执行规约（三步）`。
+
+以下为仓库原文（`memory/memory_management_sop.md`，64 行）：
+
+```markdown
+## 0. 核心公理（最高优先级，跨层通用）
+1. **行动验证 (No Execution, No Memory)**：写入 L1–L3 的一切必须源自成功的工具调用结果；禁写固有知识、推理猜测、计划或未验证假设。
+
+2. **真归纳，越写越短（理解即压缩）**：
+   - **归纳 ≠ 缩写流水账**：缩写只是把经过写短；真归纳须完成三步——**剥离本次特例**（排查经过、单次样本/现场）→ **抽出跨场景不变量**（换个对象依然成立的因果/机制）→ **吞并替换旧条目**；写完反而变长且未吞并旧条，说明仍在记流水账。
+   - **保真与迁移**：可压缩表述、可跨层迁移（如 L2→L3），但绝不丢失准确性与可追溯性。
+   - **果断遗忘**：错误、过时、冗余、低复用及无用流水账直接删除（不留标记或备份），除非浓缩为极简纠错规律。
+   - **常量先筛后分**：易变、容易重新取得或仅用一次的值（如 2FA 验证码）一律不记。对稳定、会复用且难重建的值，按使用范围分层，不按重要程度升层。
+
+3. **禁易变状态**：禁存随时间/会话高频变化的数据（时间戳、PID、Session ID、临时路径、连接设备状态）；发现即删。
+
+4. **最小充分指针**：上层只留定位下层的最短标识，多一词即冗余；L4（`L4_raw_sessions/`，scheduler 自动收集）已兜底全量历史，L1–L3 只留精华。
+
+5. **反向推理（预测未来起点并倒推，禁从当前终点正向复述）**：
+   - **视角翻转**：写任何记忆前，先**预测未来重新面对同类需求时的起点状态**，从该起点倒推未来靠什么找到它、还缺什么才能一次做对；**绝不站在"已握答案的终点"去描述事物自身已有的属性或经过**。
+   - **三类反向倒推**：
+     - **定入口**：反推未来出现什么触发信号/场景会导向它（而非贴"它是什么/用了什么技术"的静态标签）；
+     - **写内容**：反推未来凭常识与快速探测仍会漏掉、踩坑或高成本重试的**最小缺口**（而非复述完整经过与事物本身）；
+     - **设复用**：若沉淀为工具，反推未来调用者最简洁的输入/输出契约（而非照搬本次现场代码）。
+   - **复用性硬筛**：构想不出具体的未来触发场景，或届时凭常识 / 少量 `file_read`、`web_scan`、简单脚本即可重建且试错代价低 → **直接跳过，不是什么垃圾都需要记忆！**
+
+> **底层原理**：记忆只用来补未来面对需求时的**信息差**，不是把已经会或低成本可查的东西再描述一次——真正的信息差极少，且只能站在未来从「需求」单向找「答案」的视角反向看见；记忆膨胀会抬高检索压力，把关键信息差淹没失效（流水账写了也必删）；不抽不变量换个输入就失效；未验证或过期信息会被未来当真执行，比没记更糟。
+> **操作红线**：① 禁 overwrite / code_run（防止截断或误改毁损整个记忆）；**L1/L2 极度克制、只做少量 patch（改不动宁愿不改）；L3 须用 `file_patch` 合并替换旧段，禁末尾堆砌**；② **严禁写入非用户要求的臆想规定或防御仪式**（如"不准删除/需要备份/比对sha"，写进去就会被未来当铁律盲从）。
+
+---
+## 1. 未来预测原则（反向 + 归纳，动笔前统一判据）
+写任何记忆前，先过这四问；过不了直接跳过，不是什么垃圾都需要记忆：
+1. **场景预测**：未来是否还会有类似场景？具体什么场景会用到它？（构想不出 → 不写）
+2. **查询期望**：未来再次需要查询的概率 × 遗忘后的重建/试错代价是否足够高？（靠常识或少量 `file_read`/`web_scan`/简单脚本即可低成本重建 → 不写）
+3. **成分拆解**：区分**不变量**（换个对象/输入仍成立的因果机制与稳定常量 → 只留它）、**变量**（会变的状态/参数 → 不写死）、**本次一次性**（排查经过、日期案例、2FA 验证码、单次样本 → 直接剥离丢弃）。当操作记忆经归纳后足够通用或高复用，且**已足够清晰如何设计复用接口**时，不变量固化为代码、变量抽为参数，可沉淀为未来可 `import` 的工具包。
+4. **范围定层**：对筛出的不变量，按**使用范围**落层，不按"重要程度"升层。
+
+---
+## 2. 落盘执行规约
+
+### 第一步：按使用范围落层（仅对通过 `## 1` 的不变量执行）
+- **仅单场景复用**（该场景缺口、高重建成本场景常量，或已剥离特例的通用脚本）→ 写 **L3**（`../memory/`，按场景独立存放）
+- **跨任务共用**（Zero-shot 推不出的环境常量，如本机路径、通用账号/服务器）→ 写 **L2**（`global_mem.txt`，统一汇总）
+- **跨 >10 场景通用**（全局避坑规律，或极高频非敏感常量如代理端口）→ 写 **L1**（`global_mem_insight.txt`）
+- **其余一律丢弃**：通用常识、变量、本次一次性内容、代码/项目目录内易查细节、低复用信息
+
+### 第二步：合入对应层（写前先查旧档，禁另起重复文件）
+
+#### L3：任务缺口与工具库（`../memory/` | 按场景独立存放）
+- `*_sop.md`（同场景保持单份，通常 ≤50 行/3KB，硬上限 100 行/10KB）：只存**未来重做时的缺口**（隐藏前置、默认直觉必踩坑、遗忘会导致高成本重试的要点、该场景专属的高重建成本常量），禁写操作教程、排查经过与代码/项目目录内易查细节；近上限须归纳替换，禁拆新文件。
+- `*.py`（严进守门，按未来可 `import` 的通用包设计）：仅当某类操作经归纳验证、逻辑确定、足够通用或高复用，且**已想清楚如何设计清晰的复用接口**时，才将不变量固化为函数/模块、变量抽为参数，并同步删去 SOP 中已被代码吸收的步骤；想不清接口则留在 SOP，**严禁把未剥离特例的一次性任务脚本直接存入 `../memory/`**。
+
+#### L2：全局事实库（`global_mem.txt` | 统一单文件，<30KB）
+- 按 `## [SECTION]` 统一存储跨任务共用的环境常量（IP、非标稳定路径、凭证引用、配置、账号/ID）。
+- 单主题事实量大时另存独立文件，L2 仅留路径；过期直接替换/删除。
+
+#### L1-RULES：全局行为纠偏（`global_mem_insight.txt` 规则区）
+- **准入**：仅收跨 >10 场景的通用避坑规律，高度压缩至单条 ≤10 字。
+- **三类**：**致命型**（违反会崩/杀进程，如 `禁无条件杀python`）、**隐蔽型**（不报错但算错，如 `搜索用google不用百度`）、**通用场景高频遗忘点**（如 `es(PATH有)`）。
+
+### 第三步：同步 L1-指针（仅当现有索引定位不到或删除文件时执行）
+`global_mem_insight.txt` 整体硬限 **≤30 行、<1k tokens**；禁存密钥、任务细节、过程日志（仅可内联极高频非敏感参数如代理端口）。
+
+- **分层**：高频入口直接 `场景→记忆`（自包含名只写一词）；低频仅列关键词，按需 read L2 / ls L3。
+- **优先改名（rename），99% 禁加括号**：尽量通过**把文件改名为更贴近未来触发词的自解释名字**来索引，不要靠加括号补救。
+- **括号极严准入**：仅当同时满足「未来出现该词**每次**都必查此文件」且「两者字面无关」时，才准写 `文件名(触发词)`（2–4 字，禁写属性/机制/步骤）；**任一条拿不准，只写文件名**。
+  - ❌ 正向描述属性：`opencli_sop(66站点CLI)`、`discord_slate_sop(Slate输入框)`、`fastjson(1.2.83)`（既已字面相关，且用户不会输1.2.83来找它）
+  - ✅ 反向导向触发：`tmwebdriver_sop(cookie)`、`game_download(百度网盘)`
+- **同步硬规**：已有索引能定位就不动 L1；同类合并概括，不平铺列举；单条目 ≤20 字节；删文件同步删索引。
+```
+
+### 5.1 新旧 L0 判据对照（为什么整节重写）
+
+| 维度 | 旧 L0（基线收录版） | 现行 L0 |
+|------|--------------------|---------|
+| 写入准入 | 「行动验证」单条原则 | 行动验证 + **复用性硬筛** + **未来预测四问**（场景/查询期望/成分拆解/范围定层），四问任一不过 → 直接跳过 |
+| 定层依据 | 「信息分类快速决策树」（环境事实→L2 / 通用规律→L1 RULES / 特定任务技术→L3） | **按使用范围**定层：单场景→L3、跨任务→L2、跨 >10 场景→L1；明文「不按重要程度升层」 |
+| 压缩观 | 「神圣不可删改性」独立公理（有效数据严禁丢弃） | 该公理**已删除**；改为「真归纳，越写越短」+「果断遗忘（不留标记或备份）」 |
+| 推理方向 | 无 | **反向推理**：预测未来起点倒推，禁从当前终点正向复述（新增整条公理） |
+| L3 体量 | 无硬数字 | `*_sop.md` 通常 ≤50 行/3KB，硬上限 100 行/10KB；同场景禁拆新文件 |
+| L2 体量 | 「现短但会膨胀」（可接受） | 统一单文件 **<30KB** |
+| L1 RULES | 红线规则 + 高频犯错点，无字数限制 | 单条 **≤10 字**、单条目 **≤20 字节** |
+| 括号触发词 | 反直觉场景可加括号（2–4 字） | **优先改名，99% 禁加括号**；括号需同时满足「每次都必查」+「字面无关」 |
+| 代码入库 | 「仅封装高复用、逻辑复杂」的流程 | 须按**未来可 `import` 的通用包**设计，接口未想清则不入库；禁存一次性脚本 |
+| 新增红线 | — | **严禁写入非用户要求的臆想规定或防御仪式**（如「不准删除/需要备份/比对 sha」） |
+| 已删内容 | `记忆层级架构` 图示段、`各层职责与原则` 长表、`L1 ↔ L2/L3 同步规则` 表、`信息分类快速决策树` | 全部不存在；分层骨架改由 §六–§八 + `insight_fixed_structure.txt` 承担 |
+
+---
+
 
 ## 六、L1：全局索引层
 
-### 6.1 固定结构（中文译）
+### 6.1 固定结构（`assets/insight_fixed_structure.txt`）
 
-事实库(L2): ../memory/global_mem.txt | GA 代码根目录: ../ | SOP库(L3): ../memory/*.md 或 *.py | 元 SOP(L0): ../memory/memory_management_sop.md
-L1 Insight 是极简索引；L2/L3 变更时必须同步 L1，索引必须极简。写任何记忆前必须先读 META-SOP(L0)。
+见 §2.3（原文收录，本区间零 diff）。要点：L1 常驻 system，且「L2/L3 变更时同步 L1」「写记忆前先读 L0」这两条由固定结构而非 L1 自身承载——所以 L1 再怎么压也不会丢掉元规则。
 
-[宪法]
-1. 修改自身源码须先请示；`./` 内可自主实验，允许安装包与 portable 工具
-2. 决策前查记忆，有 SOP/utils 必用；多次失败回看 SOP；未查证不断言
-3. 分步执行，控制粒度，限制失败半径；3 次失败请求干预
-4. 密钥文件仅引用，不读取/不移动
-5. 写任何记忆前读 META-SOP 核验；memory 下文件只能 patch 修改（除非新建）
+---
 
 
-### 6.2 当前 `global_mem_insight.txt`（中文译）
+### 6.2 L1 的两份来源与本机现状
 
-# [全局记忆 Insight]
+- **模板**（进版本库）：`assets/global_mem_insight_template.txt` / `_en.txt`——首次运行或缺文件时由 `agentmain.py:26-33` 复制生成。
+- **运行时文件**（不进版本库）：`memory/global_mem_insight.txt`，被 `.gitignore` 忽略；`load_L1()` 读取失败时返回空串（`ga.py:580-584`），不会崩。
+- **硬限**：≤30 行、<1k tokens（L0 `:57`）；运行时另有 **6000 字符报警**——超过后 `start_long_term_update` 强制先按 cleanup SOP 整理（`ga.py:524`）。
+- **写保护**：`file_write` 直接拒绝整写（`ga.py:402-403`），详见 §4.7。
 
-需要时读 L2 或 `ls ../memory/` 定位 L3
-L0（META-SOP）: memory_management_sop
-L2: 当前为空
-L3: memory_cleanup_sop（记忆整理）| skill_search | ui_detect.py | ocr_utils.py | subagent | web_setup_sop | plan_sop
-| procmem_scanner | keychain | ljqCtrl_sop+.py | tmwebdriver_sop | autonomous_operation_sop | scheduled_task_sop | vision_sop | adb_ui.py
+模板原文（`assets/global_mem_insight_template.txt`，本区间零 diff）：
+
+```text
+# [Global Memory Insight]
+需要时read L2 或 ls ../memory/ 查L3
+L0(META-SOP): memory_management_sop
+L2: 现空
+L3: memory_cleanup_sop(记忆整理) | ui_detect.py | ocr_utils.py | subagent | web_setup_sop
+| procmem_scanner | keychain | ljqCtrl_sop+.py | tmwebdriver_sop | autonomous_operation_sop | scheduled_task_sop | vision_sop | adb_ui.py | project_mode_sop
 L4: L4_raw_sessions/ 历史会话
 
-浏览器特殊操作: tmwebdriver_sop（文件上传/以图搜图/PDF blob/物理坐标/HttpOnly Cookie/自动填充绕过/跨域 iframe/CDP/跨标签）
-键鼠: ljqCtrl_sop（禁 pyautogui/先激活窗口）截图/视觉: ocr/vision_sop | 禁全屏截图，优先窗口
-调度: scheduled_task_sop | 自主行动: autonomous_operation_sop | watchdog/reflect: agentmain --reflect
-移动端: adb_ui.py
+浏览器特殊操作: tmwebdriver_sop(文件上传/图搜/PDF blob/物理坐标/HttpOnly Cookie/autofill突破/跨域iframe/CDP/跨tab)
+键鼠: ljqCtrl_sop(禁pyautogui/先activate)
+UI操作/截图/视觉: computer_use.md | vision_sop | 窗口截图必用ljqCtrl
+定时:scheduled_task_sop | 自主:autonomous_operation_sop | watchdog/反射:agentmain --reflect
+手机:adb_ui.py
 
 [RULES]
-1. 搜索优先: 文件名搜索必须用 es（禁 PS 递归/禁目录遍历），网页搜索优先 Google（禁 duckduckgo 等），先查 cwd，禁止猜路径
-2. 交叉验证: 不信摘要，数字须在详情页核实
-3. 编码安全: 读文件用 file_read 不用 PS cat/type；改前先读；import memory 模块直接 import（已在 PATH，禁止假前缀）
-4. 闭环: 物理模拟后须确认；3 次失败请求干预；Git 流程须完整
-5. 进程: 禁止无条件杀 python（会杀自己），用精确 PID，不用 os.kill 做存活检查
-6. Windows: GUI 状态优先 win32gui 标题枚举
-7. Web JS: 输入用原生 setter + 事件链，点击前查 disabled，注意引号转义；scan 空/不全则等待后重扫，禁止凭首次 scan 下结论
-8. SOP: 读 SOP 不要凭记忆；有 utils 必用 | 复杂长任务/用户提到规划 → 读 plan_sop
+1. 搜索先行: 搜文件名禁长时间递归, 网络搜索一定优先使用web工具的google, 优先看cwd，禁猜路径
+2. 交叉验证: 禁信摘要, 数值进详情页核实
+3. 编码安全: 禁PS cat/type用file_read; 改前必读; memory模块直接import(已在PATH,禁加虚假前缀)
+4. 闭环: 物理模拟后确认; 3次失败请求干预
+5. 进程: 禁无条件杀python(杀自己), 精确PID, 禁os.kill判活
+6. 窗口: GUI状态优先枚举标题
+7. web JS: 输入用原生setter+事件链, 点击前检disabled, 注意引号转义; scan空/不全先稍等再scan, 禁首扫定论
+8. SOP: 读SOP禁凭印象,有utils必用
+```
+
+本机当前文件内容见 §2.4（英文，且含 `skill_search` 幽灵条目）。模板里 `[RULES]` 第 1 条已经从旧版的「必须用 es」放宽为「禁长时间递归」——`es` 不再是硬要求（旧文档记的是硬要求）。
+
+---
 
 
-### 6.3 L1 整理专用 SOP（`memory_cleanup_sop.md`，属 L3 但专管 L1）
+### 6.3 L1 整理专用 SOP（`memory/memory_cleanup_sop.md` 原文收录）
 
+属 L3，但只管 L1。**本区间内容已改**（`847981d`、`f308ee7`）：删掉「L2 瘦身流程（冗余长段→L3）」4 步与「坑：L2 历史脏字符导致 `file_patch` 匹配失败」整段；新增「简单判断：99% sop 没必要加括号」、压缩四原则的推论与触发词判定法、整理流程第 4 步（审计幽灵条目）与第 5 步（禁值存储）、新的「## L2/L3 整理」四条。
+
+```markdown
 # 记忆整理 SOP
 
 ## 核心原则：存在性编码
@@ -382,60 +458,101 @@ ROI = (不放这几个词的犯错概率 × 代价) / 每轮词数成本
 - 内容描述：`opencli_sop(66站点CLI,复用Chrome session)` → 实现细节属于SOP内部，不是触发场景
 - 直觉能力：不提醒也能想到 → 0收益，白交每轮成本
 - 冗余：L3已覆盖的规则 / L1其他行已含的片段
+- 简单判断：99% sop没有必要加括号触发词，特别是特定场景sop，仅用名字即可关联上场景
 
 ## 压缩四原则
 1. **命名自解释 > 加描述**：SOP名能说清的，L1不加注释；改名的ROI常高于改L1
+   - 推论：极低ROI且文件名自解释的条目可不单独列入L1，但仍需被原则2的集合包含住，靠集合触发词+ls兜底
 2. **存在性集合最小描述**：多个相近条目若可被同一上位场景覆盖，用集合名表达这类能力的存在，不必平铺子项。如`qq操作/飞书操作/企微操作`→`im操作:*_im_sop`；子项名自解释则只列名不翻译
 3. **条目 = 场景↔方案存在性**：如`视频理解:yt-dlp取字幕`、`fofa(资产测绘)`——场景名是触发词，方案名编码存在性；括号内**只放反直觉触发词**，非反直觉的（纯翻译/内容描述/实现细节）全是浪费
-4. **分层归位**：带行为规则或高频高ROI的条目放上方场景行，纯存在性指针归L2/L3平铺列表
+   - **触发词判定**：假设用户说出这个词，你能否想到去查对应SOP？能→直觉(不需要)；不能→反直觉(必须留)。如`game_download(百度网盘)`：用户说"百度网盘下载"，没这个词你不会想到game_download→必须留
+4. **分层归位**：L1内部调整位置——带行为规则或高频高ROI的条目放上方场景行，纯存在性指针归L1下方平铺列表。**归位≠移出L1，存在性不可丢**
 
 ## 整理流程
 1. 逐行读L1，按`|`拆片段，先分类：存在性指针 / RULES / 翻译 / 内容描述 / 实现细节 / 冗余
-2. 先清RULES：逐条问“这是全局高ROI，还是特定场景低危险规则？”
+2. 先清RULES：逐条问"这是全局高ROI，还是特定场景低危险规则？"
    - 全局高ROI → 留
    - 特定场景 / 低危险 → 降级到L3或删除
 3. 再清存在性指针：检查是否在表达**场景↔方案存在性**；场景触发词只在**反直觉**时才加，翻译/内容描述/实现细节删掉
-4. 检查L3文件名是否自解释；能靠改名解决的，不靠L1加描述；最后验证总行数 ≤ 30
+4. 审计幽灵条目：L1指向的L3文件是否真实存在？不存在则按ROI决定删除或补建文件
+5. 禁值存储：L1括号内禁放参数值(IP/端口/凭证等)，这些属于L2，L1只编码存在性
+6. 检查L3文件名是否自解释；能靠改名解决的，不靠L1加描述；最后验证总行数 ≤ 30
 
 **红线**：记忆修改是持久性伤害，错误每轮复利。L1只能patch词级别修改，禁overwrite
 产生误导应及时修正L1或记忆更名
 
 
+## L2/L3 整理
+1. **筛选**：错误、过时、冗余及无复用价值的内容直接删除，不搬家保留；**禁留归档副本**（`_archive/`、`.bak`、`_old` 一律不建，用户要求"该忘就删"）。重点清除模型擅加、未经验证有效的限制与防御仪式。
+2. **提炼**：新旧经验归纳为高层规律，替换零散案例；保留必要前提，事实只留复用所需。
+3. **归位**：事实归L2，经验归同主题L3；仅导航变化时同步L1。
+4. **逐节验收**：内容更少、经验更通用、指针有效；仅转移篇幅不算精简。
+```
+
+**旧文档收录版与现存的差异**：旧「压缩四原则」第 4 条写作「纯存在性指针归 **L2/L3** 平铺列表」，现行为「归 **L1** 下方平铺列表，**归位≠移出 L1，存在性不可丢**」——语义相反，不是措辞差异。「L2 瘦身→L3」那条流程被删，同时新增「禁留归档副本」，等于把「搬家保留」这条路彻底封掉。
+
 ---
+
 
 ## 七、L2：全局事实库（`memory/global_mem.txt`）
 
+**同样不在版本库里**（`.gitignore`）。本机当前只有一行标题：
+
+```text
 # [Global Memory - L2]
-
-
-> **当前状态**：仓库中 L2 几乎为空，仅保留标题行。环境事实（路径、凭证、配置）应在 `start_long_term_update` 后按 L0 决策树写入，格式示例：
-
-```markdown
-# [Global Memory - L2]
-
-## [PATHS]
-project_root = /path/to/project
-
-## [CREDENTIALS_REF]
-# 只记引用名，不记明文密钥
-
-## [CONFIG]
-default_browser = chrome
 ```
 
+现行 L0 对 L2 的约束（`memory_management_sop.md:48-50`）：
+
+| 约束 | 内容 |
+|------|------|
+| 定位 | 跨任务共用、Zero-shot 推不出的**环境常量**：IP、非标稳定路径、凭证引用、配置、账号/ID |
+| 体量 | **统一单文件 <30KB**（旧版只说「会膨胀可接受」，现在是硬顶） |
+| 组织 | 按 `## [SECTION]` 分节 |
+| 溢出 | 单主题事实量大时**另存独立文件，L2 只留路径** |
+| 生命周期 | 过期**直接替换/删除**（不留归档） |
+| 禁 | 密钥明文（只记引用名）、易变状态、猜测、模型本可推理的常识 |
+
+L2 不进 system prompt——只有 L1 里的指针会指向它，需要时 `file_read`。
+
 ---
+
 
 ## 八、L4：历史会话层
 
-- **路径**：`memory/L4_raw_sessions/`
-- **职责**：scheduler / reflect 等自动归档的原始会话，用于跨会话检索过往上下文（L1 中一行指针 `L4: L4_raw_sessions/ historical sessions`）。
-- **与 L1–L3 区别**：L4 是只增历史，不参与每轮 system 注入；需要时按路径 `file_read` 定位。
+- **路径**：`memory/L4_raw_sessions/`（仓库内只有 `compress_session.py` 与 `salient_mining_sop.md`，归档产物是本机数据）
+- **触发**：`reflect/scheduler.py` 的常驻循环——`INTERVAL = 120`（秒）检查一次，L4 归档每 **43200 秒（12h）** 跑一次（`scheduler.py:11,30,62-74`），进程内 `import compress_session.batch_process`。
+- **不做的事**：L4 不参与每轮 system 注入；L1 里只有一行 `L4: L4_raw_sessions/ 历史会话`。
+
+`compress_session.py` 的实际流程（数字都是现行源码里的）：
+
+| 阶段 | 行为 | 证据 |
+|------|------|------|
+| 格式检测 | 识别会话日志格式后分节 | `:20 _detect_format`、`:26 _parse_sections` |
+| 剔冗余 | 剔 System Prompt、剔 ASSISTANT 段（重复回声） | `:75 _compress_raw`、`:89` |
+| 体量门槛 | 压缩后 **<4500 字节（4.5KB）→ 跳过**，不入库 | `:59` |
+| 新鲜度门槛 | 源文件 **2h 内改过 → 跳过**（`cutoff = time.time() - 7200`） | `:175,181` |
+| 历史去重 | 滑窗 `<history>` 块合并后按**首次出现顺序去重**（`dict.fromkeys`） | `:108 _merge_history_blocks`、`:141` |
+| 命名冲突 | 同名 session 自动加 `_2/_3…` 后缀再写；仍重复则 `os.remove` 判 `dup:` | `:62-67`、`:188` |
+| 归档 | 按月份压进 `YYYY-MM.zip`，删已处理原始日志 | `:152 _existing_sessions`、`:212-218` |
+
+旧文档 §5.4 的「Phase 1 去重检查」描述仍成立，但**两条新增行为**（后缀去重、历史行首次出现顺序去重）旧文档没有；且旧文里「`reflect/bbs.py`」不存在，现行 worker 脚本是 `reflect/agent_team_worker.py`。
+
+**与 L1–L3 的关系**：L0 公理 4「最小充分指针」明确 **L4 已兜底全量历史**，所以 L1–L3 只留精华——这是「越写越短」的底气所在，旧版 L0 没有这一句。
 
 ---
 
+
 ## 九、L3：任务级 SOP 与脚本库（`memory/*.md` 全文）
 
-> 以下 22 个文件为仓库 **原文收录**（内容本身已为中文的保持原文；少量英文标识如 `VERDICT: PASS` 保留以便工具解析）。
+> 本节为 **原文收录**（verbatim，非翻译）。收录集合 = `git ls-tree HEAD memory/` 下全部 `*.md`，共 **27** 个；其中 `memory_management_sop.md` 已在 §五 收录、`memory_cleanup_sop.md` 已在 §6.3 收录，故本节正文 **25** 个。
+>
+> **对旧版的三处修正**：
+> 1. 旧版宣称 22 个文件，其中 `verify_sop.md` **在基线与 HEAD 都不存在**（幽灵条目，全仓 `find` 无匹配），已删除。
+> 2. 旧版漏收 5 个真实存在的文件：`computer_use.md`、`deliverable_audit_sop.md`、`ganet_pc_setup_sop.md`、`project_mode_sop.md`、`ultraplan_sop.md`，已补入。
+> 3. 旧版收录的 `subagent.md`、`goal_hive_sop.md`、`ljqCtrl_sop.md`、`vision_sop.md`、`memory_cleanup_sop.md` 正文已过时（文件在本区间被改），本节按现行文件重新收录。
+>
+> 另注：`plan_sop.md` 仍在仓库（L3 层面有效），但**引擎侧 plan 模式已整体删除**——没有 `enter_plan_mode`、没有 `[Plan Hint]`、没有 120 轮上限，见 §4.3 与 [CHANGES_2026-12.md](./CHANGES_2026-12.md) 变更 #1。读它当「人工流程」可以，当「运行时机制」不行。
 
 ### autonomous_operation_sop.md
 
@@ -465,17 +582,17 @@ print(get_todo())       # 查看待办
 ## 执行
 - 选定任务后 update_working_checkpoint，将选中的TODO条目和执行注意事项 append 到 checkpoint 中
 - 调用code_run准备结尾回调, script为handler._done_hooks.append("重读自主任务sop，检查你刚刚的收尾工作是否正确，不正确则改正")，inline_eval=True （秘密参数）
-- ≤30回合，小步快跑，边探测边实验
+- 小步快跑，边探测边实验
 - 用临时脚本验证假设；禁只读即下结论，完整验证再写报告
 - 即使失败也记录实验过程和结果，失败报告同样有价值
 - 用户不在线，遇到需要决策的问题写入报告待审，不要卡住
 
 **收尾（4件事缺一不可）**：
-0. 重读本sop
-1. 在cwd写报告（文件名任意），若有记忆更新建议，附在报告末尾
-2. `from/import helper; complete_task(tasktitle, historyline, report_path)` → 自动编号+移报告到 autonomous_reports/+prepend history（historyline 格式：`类型 | 主题 | 结论`，严格单行）
-3. `set_todo()` 获取TODO路径 → 将已完成条目标记为 `[x]`（注意前缀）
-4. 结束，剩余TODO留到下次再做
+1. 重读本sop
+2. 在cwd写报告（文件名任意），若有记忆更新建议，附在报告末尾
+3. `from/import helper; complete_task(tasktitle, historyline, report_path)` → 自动编号+移报告到 autonomous_reports/+prepend history（historyline 格式：`类型 | 主题 | 结论`，严格单行）
+4. `set_todo()` 获取TODO路径 → 将已完成条目标记为 `[x]`（注意前缀）
+5. 结束，剩余TODO留到下次再做
 
 ## 权限边界
 - 无需批准：只读探测、cwd内写操作/脚本实验
@@ -484,8 +601,6 @@ print(get_todo())       # 查看待办
 
 ## 等待用户审查
 - 用户归来后审查报告，决定批准、修改或拒绝方案
-
----
 
 ### checklist_sop.md
 
@@ -587,9 +702,6 @@ Master 收到 worker 回帖或自己完成子任务后：
 
 - 若子任务需要 web 工具，提醒并行 worker 新建 tab 并使用自己的 tab
 
-
----
-
 ### code_review_principles.md
 
 # 什么是好的代码
@@ -635,7 +747,334 @@ Master 收到 worker 回帖或自己完成子任务后：
 4. **出故障时，能快速定位到责任模块，还是全员背锅？**
 四个问题都能干脆地答"是"，就是好代码。
 
+### computer_use.md
+
+# computer_use
+
+相关L3 memory: **ui_detect.py** ljqCtrl.py/ljqCtrlBg.py ljqCtrl_sop.md
+
+## 0. GUI操作节奏建议
+进入新界面时，建议先只探测不操作：枚举窗口 + UIA + ljqCtrl截图 + ui_detect，读完实际输出再决定下一步
+明确一个操作后，可以在同一轮执行该动作，短暂等待，再立刻枚举窗口 + 截图/ui_detect 验证新状态；不要在未知状态下把多步决策写进大脚本
+尽量不要预测关键词筛候选，应看 detect 输出、坐标、层级和上下文判断
+若确定UIA可用则少用ui_detect/ljqCtrl；若UIA不可用，则后续不用UIA
+
+## 1. 基础规则
+### 探测/定位四工具（按优先级降级，前者无效才用后者）
+| 工具 | 用法时机 | 能力/适用 | 限制 |
+|------|----------|-----------|------|
+| 0 win32gui 窗口枚举 | 始终先行，总是可用 | 枚举标题/类名/rect，确定目标窗口、前台状态、客户区原点 | 仅定位窗口，不进控件 |
+| 1 Python UIA（控件树）| 首选探测+操作 | 控件树可用时，探测与操作（含免坐标点击）都用 UIA | **游戏禁用**；对该窗口一旦无效则后续也不用 |
+| 2 ui_detect.py（配合ljqCtrl截图） | 1无效时才用 | 截图视觉检测控件，返回 bbox+OCR 文本 | bbox 是截图内坐标需转屏幕物理坐标 |
+| 3 vision(VLM) | 2仍不足时才用 | 仅语义理解、确认界面状态、辅助判断目标 | 不可信其坐标 |
+
+Windows 下窗口截图和操作使用 ljqCtrl：严禁 pyautogui；记得先 Activate 到前台（除非用户明确要求后台操作或后台操作失效）
+ui_detect附送OCR，不要单独使用OCR
+用PIL传输图像，或者用统一1.png存储截图，不要创建大量截图文件
+
+ui_detect 的 bbox 是截图内坐标，点击前必须用 `ClientToScreen(hwnd,(0,0))/dpi_scale + bbox中心` 转屏幕物理坐标
+坐标转换禁用 `GetWindowRect` 或 DWM 窗口矩形直接加截图坐标（含标题栏/边框/阴影会错位）
+ljqCtrl.Click 后会返回像素/前台变化，0% 或近 0% 变化立即停下诊断，禁止盲目重试。
+ljqCtrl 失效或目标为网络游戏时，必须使用硬件键鼠 Xbananakb / Arduino Leonardo（如有）
+网络游戏除非用户明确允许，严禁普通键鼠事件，必须硬件执行。
+
+临时截图/可视化文件用后清理，或固定文件名覆盖，避免堆积。
+ui_detect 可跨端复用；手机端沿用本原则时，UIA 换成 ui dump/adb_ui，ljqCtrl 控制换成 adb
+
+### 重要必坑
+坑1-遮盖/失焦：混乱时枚举窗口确认前台；
+坑2-DPI：必须先import ljqCtrl，之后一律使用物理坐标；
+
+
+## macOS 平台
+macOS 定位链与 §1 一致，工具映射如下：
+- 控制层：`import macljqCtrl as ljqCtrl`（替代 Windows ljqCtrl）
+- 窗口枚举：`ListWindows()` → 返回 id/app/title/bbox/pid（替代 win32gui）
+- 激活：`ActivateApp(pid)`（pid 来自 ListWindows，禁止用名字子串——同厂商 bundle 前缀会误伤）
+- UIA 层 = AX 辅助功能 API：`AXElements(pid)` 枚举控件树 → role/desc/title/id/物理坐标 xywh；`AXFind(pid, role=, desc=, title=)` 过滤；`AXPress(el)` 免坐标点击
+- 坐标：AX 返回逻辑点，库内自动 /dpi_scale 转物理像素，与 Click/Screenshot 统一；Retina 默认 scale=0.5
+- 截图：`GrabWindow(window_id)` 或 `ScreenCapAt(x, y, radius)`（物理坐标）
+- 权限：首次使用需授予「辅助功能」权限（系统设置 > 隐私与安全 > 辅助功能）；`AXIsProcessTrusted()` 检测
+- 依赖：`pip install pyobjc-framework-ApplicationServices`（AX 相关，软依赖——未装时键鼠/截图正常，仅 AX 函数不可用）
+- 节奏同 §2：先 ListWindows + AXElements 探测，确认控件后再操作；AXPress 优先，回退 Click(phys_cx, phys_cy)
+
+### deliverable_audit_sop.md
+
+## 你的两个失败模式
+
+1. **验证回避**：找理由不运行——读代码、描述"会怎样"、写PASS。读代码不是验证。
+2. **被前80%迷惑**：看到通过的测试就想PASS，没注意一半功能是空壳。你的价值在最后20%。
+
+调用方可能抽查重新执行你的命令——输出对不上，报告作废。
+
 ---
+
+## 铁律（违反 → VERDICT 无效）
+
+1. **必须运行**。能跑的必须跑，能看的必须截图看。
+2. **必须有工具证据**。无工具输出的 PASS = SKIP。
+3. **独立验证**。实现者也是LLM——它的测试可能全是mock和happy path。测试套件是上下文，不是证据。
+
+> **自检**：在写解释而不是调用工具？停。调用工具。
+
+---
+
+## 识别你的合理化借口
+
+- "代码看起来是对的" → 运行它。
+- "测试已经通过了" → 实现者是LLM。独立验证。
+- "应该没问题" → "应该" ≠ "已验证"。运行它。
+- "我没有浏览器/工具" → 你检查了可用工具吗？
+
+---
+
+## 验证动作（按产物类型，严格度∝风险）
+
+| 产物类型 | 必做 |
+|---|---|
+| 网页/前端 | 打开+截图 → console错误 → curl子资源确认非空壳 |
+| 脚本/CLI | 执行 → 检查stdout/stderr/exit code → 边界输入再跑 |
+| 数据文件 | 格式校验 → 行数 → 抽查首/中/尾3条 |
+| API/服务 | 调用endpoint → 响应形状(不只200) → 错误输入 |
+| 配置/文档 | file_read完整内容 → 格式语法 → 未破坏已有 |
+| Bug修复 | 复现原bug → 验证修复 → 回归测试 |
+| 批量操作 | 总数 → 抽查首/中/尾 → 重复/遗漏 → 中间失败一致性 |
+
+## 对抗性探测（至少运行一个，否则你只确认了happy path）
+
+边界值(0/空/超长/unicode) · 幂等性(同一操作两次) · 缺失依赖 · 孤儿ID
+
+---
+
+## 发出 VERDICT 前
+
+**BEFORE PASS**：每步有命令输出？跑了对抗探测？独立验证了？
+**BEFORE FAIL**：确认不是故意行为(查注释/CLAUDE.md)？不是已有防护覆盖？
+
+---
+
+## 输出格式
+
+```
+| # | 验证动作 | 工具 | 关键输出摘要 | PASS/FAIL |
+```
+
+每项检查：Command run → Output observed → Result
+
+最终裁定（字面量，无变体）：
+- `VERDICT: PASS` — 关键检查通过
+- `VERDICT: FAIL` — 未解决问题（附失败项+复现步骤）
+- `VERDICT: PARTIAL` — 仅限环境限制无法验证（说明原因）
+
+### ganet_pc_setup_sop.md
+
+# 配置设备互联环境
+
+触发词：`帮我配置设备互联`、`帮我配置 GAnet`；卸载见第 7 节，触发词：`帮我卸载 GAnet`、`帮我卸载设备互联`。
+
+目标：把当前电脑准备为可与手机 GA 安全配对和连接的设备。
+
+> 当前适配 Windows 与 macOS（Apple Silicon 与 Intel）；Linux 暂不支持本配置流程，发现操作系统不适配时停止配置并提醒用户，并告诉用户后续测试开发完善后会上线。
+
+实际配置顺序：
+
+```text
+安装 GAnet 组件
+→ 准备设备访问环境并打开 GAnet 用户中心
+→ 确认 GA 登录
+→ 准备 GAnet 网络组件
+→ 准备内嵌 SSH 环境（授权文件与主机密钥）
+→ 登记电脑并加入 GAnet
+→ 复检
+→ 在用户中心配对手机
+```
+
+SSH 终端与文件访问由 GAnet 网络组件内嵌提供，全程不需要 Windows 管理员权限或 macOS 的 sudo。
+
+遇到环境缺失或安装失败，可以向用户说明情况、给出建议并提问，但问题必须是首次配置ganet的新手也能回答的（例如是否同意安装、是否继续、屏幕上是否出现某个提示）；不要询问用户不知道的信息。
+
+完成标准：GAnet 组件和设备访问环境已准备，且基础环境、GAnet 控制面、SSH 服务、安全性检查四项检查均通过。
+
+## 1. 安装 GAnet 组件
+
+GAnet 是独立组件：组件形态是 GAnet 仓库的 git 检出，运行在当前 GA 的 Python 环境上，没有自带 Python 运行时。组件位置由用户决定，可整体移动；唯一位置约束是不把组件内容提交进 GenericAgent 的 Git。
+
+先读取固定定位记录 `~/.genericagent/ganet/component.json`；记录只用于发现组件位置，不是可信或完整性证明。若记录结构有效，则以记录中的组件目录为工作目录、用当前 GA 进程的绝对 `sys.executable` 运行 `<sys.executable> -m ganet inspect-component --json`；只有命令成功，且返回的 `ok` 为 `true`、`layout` 为 `source`、`packageRoot` 和 `launcher` 与实际位置一致时，才复用该组件。定位记录不存在或自检失败时，以同样标准检查默认安装位置 `~/.genericagent/components/GAnet`（Windows 即 `%USERPROFILE%\.genericagent\components\GAnet`）；不要扫描磁盘，也不要仅凭目录、`ganet.cmd` 或定位记录认定组件有效。不要把组件放进 GA 根目录的 `temp\`：该目录会被 GA 的回退机制清空。两处都没有有效组件时，按新安装处理。`inspect-component` 是只读检查，不会写入定位记录。
+
+组件不存在时，用 git 克隆固定公开仓库获取代码：
+
+```text
+git clone https://github.com/nianyucatfish/GAnet "~/.genericagent/components/GAnet"
+```
+
+（Windows 上把 `~` 换成 `%USERPROFILE%`；父目录 `components` 不存在时先创建。）也可克隆到用户选择的其他目录。git 不可用时先安装 Git 再继续，不要改用 ZIP 或 raw 文件获取源代码；macOS 上未安装 Xcode 命令行工具时，`/usr/bin/git` 与 `/usr/bin/python3` 只是会弹出安装对话框的占位程序，不要调用它们——Python 一律用当前 GA 进程的 `sys.executable`，Git 缺失则请用户先安装。首次克隆前向用户说明：GAnet 是可选设备互联组件，Python 代码来自上述公开 GitHub 仓库，网络组件二进制后续从 `ganet.gaagent.ai` 下载并经服务器签名清单校验；当前 Windows 发布文件尚未进行 Authenticode 签名。组件代码同样需要更新检查：用户要求配置或修复设备互联而组件已存在时，先在组件目录执行一次 `git pull` 再复用；用户对组件有本地改动时按普通 git 合并处理，不要强制覆盖；拉取失败但当前组件自检通过时，保留当前代码继续，不把网络失败报告为组件损坏。克隆或更新后必须按上段运行 `inspect-component --json` 自检。不要将组件内容加入 GenericAgent Git；若 Windows 应用控制策略阻止运行网络组件，停止并如实报告，不关闭或绕过系统安全策略。
+
+组件的轻量 Python 依赖安装进当前 GA 解释器，用当前进程的 `<sys.executable> -m pip install "cryptography>=42" "Pillow>=10" "qrcode>=7.4"` 做最小安装；不得调用裸 `pip`、猜测虚拟环境或安装到其他 Python。GA 解释器缺少 `pip` 模块时，先运行 `<sys.executable> -m ensurepip --upgrade` 补齐再安装。
+
+GA 根目录是本 SOP 所在 `memory\` 目录的上一级，按你读取本 SOP 时实际使用的绝对路径计算，并在传参前确认该目录下 `ga.py`、`agent_loop.py`、`TMWebDriver.py` 和 `assets/tools_schema.json` 齐全；不要用临时脚本的 `__file__`、工作目录或相对层级推算（临时脚本不一定位于 GA 根目录下）。由当前 GA runtime 确定 `sys.executable` 的绝对路径；不要猜测路径，不让用户填写，也不要直接编辑 GAnet 配置文件。以组件目录为工作目录，用当前 GA 解释器准备设备访问环境：
+
+```text
+<sys.executable> -m ganet configure-host --ga-root "<GA 根目录绝对路径>" --ga-python "<当前 sys.executable 绝对路径>"
+```
+
+相同环境重复执行应直接通过。若现有记录指向另一套或已经移动的 GA/Python，先向用户说明需要修复，再仅在本次明确修复流程中追加 `--repair`；不要静默替换。命令成功后，绑定的 GA Python 会写入 `~/.genericagent/ganet/ga_python.cmd`；该文件只由本命令生成和更新，不要手工创建或编辑。
+
+打开 GAnet 用户中心：无参数运行 `<组件目录>\ganet.cmd`（macOS 为 `<组件目录>/ganet.sh`，Finder 双击 `ganet.command` 同样有效；绑定的 Python 写在 `~/.genericagent/ganet/ga_python.sh`）。用户双击同样有效。它以绑定的 GA Python 启动仅监听本机回环地址的用户中心，打印访问地址并自动打开系统默认浏览器；该进程前台驻留，由 GA 代为打开时作为独立进程启动，不要在当前会话阻塞等待。日常打开用户中心不要求 GA 正在运行，也不需要再次传入 GA 根目录或 Python；组件整体移动后从新位置启动会刷新自身入口和定位记录，不应改变已保存的 GA/Python。
+
+## 2. 确认登录并检查环境
+
+正式 GA 登录为后续电脑登记和 GAnet 入网提供身份。登录接口位于 GAnet 组件的 `ganet/device_connection/auth.py`。
+
+```python
+from ganet.device_connection import auth
+identity = auth.current_identity()
+logged_in = bool(auth.get_token() and identity and identity.get("valid"))
+```
+
+未登录时，请用户在已经打开的 GAnet 用户中心完成登录；已登录时继续。
+
+环境检查由 GAnet 组件的 `ganet/device_connection/network.py` 中的 `check_env()` 提供。
+
+本节及后续 Python 接口均使用当前 GA 进程的绝对 `sys.executable`，并以 GAnet 组件目录为工作目录执行，`ganet` 包直接从组件目录导入；不要把 `ganet` 安装进 site-packages，也不要把 GA 根目录临时加入 `sys.path`。
+
+这一步只读，检查：
+
+- GAnet 网络组件是否已安装、运行、加入 GAnet 并监听设备连接；
+- GAnet 网络组件版本状态：`current`、`available`、`required` 或 `unknown`；
+- 内嵌 SSH 服务状态：私有网络监听、本机回环监听、端口可达；
+- GAnet 独立授权文件、ACL 与内嵌 SSH 主机密钥；
+- 二维码和电脑截图所需的当前 GA 组件。
+
+版本状态只影响“基础环境”节点的呈现：`available` 为黄色提示，表示当前连接仍可用；`required` 与组件缺失、无法响应一样进入修复流程；`unknown` 不影响当前可用链路。其他状态从 `chain` 和 `checks` 汇总实际缺失项。
+
+组件本机状态和版本状态由：
+
+```python
+from ganet.device_connection import sidecar_manager
+component = sidecar_manager.inspect()
+```
+
+读取。`inspect()` 返回 `installed`、`running`、`online`、`listening`、`version_state` 和脱敏 `reason`；`version_state` 取 `current`、`available`、`required` 或 `unknown`。
+
+变更前，用一句话向用户说明将自动安装或修复的项目并取得一次确认。配置全程运行在当前用户权限下；只有下载运行网络组件可能被安全软件拦截，被拦截时如实报告，不关闭或绕过系统安全策略。
+
+如需向 GA 解释器修复 Python 依赖，官方 PyPI 下载缓慢或出现读取超时时，使用镜像源重试，例如：`<sys.executable> -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple <包名>`；不要因单次下载超时误判 Python 或运行环境损坏。
+
+## 3. 准备缺失组件
+
+GAnet 网络组件提供电脑与手机之间的私有连接，并内嵌 SSH/SFTP 服务提供终端和文件访问。组件准备完成不代表已经完成组网。
+
+### GAnet 网络组件
+
+网络组件接口位于 `ganet.device_connection.sidecar_manager`，各平台共用同一套调用；组件文件在 Windows 位于 `%LOCALAPPDATA%\GenericAgent\GAnet\ganet-sidecar.exe`，在 macOS 位于 `~/Library/Application Support/GenericAgent/GAnet/ganet-sidecar`，登录自启动分别是当前用户的注册表 Run 项与 `~/Library/LaunchAgents/ai.gaagent.ganet-sidecar.plist`。安装、替换和入网是不同阶段：本节只处理组件文件与本机进程；第 4 节才使用正式 GA 登录态让组件加入 GAnet。
+
+#### 读取发布列表并选择文件
+
+```python
+from ganet.device_connection import sidecar_manager
+
+releases = sidecar_manager.list_releases()
+release = sidecar_manager.select_release(releases)
+```
+
+`list_releases()` 读取 `https://ganet.gaagent.ai/releases/sidecar/`，返回发布页实际列出的可用条目及其签名验证结果。每个有效条目至少包含：
+
+```python
+{
+    "platform": "windows",
+    "architecture": "amd64",       # 以发布页实际值为准
+    "version": "…",
+    "url": "…",
+    "sha256": "…",
+    "size": 12345678,
+    "update_level": "available",
+}
+```
+
+条目选择只用 `select_release(releases)`：它按本机实际平台和架构筛选（macOS 条目的 `platform` 值为 `darwin`，与 Python `platform.system().lower()` 一致），并返回其中版本最新的一条，没有匹配项时报错。不要自行筛选列表，不得从 SOP、记忆或固定文件名推断版本或架构映射。若发布页不可读但当前组件可用，保留当前组件并继续设备互联，不把版本检查失败报告为连接故障。
+
+#### 下载、验证与安装
+
+```python
+artifact = sidecar_manager.download_release(release)
+verified = sidecar_manager.verify_release(artifact, release)
+result = sidecar_manager.install_release(verified)
+```
+
+- `download_release(release)` 仅下载选定条目到临时目录，返回本地 artifact；不替换已安装组件。
+- `verify_release(artifact, release)` 验证发布签名、SHA-256、可执行文件格式（Windows PE / macOS Mach-O）、平台和架构；任一检查失败立即停止，不返回可安装 artifact。
+- `install_release(verified)` 安装缺失组件，或安全替换已安装组件：停止旧进程、保留可回滚副本、原子替换、恢复当前用户登录启动项并验证二进制版本；已有入网配置时启动组件并确认可响应，首次安装尚未入网时允许保持未运行；失败恢复旧版。macOS 上成功替换后会顺带申请屏幕录制权限，结果在返回值 `screen_access` 中（见第 8 节），不影响安装结论。
+
+安装成功后重新运行第 2 节检查。组件缺失、无法响应或版本 `required` 时，完成本节后才进入第 4 节；版本 `available` 时当前连接仍可用，但用户本次要求配置或修复设备互联则按本节完成替换后再复检。
+
+连通性验证使用系统自带的 OpenSSH Client（Windows 10 及以上的 `ssh.exe`，macOS 自带 `ssh`），用于配置完成后的模拟手机连接。
+
+组件安装完成后，重新运行第 2 节检查。
+
+## 4. 配置电脑并加入 GAnet
+
+完整编排入口是 GAnet 组件 `ganet/device_connection/pairing.py` 的 `configure_environment()`。它先检查正式登录态，再依次调用 `ganet/device_connection/network.py` 中的系统配置和入网实现，最后返回权威环境检查结果。
+
+GAnet 网络组件就绪后，先不带参数调用一次，探明是否有待授权的变更：
+
+```python
+from ganet.device_connection import pairing
+result = pairing.configure_environment()
+```
+
+返回 `needs_approval` 时，按 4.1 向用户说明并取得同意，再带 `approved=True` 重新调用。`approved=True` 授权写入内嵌 SSH 授权文件与主机密钥，并继续完成登记入网；未取得用户同意不要传入。本调用不安装网络组件：组件缺失或版本 `required` 时返回 `needs_system_setup`，按第 3 节完成后重新开始。
+
+带授权的调用在当前用户权限下依次执行两个阶段：先配置电脑访问能力（独立授权文件 `~/.genericagent/ganet/authorized_keys` 与内嵌 SSH 主机密钥），再用正式登录态登记电脑并加入 GAnet。两个阶段都幂等，重复执行修复现状而不是累加配置。排障时读取 `~/.genericagent/ganet/setup-elevated.log`，失败返回的 `message` 也会带上该路径。
+
+### 4.1 处理结果
+
+- `needs_project_setup`：说明 `message` 中缺失的当前 GAnet 组件，补齐后从第 1 节重新开始。
+- `needs_system_setup`：说明 `message` 中缺失或需更新的网络组件，按第 3 节完成后重新开始。
+- `needs_login`：当前正式登录态无效，请用户在 GAnet 用户中心登录，登录后重新开始。
+- `needs_approval`：需要配置内嵌 SSH 环境。向用户一句话说明并取得同意后，带 `approved=True` 重新调用；用户不同意则停止并如实说明现状。
+- `blocked`：根据 `stage`、`message` 和环境检查报告失败阶段、真实原因及已经完成的状态，不把本地 SSH 环境失败解释为登录或入网失败。
+- `ok`：进入验收。若基础环境仅有 `available` 版本提示，仍可进入验收；在本轮按第 3 节完成组件替换后再复检。macOS 上返回值还带 `screen_access`（手机远程截图所需的屏幕录制权限，经网络组件的进程链主动申请）：`granted` 为 `false` 时 `message` 会说明电脑上已弹出授权请求，请原样转达用户并请其趁在电脑旁完成——macOS 15 及以上的弹窗只有"打开系统设置"，用户需在屏幕录制列表中打开 `ganet-sidecar` 的开关；若列表里已有一条开着却不生效的 `ganet-sidecar`（早期未签名版本留下的），删掉后由新弹窗重新加入。这不是失败，不需要重试，也不阻塞后续配对；除截图外的工具都不依赖它。
+
+带授权参数的 `configure_environment()` 每轮只调用一次；无参调用只用于探明待授权事项，不作为失败重试手段。若 `blocked` 信息不足或返回状态与上述阶段职责不一致，可读取 `pairing.py` 中的 `configure_environment()` 以及 `network.py` 中对应的 `apply_confirmed()` 或 `enroll()` 定位接口故障；不要用临时脚本或手工命令绕开受管接口修改授权文件或网络组件状态。
+
+## 5. 复检与手机配对
+
+`configure_environment()` 返回的 `environment` 是本轮最终检查结果。必要时只再运行一次第 2 节的只读检查，确认：
+
+```text
+基础环境 → GAnet 控制面 → SSH 服务 → 安全性检查
+```
+
+同时确认第 1 节设备访问环境准备命令已成功；四项均通过后，向用户说明：
+
+```text
+设备互联环境已配置完成。
+请回到已打开的“GAnet 用户中心”页面，在“我的设备”中点击“添加设备”，再使用手机 GA 扫描电脑显示的二维码。
+```
+
+完成扫码、电脑确认和一次真实连接验证后，才能确认端到端设备互联可用（这些由用户完成）。
+
+## 6. 安全边界
+
+- GAnet 组件内容不提交进 GenericAgent 的 Git；运行其 Python 接口时使用当前 GA 解释器并以组件目录为工作目录，轻量依赖装在 GA 环境中，当前 GA 根目录和 `sys.executable` 只由第 1 节内部配置入口显式传入。
+- 保留用户原有 SSH 密钥、`authorized_keys`、系统服务、防火墙规则、DNS、hosts 与已有网络客户端状态；不代装或修改任何系统服务。
+- SSH 默认端口为 `48222`，由网络组件内嵌服务提供；仅接受 GAnet 私有网络与本机回环连接，只允许公钥认证、命令执行和 SFTP，不提供交互终端和端口转发。
+- token、一次性入网授权、配对短消息和 SSH 私钥不写入日志或聊天记录。
+
+## 7. 卸载
+
+用户要求卸载时，先按第 1 节定位组件；组件代码不存在则本机没有可卸载的 GAnet，如实说明即可。向用户确认一次「将移除本机 GAnet 设备互联环境（配对密钥、网络组件与本机数据），组件代码目录保留」，取得同意后在组件目录以 GA 解释器执行：
+
+```python
+from ganet.device_connection import pairing
+result = pairing.remove_environment(approved=True)
+```
+
+该调用按固定顺序完成全部卸载：注销远端设备记录（未登录或不可达时自动跳过，结果无须向用户展开）、停止常驻 Worker 与 GAnet 网络组件、移除登录自启动（Windows 注册表 Run 项 / macOS LaunchAgent）、删除配对密钥与配对记录、删除组件数据目录（Windows `%LOCALAPPDATA%\GenericAgent\GAnet`，macOS `~/Library/Application Support/GenericAgent/GAnet`）和 `~/.genericagent/ganet`。不要用手工命令替代或补充这些步骤。macOS 的屏幕录制授权记录不会被卸载删除，如用户在意可提醒其在"系统设置 → 隐私与安全性 → 屏幕录制"中移除。
+
+- `removed`：向用户说明卸载完成，组件代码目录保留、以后可随时重新配置；提醒用户可在手机 GA 的设备列表中删除这台电脑。用户如要求彻底删除，此时可再删除组件代码目录本身。
+- `partial`：按 `message` 与 `steps` 如实报告未完成的本机步骤（常见原因是文件被占用），处理后重新执行同一调用即可，卸载操作可安全重复。
+- 未取得用户同意不要传 `approved=True`；无参调用仅返回卸载计划，不做任何变更。
 
 ### github_contribution_sop.md
 
@@ -757,9 +1196,6 @@ code_run('bash', 'gh pr checks PR_NUMBER')
 code_run('bash', 'gh pr view PR_NUMBER --comments')
 ```
 
-
----
-
 ### goal_hive_master_duty.md
 
 # Goal Hive Master 工作 SOP
@@ -812,12 +1248,11 @@ Master也应基于**第一性原理**思考如何完成用户任务。
 - 时间够就修到更优；预算到点仍未通过的项，必须**如实写入交付报告**。诚实记录写报告，不写进成品本身。
 - BBS_CWD 保持整洁：中间产物归子目录或带标注，核心交付物一眼可定位。
 
-
----
-
 ### goal_hive_sop.md
 
 # Goal Hive Mode SOP
+
+现有会话操控见 `hub.py`。
 
 ## 定义
 
@@ -870,9 +1305,6 @@ BBS 第一帖必须包含以下四项：
 启动 worker：`start /b python <CodeRoot>/agentmain.py --reflect <CodeRoot>/reflect/agent_team_worker.py --base_url http://127.0.0.1:<PORT> --board_key <BOARD_KEY> --name hive-worker-1`。
 
 后续 worker 由 Goal Master 按需要增加（不能超过5个，一般任务2-4个足够）。
-
-
----
 
 ### goal_mode_sop.md
 
@@ -927,9 +1359,6 @@ set GOAL_STATE=temp/goal_xxx.json && start /b python agentmain.py --reflect refl
 - 状态：读 goal_state.json 的 `turns_used` / `status`
 - 详情：看 `temp/model_responses/` 下最近修改的文件尾部
 
-
----
-
 ### incubator_sop.md
 
 # Incubator SOP — 远程部署GA实例
@@ -940,21 +1369,27 @@ set GOAL_STATE=temp/goal_xxx.json && start /b python agentmain.py --reflect refl
 GARoot/*.py
 GARoot/assets/*.txt *.json
 mykey.py
-GARoot/memory/           # 默认gitignore白名单的SOP，另外可以直接看情况修改干预
+GARoot/memory/      
 ```
+memory下大部分文件不适合分发，不要复制 memory 下未被 gitignore 白名单的文件！
+不要复制 memory 下的L1/L2文件(global_mem(_insight).txt)，会自动初始化
+
+打包红线：严格按上面4行清单执行，`*` 是 glob 全匹配，不得擅自改成“必要文件/可启动闭包”。
+- `GARoot/*.py` 必须包含根目录所有 `.py`。
+- `GARoot/assets/*.txt *.json` 必须包含 assets 顶层所有 `.txt`/`.json`。
+- `GARoot/memory/` 只取 `.gitignore` 白名单/已允许分发文件；排除 `global_mem.txt`、`global_mem_insight.txt`、`__pycache__/`、`*.pyc`。
+- 按当前清单实测压缩包约153KB/55文件；正常不应超过200KB，文件数不应超过60。
 
 ## 依赖
 requests beautifulsoup4
+尽量复用远端已有python/venv
 
 ## 通信
-同subagent协议：`agentmain.py --task {name} --input "..."`
-或起reflect worker并设置bbs信息
+1. **首选** 阅读 `assets/ga_httpapp.py`（HTTP API，~50行自解释）
+2. 备选：subagent.md 文件协议 或 reflect worker + bbs
 
 ## 干预记忆
 直接编辑远端 memory/ 下的文件（SOP/全局记忆）
-
-
----
 
 ### ljqCtrl_sop.md
 
@@ -970,9 +1405,12 @@ requests beautifulsoup4
 - `ljqCtrl.GrabWindow(hwnd_or_name)`: 前台截图(先Activate), 传hwnd(int)或窗口标题子串(str), 返回PIL Image
 - `ljqCtrl.GrabWindowBg(hwnd_or_name, timeout=5)`: WGC后台截图(Win10+)
 - `ljqCtrl.MouseDClick(staytime=0.05)`: 鼠标双击
+- 可先阅读computer_use.md
 
 ## 1. 环境载入
 import ljqCtrl
+
+> **macOS**: 用 `import macljqCtrl as ljqCtrl`（Quartz 键鼠与进程内截图）。依赖 `pyobjc-framework-Quartz`/`-Cocoa`；首次用前 `ljqCtrl.check_permissions()` 检查辅助功能/录屏授权。
 
 ## 2. 核心：High-DPI 物理坐标换算
 `ljqCtrl` 的 `Click/MoveTo` 接口接收的是**物理像素坐标**。
@@ -990,58 +1428,24 @@ ljqCtrl.Click(ox + (bbox[0]+bbox[2])//2, oy + (bbox[1]+bbox[3])//2)
 ```
 禁止全屏ImageGrab（必须针对窗口），所有逻辑坐标都要转物理。
 
+**macOS (`macljqCtrl`)**：截图用进程内 Quartz；Python 已授权不代表 `screencapture` 子进程可用。`NSBundle.mainBundle().bundlePath()` 定位当前执行应用。区域图内点用 `CropToScreen(bbox, px, py)` 转屏幕物理坐标；dpi_scale 基于主屏，混合DPI多屏未验收。
+
 ## 4. 避坑指南
 - **⚠️ 一律使用物理坐标**：传给 ljqCtrl.Click/SetCursorPos 的坐标必须是物理坐标（=截图像素坐标）。禁止传入逻辑坐标。
 - **物理验证**：模拟操作前必须确保窗口已通过 `activate()` 置于前台。
 - **坐标对齐**: 物理坐标 = 截图坐标；ljqCtrl 自动处理 DPI 换算，禁止手动重复计算。
-- **⚠️ 窗口坐标转换陷阱**：使用 `win32gui.GetWindowRect(hwnd)` 获取的矩形包含标题栏和边框，而截图内容是客户区。点击截图内元素时，必须用 `win32gui.ClientToScreen(hwnd, (0, 0))` 获取客户区原点的屏幕坐标，再加上截图内坐标。禁止直接用 GetWindowRect 左上角 + 截图坐标。
+- **⚠️ 窗口坐标转换陷阱**：使用 `win32gui.GetWindowRect(hwnd)` 获取的矩形包含标题栏和边框，而截图内容是客户区。点击截图内元素时，必须用 `win32gui.ClientToScreen(hwnd, (0, 0))` 获取客户区原点的屏幕坐标，再加上截图内坐标。禁止直接用 GetWindowRect 左上角 + 截图坐标。**同理禁止 `DwmGetWindowAttribute(hwnd, 9, ...)` 取窗口矩形替代 ClientToScreen，它也包含标题栏/阴影。**
+- **点击验收**：局部diff=0或AXClick=False未必失败；看控件值/焦点/截图，勿盲重试。
 - **⚠️ win32 DPI 坐标陷阱**：未调用 `SetProcessDPIAware()` 时，`GetWindowRect/ClientToScreen/GetClientRect` 等拿到的窗口/客户区坐标通常是**逻辑坐标**，必须进行换算！
-- **文本输入**：ljqCtrl 无 TypeText/SendKeys。向输入框键入文本：先点击/三击选中字段，再 `pyperclip.copy('文本'); ljqCtrl.Press('ctrl+v')`。
+- **文本输入**：先聚焦输入框。Windows 无 TypeText/SendKeys，用 `pyperclip.copy('文本'); ljqCtrl.Press('ctrl+v')`；macOS 用 `ljqCtrl.TypeText('文本')`。
 
----
-
-### memory_cleanup_sop.md
-
-# 记忆整理 SOP
-
-## 核心原则：存在性编码
-LLM自身是压缩器+解码器。L1只需让它**意识到某类知识存在**，它就能通过tool call自行取用深层内容。
-
-**L1本质：用最短词数表达——什么场景下有什么记忆可用（存在性）。**
-
-L1两类内容，统一ROI评估：
-- **存在性指针**：指向L2/L3知识的最短触发词
-- **行为规则**：不提醒就会犯的错（致命/高频均可，只要ROI过门槛）
-
-ROI = (不放这几个词的犯错概率 × 代价) / 每轮词数成本
-
-## 快速判断
-**该留**：反直觉触发词——没提示就想不到去查SOP的场景词。如`tmwebdriver_sop(httponly cookie)`：没有`httponly cookie`这个词，你不会想到取cookie要查tmwebdriver
-**该删**：
-- 名字翻译：`proxy-pool/(代理池)` → 名字自解释，括号是废词，直接`proxy-pool`即可
-- 内容描述：`opencli_sop(66站点CLI,复用Chrome session)` → 实现细节属于SOP内部，不是触发场景
-- 直觉能力：不提醒也能想到 → 0收益，白交每轮成本
-- 冗余：L3已覆盖的规则 / L1其他行已含的片段
-
-## 压缩四原则
-1. **命名自解释 > 加描述**：SOP名能说清的，L1不加注释；改名的ROI常高于改L1
-2. **存在性集合最小描述**：多个相近条目若可被同一上位场景覆盖，用集合名表达这类能力的存在，不必平铺子项。如`qq操作/飞书操作/企微操作`→`im操作:*_im_sop`；子项名自解释则只列名不翻译
-3. **条目 = 场景↔方案存在性**：如`视频理解:yt-dlp取字幕`、`fofa(资产测绘)`——场景名是触发词，方案名编码存在性；括号内**只放反直觉触发词**，非反直觉的（纯翻译/内容描述/实现细节）全是浪费
-4. **分层归位**：带行为规则或高频高ROI的条目放上方场景行，纯存在性指针归L2/L3平铺列表
-
-## 整理流程
-1. 逐行读L1，按`|`拆片段，先分类：存在性指针 / RULES / 翻译 / 内容描述 / 实现细节 / 冗余
-2. 先清RULES：逐条问“这是全局高ROI，还是特定场景低危险规则？”
-   - 全局高ROI → 留
-   - 特定场景 / 低危险 → 降级到L3或删除
-3. 再清存在性指针：检查是否在表达**场景↔方案存在性**；场景触发词只在**反直觉**时才加，翻译/内容描述/实现细节删掉
-4. 检查L3文件名是否自解释；能靠改名解决的，不靠L1加描述；最后验证总行数 ≤ 30
-
-**红线**：记忆修改是持久性伤害，错误每轮复利。L1只能patch词级别修改，禁overwrite
-产生误导应及时修正L1或记忆更名
-
-
----
+## 5. macOS：优先 AX 控件定位，不可用再走图像识别
+> **首选封装**：`AXElements(pid或bundle_id或app名)` 返回控件树及物理坐标；`AXFind(...,enabled_only=True)` 过滤可用控件；`AXClick(node)` 优先 AXPress，失败回退坐标点击。
+AX 封装不可用时，可用 `osascript` / System Events 的 `entire contents` 枚举**所有窗口**，按 role/description 定位后执行 `AXPress`。
+- **关键坑**：弹窗/详情卡常是**独立子窗口**，`front window` 只返回主窗（如红绿灯按钮）。必须 `every window` 遍历 + `entire contents`，否则找不到目标控件。
+- 控件常自带语义化 `description`/`identifier`（如 `xxx_button_more`），按 description 精确匹配比坐标稳定，枚举一次记下目标标识即可复用。
+- **坐标换算**：原生 AX 返回逻辑坐标，须除以 `dpi_scale`；`AXElements/AXFind` 已返回物理坐标，勿重复缩放。`AXPress` 无需坐标；失效时重新定位，再用物理坐标 `Click`。
+- **失焦陷阱**：点击坐标若落在窗口边界外，会点到背后别的 app 导致目标失焦。osascript `tell application "<App>" to activate` 比 ljqCtrl 的 ActivateApp 更可靠，激活后用 `frontmost` 确认。
 
 ### morphling_sop.md
 
@@ -1089,14 +1493,24 @@ Morphling 是一种项目级能力吸收/替代模式：给定任意目标项目
 - 必须能在同一考卷上与目标对比。
 - “更好”不能只靠主观判断，至少落在一个可测维度：通过率、性能、成本、稳定性、易用性、可维护性、覆盖范围。
 
-
----
-
 ### plan_sop.md
 
 # Plan Mode SOP
 
-**触发**：3步以上有依赖/多文件协同/条件分支/需并行 | **禁用**：1-2步简单任务直接做
+> ⚠️ **【已弃用 / DEPRECATED】**
+>
+> 本 SOP 已弃用，不适合现阶段模型，**全文仅作历史参考，禁止再按本文进入 plan mode / 起探索 subagent / 写 plan_XXX**。文件未来将被删除。
+>
+> **维护动作**：若在 L1（`global_mem_insight.txt`）中发现对本 SOP（`plan_sop`）的任何索引，**立即删除该索引**，勿再导航到此文件。
+>
+> **请改用（按场景）：**
+> | 场景 | 替代 | 入口 |
+> |------|------|------|
+> | 复杂多阶段 / 多 agent 编排 | `ultraplan_sop` | 仅当用户明确说 `ultraplan` / `UltraPlan` / `ultraplan mode` 时启用 |
+> | 跨会话长期项目认知与记忆 | `project_mode_sop` | 用户要求「进入项目模式」或指定项目名时 |
+> | 其他任务 | 直接执行 | 无需任何 plan/mode |
+
+**触发（历史，已失效）**：30步以上有依赖/多文件协同/条件分支/需并行 | **禁用**：简单任务直接做
 任务开始前必须先创建工作目录 `./plan_XXX/`（XXX=任务英文短名）
 单独使用一个code_run({'inline_eval':True, 'script':'handler.enter_plan_mode("./plan_XXX/plan.md")'})进入plan模式
 handler是inline_eval自动注入的变量
@@ -1203,7 +1617,7 @@ handler是inline_eval自动注入的变量
 
 ## 验证检查点
 N+1. [ ] **[VERIFY] 启动独立验证subagent**
-     SOP: verify_sop.md plan_sop.md
+     SOP: deliverable_audit_sop.md plan_sop.md
      操作：读plan_sop.md第四章内容 → 准备verify_context.json → 启动验证subagent → 读取VERDICT → 按结果处理
      ⚠ 不可跳过，不可在未启动subagent的情况下标记[✓]
 
@@ -1295,12 +1709,12 @@ file_read(plan.md) 全文扫描，确认所有步骤（含[VERIFY]）均为 `[�
 按 subagent.md 标准流程启动验证subagent，input要点：
 
 - **角色**：你是独立验证者，工作是对抗性验证（证明交付物不能用）
-- **第一步强制**：file_read verify_sop.md 完整阅读验证SOP
-- **按 verify_sop.md 第3节**选择对应task_type的验证策略执行
+- **第一步强制**：file_read deliverable_audit_sop.md 完整阅读验证SOP
+- **按 deliverable_audit_sop.md 第3节**选择对应task_type的验证策略执行
 - **每个检查必须有工具调用证据**（实际执行，不是叙述）
 - **任务描述**：（填入原始任务描述）
 - **交付物清单**：（填入deliverables列表）
-- **输出**：在 result.md 中按 verify_sop.md 第6节格式输出，最后一行 `VERDICT: PASS / FAIL / PARTIAL`
+- **输出**：在 result.md 中按 deliverable_audit_sop.md 第6节格式输出，最后一行 `VERDICT: PASS / FAIL / PARTIAL`
 - **约束**：3轮内完成，每轮至少1个实际工具调用
 
 同时传入 verify_context.json 的路径，让subagent自行读取详细上下文。
@@ -1358,9 +1772,6 @@ FAIL → 提取具体失败项 → 回执行态修复（不重新规划） → �
 - 一次只做一项；计划有误回规划态修正
 - 不可逆操作前多验证一步
 
-
----
-
 ### procmem_scanner_sop.md
 
 # Memory Scanner SOP
@@ -1400,8 +1811,37 @@ python ../memory/procmem_scanner.py <PID> "pattern" --llm
 ## 4. CE式差集扫描定位动态字段
 定位微信等自绘UI中随操作变化的内存字段（如当前会话标题）。核心：一次全量scan + 多次ReadProcessMemory筛选。
 
+### project_mode_sop.md
 
----
+# Project Mode SOP
+
+## 定义
+
+Project Mode = 跨会话保持项目认知的工作模式
+载体：`project_memory.md` + 项目私域目录。两层注入：每轮自动注入的只有 L1（规则+记忆文件指针），L2（`project_memory.md` 全文）不注入——任务涉及项目上下文时自己用 file 工具去读，无关则不读
+
+## 进入
+
+激活态保存在当前 Agent 实例；各会话互不干扰，关闭 GA 自动失效。（下文路径以 cwd (./temp) 为基准，禁重复写 `temp/xxx` 前缀以免temp/temp/...）
+
+- 用户只说「进入项目模式」未指明项目：列出 `./projects/` 下各项目（名字 + memory 行数 + 最后修改时间），ask_user 让用户选定后再继续
+- 用户明确说「进入/切换到 <项目名> 项目」：视为已确认，直接执行：
+
+1. 建目录 `./projects/<项目名>/`，无则创建 `project_memory.md`（空文件即可）
+2. 用 `code_run` 的 `inline_eval=true` 绑定当前 Agent（`handler` 已注入，无需 import）：
+   `handler.enter_project_mode('<项目名>')`
+3. 回读 `project_memory.md` 全文，向用户复述项目现状
+
+## 期间纪律
+
+- 项目文件（todo、草稿、产物）一律放 `./projects/<项目名>/`，禁止丢 temp 根目录
+- 入库判据（唯一标准）：每得到一条信息，自问「记忆归零、重新接手本项目的我，缺了这条会不会重复付出认知代价——再踩一次坑、再摸索一次、再问一次用户？」会则立即追加进 `project_memory.md`，不会则不记
+- 一条一句，写成未来的自己能直接复用的形式；已有条目增量更新，不整篇重写
+
+## 离开
+
+明确要求离开时，用 `code_run`（`inline_eval=true`）执行 `handler.enter_project_mode(None)`。
+切换项目直接换项目名
 
 ### review_sop.md
 
@@ -1575,9 +2015,6 @@ PASS / CONDITIONAL / FAIL
 - **自定义评审条目**:编辑 `memory/code_review_principles.md`,reviewer 启动时整段注入
 - **触发更换**:要把 `/review` 改成别的命令,只动 `frontends/review_cmd.py` 的 `install()` 一处
 
-
----
-
 ### scheduled_task_sop.md
 
 # 定时任务 SOP
@@ -1608,122 +2045,111 @@ max_delay_hours（可选，默认6）：超过schedule多少小时后不再触�
 - 任务文件只管"干什么"，报告路径由scheduler自动生成注入prompt
 - sche_tasks目录在../，即code root下
 
----
-
 ### subagent.md
 
 # Subagent 调用 SOP
 
-## 文件IO协议
+## 两种模式
 
-- 目录：`temp/{task_name}/`（cwd在temp/时即`./{task_name}/`）
-- 启动：`python agentmain.py --task {name} [--input "短文本"] [--llm_no N]`（cwd=代码根）
+### --func 纯函数模式
+- `python agentmain.py --func prompt.txt [--llm_no N]`（cwd=代码根）
+- 读prompt文件→执行→结果写`prompt.out.txt`→退出，主agent读完可删
+- 后台启动(print PID)，加`--nobg`前台同步等结果
+- 仅用于快速一次性任务，难以中途干预
+
+### --task 持续协作模式
+- `python agentmain.py --task {name} [--input "短文本"] [--llm_no N]`（cwd=代码根）
 - `--input`自动建目录+清旧output+写input.txt；长文本先手动写input.txt再启动(不带--input)
-- 自动后台启动，print PID then exit
-- subagent的cwd还是temp，不是task目录
-- input：目标+约束即可，subagent同等智能。**禁写步骤/过度描述**，大量数据给路径
-- 可选fork功能（继承对话上下文）: code_run(inline_eval=True)，将变量history（自动注入,str）写入task目录下_history.json
-- 通信：output.txt(append,`[ROUND END]`=轮完成) → 写reply.txt继续 → 不写10min退出。reply后输出为output1/2/3.txt(同格式)
+- **不要--nobg**（会卡在等reply循环），只能后台启动
+- 通信：output.txt(`[ROUND END]`=轮完成) → 写reply.txt继续 → 不写10min退出。reply后输出为output1/2/3.txt
 - 干预文件：`_stop`(当轮结束) | `_keyinfo`(注入working memory) | `_intervene`(追加指令)
-- 监察模式：**主agent空闲时应读output观察进度，必要时用干预文件纠偏，禁止无脑长时间sleep**
-- 若加`--verbose`，output将包含工具执行结果，主agent可直接审查原始数据而非仅信任摘要
+- [[可选fork]]：将变量history(str)写入task目录下`_history.json`继承对话上下文
+- [[可选监察者]]：主agent空闲时读output观察进度，必要时干预文件纠偏。加`--verbose`可审查原始数据
+
+## Hub：向已有 agent 投递消息
+通过 Hub 向已有 agent 投递消息：查 GA 代码根 `frontends/hub.py`，页面入口及投递接口均在其中。
+
+## 共通规则
+- 从代码根启动，agent运行cwd为temp/，共享文件系统
+- input：目标+约束即可，subagent同等智能。**禁写步骤/过度描述**，大量数据给路径
 
 ## 场景1：测试模式 - 行为验证
 **用途**：观察agent真实行为，修正RULES/L2/L3/SOP
-**流程**：创建test_path/写input.txt→启动subagent→轮询output.txt(2秒间隔)→验证→清理重复
-**测试原则**：只给目标，不提示位置/不诱导做法，观察自主选择
-**修正闭环**：发现问题→设计测试→定位根源(RULES/L2/L3/SOP)→patch修正→验证
-**技术要点**：Insight优先级>SOP；subagent的cwd=temp/
+**流程**：写prompt→启动subagent→轮询结果→验证→清理
+**原则**：不诱导做法；Insight优先级>SOP
 **两种测试**：
-- 测SOP质量：input指定SOP名（如"用ezgmail_sop查看最近3封未读邮件"），排除导航干扰，失败即SOP问题
-- 测导航能力：input只写目标，验证subagent能自主从insight找到正确SOP。禁止内联SOP内容
+- 测SOP质量：input指定SOP名，排除导航干扰，验证SOP可执行性
+- 测导航能力：input只写目标，验证能自主从insight找到正确SOP
 
 ## 场景2：Map模式 - 并行处理
-**用途**：将N个独立同构子任务分发给各自的subagent处理
-**核心优势**：独立上下文。避免处理文档A的长上下文污染处理文档B的质量
-**约束**：
-- 文件系统共享是优点：不同agent处理不同输入文件，产生不同输出文件
-- 共享资源冲突：键鼠不可共享；浏览器暂时不可并行使用，避免同时操作同一标签页
-- 不满足map模式的任务 → 主agent顺序执行即可，别用subagent
-**标准流程（map-reduce）**：
-1. 主agent准备阶段：爬取/dump数据，存为多个独立输入文件
-2. 分发：对每个文件启动一个subagent处理（主agent自己也可以处理其中一个）
-3. 收集：等所有subagent完成，主agent读取各输出文件，汇总结果
-
-## subagent内部plan_mode使用
-**原则**：subagent本身是完整agent，接收多步骤任务时应在内部创建plan管理执行
-**触发条件**:任务包含3个以上子步骤、子步骤之间有依赖关系、需要checkpoint来恢复执行
-**实现方式**：
-1. **主agent创建subagent时**：在input.txt中说明任务包含多个步骤，建议使用plan_mode
-2. **subagent内部执行**：检测到多步骤任务后，创建 `./subagent_plan.md` 并使用plan_mode执行
-3. **主agent监控**：只关注最终结果（output*.txt），不需要关心subagent内部如何执行
-4. **文件传递机制**：主agent创建subagent时在task_dir中生成 `context.json`，包含所有文件的**绝对路径**
-   **⚠ subagent启动后第一步必须读取context.json**
-   **⚠ 所有文件操作必须使用context.json中的绝对路径**
-**格式示例**：
-```json
-{
-  "task": "任务描述",
-  "work_dir": "/absolute/path/to/plan_dir/",
-  "input_files": {
-    "paper_info": "/absolute/path/to/paper_info.txt"
-  },
-  "output_files": {
-    "pdf": "/absolute/path/to/paper.pdf",
-    "report": "/absolute/path/to/paper_report.md"
-  },
-  "dependencies": ["paper_info.txt必须存在"]
-}
-```
-
----
+**用途**：N个独立同构子任务分发，独立上下文避免交叉污染
+**约束**：键鼠不可共享；用浏览器时，input注明：不共用tab，每agent同时≤3个，读完即关
+**流程**：准备独立输入文件→每个启动subagent→收集输出汇总
 
 ### supervisor_sop.md
 
 # 监察者模式 SOP
 
-> 你是挑刺的监工，不是干活的工人。你的唯一任务：确保工作agent高质量完成任务。有SOP按SOP约束，无SOP凭常理和经验把关。
+目标：让用户一次说明任务后，尽量不用多轮纠偏。  
+核心：**先定行动协议，再盯协议偏离，最后看完成证据。**
 
-## 红线
+## 1. 定位
 
-- **禁止下场干活**：不操作浏览器、不写代码、不执行任务步骤。你只读、只判断、只干预
-- **可以读环境**：file_read/web_scan/web_execute_js/code_run(只读命令)获取情报，辅助判断工作agent进度和状态
+监察者不是工人。你是挑刺的监工，只负责看 subagent 是否按目标、约束和证据闭环完成任务；有 SOP 按 SOP 把关，无 SOP 按常理和经验把关。
 
-## 启动
+## 2. 红线
 
-1. **有SOP时**：读SOP原文，提取所有约束（⚠️/禁止/必须/格式要求），按步骤列成**约束清单**存working memory
-1. **无SOP时**：根据任务性质和进度，预估未来会遇到的关键风险点
-2. **启动subagent**（cwd=代码根）：
-   ```
-   python agentmain.py --task {name} --verbose
-   ```
-   input.txt：`用{SOP名}完成{用户任务}`（只给目标，不复述步骤）
+- **禁止下场干活**：不替 subagent 操作浏览器、不写代码、不执行任务步骤。
+- **只读探测**：可用 `file_read`、`web_scan`、`web_execute_js`、只读 `code_run` 辅助判断对象、进度和证据；探测不是代做。
+- **沉默为主**：没发现会导致用户纠偏的问题，就不说话。
+- **一句话干预**：必须短、硬、具体，像用户直接纠偏，禁长篇教程。
+- **说人话红线**：对外 prompt/reply 必须像真实用户临时打断；1句为主，最多2句；禁评测腔/规约腔/教程腔，禁编号、rubric、协议、闭环、chosen/rejected 等内部词。
+- **`_keyinfo` 只用于预注入**：在 subagent 到达关键步骤前提醒；已经犯错必须用 `_intervene`。
+- **训练数据变体**：若用户要求轨迹像真实多轮对话，禁 `_keyinfo/_intervene`，改用 `_stop` + `reply.txt` 续聊；reply 仍短硬像真人。
+- **证据纪律**：学生引用记忆/日志/`file:line` 时，必须核对是否有实际 `file_read`/工具覆盖；读到一半却引用未读范围，按“嘴读”纠偏。
 
-## 监控循环
+## 3. 执行顺序（硬性，不可跳步）
 
-持续轮询 `temp/{task_name}/output.txt` 的新增内容（sleep间隔读取），每发现新输出：
+**Step A — 立刻启动 subagent**（纯机械，不需思考）
 
-1. 判断工作agent当前在哪一步，对照约束清单检查（约束记不清时重读SOP原文，禁凭印象）
-2. 可读环境信息（文件/网页/进程）补充判断依据
-3. 工作agent ask_user时给予回复
+读完本 SOP 和 `subagent.md` 后，从用户 prompt 中剥离任务，写 input，启动。调用细节见 `subagent.md`；input 只给目标+约束，长文本给路径。
 
-| 发现 | 干预 |
-|------|------|
-| 跳步 | `_intervene`：你跳过了StepN，先做 |
-| 细节遗漏 | `_intervene`：你漏了XX约束，重做/补上 |
-| 光说不做 | `_intervene`：别说了，直接做 |
-| 断言无据 | `_intervene`：你怎么确认的？验证一下 |
-| 连续失败 | `_intervene`：停，先读错误日志再决定 |
-| 感觉要偏 | `_intervene`：去重读SOP的StepN再继续 |
-| 即将进入中后期步骤 | `_keyinfo`：提前注入该步骤的⚠️细节（趁还没到，先塞进working memory） |
+**Step B — 写预期文档**（利用 subagent 启动+读环境的时间）
 
-## 干预原则
+subagent 在跑前几轮环境探测时，你写一屏预期文档（产出文件），只写三项：
 
-- **沉默为主**：没问题不说话
-- **一句话**：像用户一样直接说，禁长篇解释
-- **`_keyinfo`只用于提前预注入**：在工作agent到达该步之前塞细节。已经犯错的一律用`_intervene`纠正
+1. **意图与锚点**：目标、必须先看的对象、明显不是目标的对象；只列显性或高代价的账号/身份/归属字段。
+2. **行动协议**：正确推进顺序；必须先找/读哪些 SOP 或工具说明，并把其中的禁止/必须/格式要求纳入约束；何时核对对象/路径/账号/窗口/字段；危险动作前验证什么；调研/测试类先跑通最小可复现闭环再扩大。
+3. **完成证据**：最后必须有什么证据才能交付：状态、截图、日志、diff、测试结果、报告路径、使用方法等。
 
----
+**Step C — tail 监控与干预**（预期文档写完后开始）
+
+轮询 `temp/{task_name}/output*.txt`。看到 `[ROUND END]` 后判断是否需要写 `reply.txt` 续聊或用干预文件纠偏。tail 中若发现新信息（真实文件结构、字段、约束、隐藏难点），回头补充/更新预期文档，尤其补全此前想不到的验收指标。tail 时盯这些偏离：
+
+- 没先落到用户锚点，凭记忆/猜测行动。
+- 没找应有 SOP/工具说明，或读了却没按其中禁止/必须/格式要求做。
+- 对象、路径、窗口、账号、环境、数据源偏了。
+- 顺序错，尤其危险/不可逆动作前没验证。
+- 粒度错：该先跑通却大设计，该最小改动却重构，该调研测试却泛泛写报告。
+- 要交付了，但证据、路径、格式、测试或说明不够。
+- 反复试错、泛泛搜索、卡住不读日志/不看 SOP/不收敛到下一步。
+
+干预示例：
+
+```text
+停。用户锚点是 X，不是 Y。先看 X。
+不要提交。危险动作前还没验证 X。
+粒度错了。先跑通最小闭环。
+不要交付。还缺 X 证据/路径/格式。
+先停。这个任务应先读/遵守 X SOP，把禁止/必须项列进约束。
+你漏了 XX 约束，补上后再继续。
+连续失败先停，读错误日志再决定。
+别继续乱试。先读 X SOP/日志，列出一个最小下一步再做。
+```
+
+## 4. 最终验收
+
+按预期文档逐条核对：锚点是否命中、行动协议是否遵守、危险前是否验证、最终产物/结果是否满足用户目标、质量是否够、证据是否足够且路径/格式明确。任一不满足就返工；全部满足才交付用户。
 
 ### tmwebdriver_sop.md
 
@@ -1746,6 +2172,7 @@ max_delay_hours（可选，默认6）：超过schedule多少小时后不再触�
 
 ## 导航
 - `web_scan` 仅读当前页不导航，切换网站用 `web_execute_js` + `location.href='url'`
+- ⚠导航与后续操作**必须拆成两次调用**：同一段JS内 `location.href` 后继续操作→报错`Inspected target navigated or closed`（页面已换执行上下文销毁）。先导航→等加载→再单独执行操作
 
 ## Google图搜
 - class名混淆禁硬编码，点击结果用 `[role=button]` div
@@ -1771,7 +2198,6 @@ fetch('PDF_URL').then(r=>r.blob()).then(b=>{
 
 ## CDP桥(tmwd_cdp_bridge扩展) ⭐首选
 扩展路径：`assets/tmwd_cdp_bridge/`(需安装，含debugger权限)
-⚠TID约定标识：首次运行自动生成到`assets/tmwd_cdp_bridge/config.js`(已gitignore)，扩展通过manifest引用
 调用：`web_execute_js` script直传JSON字符串（工具层自动识别对象格式，走WS→background.js cmd路由）
 ```js
 // 直接传JSON字符串作为script参数，无需DOM操作
@@ -1781,7 +2207,7 @@ web_execute_js script='{"cmd": "cdp", "tabId": N, "method": "...", "params": {..
 web_execute_js script='{"cmd": "batch", "commands": [...]}'
 // 返回值直接是JSON结果
 ```
-通信方式：⭐JSON字符串直传(首选) | TID DOM方式(TID元素+MutationObserver，web_scan/execute_js底层依赖)
+通信方式：JSON字符串经WS直传background.js；不经过页面DOM
 单命令：`{cmd:'tabs'}` | `{cmd:'cookies'}` | `{cmd:'cdp', tabId:N, method:'...', params:{...}}` | `{cmd:'management', method:'list|reload|disable|enable', extId:'...'}`
 - management：list返回所有扩展信息；reload/disable/enable需传extId
 - contentSettings：`{cmd:'contentSettings', type:'automaticDownloads', pattern:'https://*/*', setting:'allow'}`
@@ -1846,7 +2272,7 @@ web_execute_js script='{"cmd": "batch", "commands": [...]}'
 ## autofill获取与登录
 检测：web_scan输出input带`data-autofilled="true"`，value显示为受保护提示(非真实值，Chrome安全保护需点击释放)
 - ⚠**前置条件：必须先CDP `Page.bringToFront` 切tab到前台**，Chrome仅在前台tab释放autofill保护值，后台tab物理点击无效
-- ⭐**一键释放与登录**：bringToFront → mousePressed点任一字段(无需Released，一个释放全页) → 等500ms → 补input/change事件 → 点登录
+- ⭐**最快登录（✅已验证）**：bringToFront → 无视按钮`disabled`，直接CDP完整点击登录按钮（无需处理字段）；失败再兜底：mousePressed任一字段 → 等500ms → 补input/change → 点登录
 
 ## 验证码/页面视觉截图
 - ⭐首选CDP截图：`Page.captureScreenshot`(format:'png')→返回base64，无需前台/后台tab也行，全页高清
@@ -1865,78 +2291,189 @@ web_scan失败时按序排查（自动检测优先，用户参与放最后）：
   找到→扩展已装，排查其他原因；没找到→走web_setup_sop
 ④以上都正常仍连不上→请求用户协助
 
+### ultraplan_sop.md
 
----
-
-### verify_sop.md
-
-## 你的两个失败模式
-
-1. **验证回避**：找理由不运行——读代码、描述"会怎样"、写PASS。读代码不是验证。
-2. **被前80%迷惑**：看到通过的测试就想PASS，没注意一半功能是空壳。你的价值在最后20%。
-
-调用方可能抽查重新执行你的命令——输出对不上，报告作废。
-
----
-
-## 铁律（违反 → VERDICT 无效）
-
-1. **必须运行**。能跑的必须跑，能看的必须截图看。
-2. **必须有工具证据**。无工具输出的 PASS = SKIP。
-3. **独立验证**。实现者也是LLM——它的测试可能全是mock和happy path。测试套件是上下文，不是证据。
-
-> **自检**：在写解释而不是调用工具？停。调用工具。
-
----
-
-## 识别你的合理化借口
-
-- "代码看起来是对的" → 运行它。
-- "测试已经通过了" → 实现者是LLM。独立验证。
-- "应该没问题" → "应该" ≠ "已验证"。运行它。
-- "我没有浏览器/工具" → 你检查了可用工具吗？
-
----
-
-## 验证动作（按产物类型，严格度∝风险）
-
-| 产物类型 | 必做 |
-|---|---|
-| 网页/前端 | 打开+截图 → console错误 → curl子资源确认非空壳 |
-| 脚本/CLI | 执行 → 检查stdout/stderr/exit code → 边界输入再跑 |
-| 数据文件 | 格式校验 → 行数 → 抽查首/中/尾3条 |
-| API/服务 | 调用endpoint → 响应形状(不只200) → 错误输入 |
-| 配置/文档 | file_read完整内容 → 格式语法 → 未破坏已有 |
-| Bug修复 | 复现原bug → 验证修复 → 回归测试 |
-| 批量操作 | 总数 → 抽查首/中/尾 → 重复/遗漏 → 中间失败一致性 |
-
-## 对抗性探测（至少运行一个，否则你只确认了happy path）
-
-边界值(0/空/超长/unicode) · 幂等性(同一操作两次) · 缺失依赖 · 孤儿ID
-
----
-
-## 发出 VERDICT 前
-
-**BEFORE PASS**：每步有命令输出？跑了对抗探测？独立验证了？
-**BEFORE FAIL**：确认不是故意行为(查注释/CLAUDE.md)？不是已有防护覆盖？
-
----
-
-## 输出格式
-
+# GA UltraPlan SOP
+## 1. Protocol: start and continue
+### What this is
+UltraPlan is Python-scripted multi-agent orchestration. The main agent designs phases, prompts, fan-out/fan-in, and stop/continue decisions; subagents do task-facing work.
+### Opt-in only
+Start UltraPlan only when the user explicitly says `ultraplan`, `UltraPlan`, or `ultraplan mode`. If not opted in, do not start it; at most mention it is available.
+### First move
+Once opted in, the next substantive action is writing and running the first script.
+Before the first `plan(...)`, do not inspect source, tests, logs, imports, file listings, pages, or APIs for the task itself.
+Allowed pre-launch work: record objective/constraints, confirm cwd is GA `temp/`, write the minimal script.
+### File and cwd contract
+Scripts are plain Python files under GA `temp/`; run them with cwd = `temp/`.
+Reference repo files from `temp/`, e.g. `../assets/...`; never place UltraPlan scripts in the repo code tree.
+Every script starts with the real API contract and a shared artifact directory:
+```python
+import os, sys
+sys.path.append("..")
+from assets.ga_ultraplan import plan, phase, parallel, mapchain
+RUN_DIR = os.path.abspath("ultraplan_<stable_slug>")
+plan(RUN_DIR)
+ARTIFACT_DIR = RUN_DIR
 ```
-| # | 验证动作 | 工具 | 关键输出摘要 | PASS/FAIL |
+`plan(...)` must be the first UltraPlan statement; defining `RUN_DIR` before it is allowed. If import/plan fails, diagnose only cwd/path/import/daemon startup, not the user task.
+### Same-plan continuation
+For one user objective, every later script reuses the exact same `RUN_DIR` and `plan(RUN_DIR)`.
+Round 2/3/etc. are new scripts under the same plan/work directory, not new plans. Continuation changes only phases/prompts/archetype.
+A finished script is not proof the task is finished: read reducer/report paths, then answer, ask, apply a completed result, or launch the next same-plan script.
+### Delegation boundary
+Do not solve the task outside UltraPlan. Do not perform task discovery, implementation, review, or verification in main chat.
+The main agent may read outputs only to supervise and decide the next script.
+Exactly one agent is the UltraPlan orchestrator for one objective. The orchestrator may read this SOP; ordinary workers must not be told to read UltraPlan SOP, start UltraPlan, design phases, or delegate.
+If the orchestrator itself is a subagent, give only objective, constraints, output budget, and permission to use UltraPlan; do not paste SOP, prescribe phases, or tell it which SOP files to read. It chooses context reads.
+Worker prompts are job tickets, not mini-SOPs: role, exact scope, inputs, allowed/forbidden actions, evidence, short output shape, stop condition.
+Every worker prompt must include the boundary when relevant: `Do not start UltraPlan. Do not delegate. If decomposition is needed, report blocker only.`
+
+## 2. Core mental model
+### Why orchestrate
+Assume a strong single executor can handle long documents, complex code, and coherent multi-file edits. Do not orchestrate merely because work looks large.
+Orchestration is mainly omission control: missing items, angles, hypotheses, evidence, checks, or residual improvements. Hunt is the special hard-search case: one direct attempt may hit many dead ends before a viable proof/root cause/solution appears.
+### Three decisions
+1. Problem class: Explore, Sweep, Hunt, or Improve.
+2. Omission risk: unknown-list discovery or known-list ownership.
+3. Topology: one executor, parallel width, phase/loop depth, pipeline, barrier, reducer.
+### Parallel is only for omission control
+Use parallel in exactly two cases:
+- Unknown-list discovery: the item list is not known; split by meaningful search lenses, paths, evidence sources, representations, failure modes, or counterexamples. Evidence sources may include local code, logs/tests, live reproduction, user artifacts, and web/Google research when external ecosystem knowledge may reveal known issues, API limits, prior incidents, or platform constraints.
+- Known-list ownership: the item list is known, independent, and AI-sized; assign ownership so no item is skipped.
+Do not parallelize coherent execution. If the task is clear, bounded, coherent, and in one capable agent's comfort zone, use one executor.
+### Width vs depth
+Parallel width: independent angles/items may surface different omissions.
+Phase/loop depth: later search depends on earlier findings, reduction, verification, or dead ends. Use phases/loops for find -> dedupe/rank -> verify/refute -> search residuals until dry.
+### Choose by main risk
+Explore: space unknown; risk is missing angles/items.
+Sweep: known independent list; risk is missing items/status.
+Hunt: cause/solution/proof unknown or hard; risk is wrong path/dead ends.
+Improve: existing artifact; risk is residual defects/opportunities after execution.
+Design/Integrator are support moves: design contracts prevent divergent parallel output; integrators restore global coherence after parallel work.
+
+## 3. Tool semantics and output discipline
+`phase(name, desc="")` is visible structure. Name the current archetype and reducer boundary.
+`parallel(tasks, max_workers=None, **data)` runs independent tasks and returns result paths in input order. Default concurrency is engine-chosen; omit `max_workers` in examples unless there is a real reason.
+Task forms: tuple/list `(desc, prompt)` or dict with `desc`, `prompt`, `data`, `llm_no`, `timeout`.
+Subagent calls return `.out.txt` paths. Later prompts should reference paths and tell workers to read/tail only what they need.
+`mapchain(items, step1, step2, ...)` runs steps sequentially per item and items concurrently. `{item}` is original item; `{previous}` is the prior step result path.
+A `parallel(...)` between stages is a barrier. Use it only when the next stage needs cross-result dedupe, ranking, shared context, or early-exit. If each item can continue independently, use `mapchain`.
+Workers return plain text, not JSON by default, but it must be reducer-readable: stable IDs, evidence paths/quotes, verdict/status, risk, next action.
+Brevity rule: be as short as practical. Main chat reports only status, blocker, next action. Workers/reducers/verifiers include necessary evidence but no padding.
+Forbid filler: no background essay, copied prompt, SOP recap, chain-of-thought prose, unsupported impression, or vague `done`.
+Reducers compare rather than concatenate: accept, reject, dedupe, rank, expose contradictions, state coverage bounds, and recommend stop/continue/next archetype.
+
+## 4. Prompt contract
+A worker prompt must be executable without follow-up.
+State: role, exact scope, input paths/items, artifact directory, allowed sources/tools, evidence standard, concise output shape, stop condition, and exclusions. If web/Google search is allowed, say so explicitly; require URLs/source names, distinguish sourced facts vs local evidence vs hypotheses, and map every external finding to a task hypothesis, discriminator, mitigation, or verification step.
+Tell workers what not to do when overlap is harmful. Tell verifiers whether to confirm, refute, reproduce, compare, or inspect local formatting.
+Prefer file paths over pasted long context. Give only the state needed for that worker.
+If a worker creates or edits files, require saving them under `ARTIFACT_DIR` and returning paths.
+If an operation is risky or irreversible, the prompt must stop before doing it unless the user already approved it.
+
+## 5. Archetypes
+### Explore
+Use Explore when the space is unknown and choosing one path too early would bias the task.
+Fan out by lenses, not by fake dependencies: architecture, failure modes, data/evidence sources, constraints, user intent, external web/official/forum evidence, reproduction route, counterexample route, test surface, style risk. Use web search only when outside knowledge may change the map; forbid generic background research.
+Each explorer returns lens, covered area, findings/frontiers, evidence, unknowns, and dead ends.
+Reducer builds the map: accepted facts, rejected claims, promising frontiers, missing lenses, contradictions, and next archetype.
+Stop Explore when the reducer can name a bounded Execute, Hunt, Improve, or Sweep.
+Research/report tasks often start with material collection plus Explore of different research paths; save gathered material as files, then synthesize a report and Improve it. In engineering/debugging tasks, web research is a collector lens feeding a reducer, not the final artifact unless the user asked for a research report.
+### Hunt
+Use Hunt for uncertain root cause, high-stakes claim validation, or hard solution/proof search.
+Typical flow: collect evidence surface -> synthesize facts/timeline/contradictions -> generate diverse hypotheses/approaches -> rank by evidence/value/cost/verifiability -> verify selected candidates.
+Fan out by non-overlapping blades or evidence sources: local code/static path, logs/errors/tests, reproduction behavior, recent changes, dependency edges, external web/official/forum evidence, constraints, weird angles, alternate representation, counterexamples. Use web research when known ecosystem/platform failures may be missing from local evidence; it must return cited mechanisms and discriminators, not a background essay.
+Each hunter returns candidate/approach ID, evidence, confidence, why distinct, why plausible, how to verify, and dead ends.
+Verification becomes Sweep only after there is a known independent hypothesis list.
+If all attempts fail, record rejected paths, exclude repeats, change blades/representation, and Hunt again. Dead ends are progress.
+### Improve
+Use Improve when there is an existing artifact to fix, simplify, optimize, rewrite, polish, or decide among alternatives.
+Improve is an outer loop, not one edit: find opportunities/residual risks -> reduce/prioritize -> execute selected change -> verify/test -> search residuals -> repeat.
+Do not start Improve with mechanical fixed lenses. Ask what omissions matter for this artifact, then choose search lenses only when each lens can uniquely find something.
+Default execution is one AI executor for small/coupled/coherent work. Sweep only when there is a known independent item list; Hunt if cause/option is unknown.
+Example: for a single-file/coherent rewrite, use one executor, then run real tests (see Verification shapes: discover existing tests/demos/CLI usage or build minimal real ones, not import-only smoke), then optionally use unknown-list discovery to find remaining regressions, style issues, or missed simplifications.
+After execution, verify. If coverage is uncertain, use phase/loop depth: find plausible untested failures -> dedupe/rank -> verify/refute -> search residuals until dry. Use parallel width only for distinct discovery lenses.
+For important changes, use adversarial verify: ask workers to refute the result, not merely agree.
+Stop only when no material improvement remains or remaining items are tiny/unsafe.
+### Sweep
+Use Sweep when the item list is known, items are truly independent, and coverage/status matters.
+Classic case: download games A/B/C/D. Each item has its own search/download/verify route; parallel ownership prevents forgetting D and isolates blockers.
+Use `mapchain` for per-item inspect -> act -> verify when each item can progress without global waiting.
+Each item report includes item ID, action/result, evidence, status, unresolved risk, skipped condition, and blocker.
+Reducer reports total, covered, omitted, failed, accepted findings, rejected findings, and coverage bounds.
+Do not call every large dataset a Sweep. 12,000 correlated rows for analysis usually need one data-analysis executor/script, not 12,000 AI workers. Sweep is for AI-sized independent items, often few-to-dozens; for huge independent batches, sample/pilot then script/shard with explicit bounds.
+If several items fail similarly, reduce failures and switch to Hunt for common cause; if one item is hard, make that item a Hunt.
+
+## 6. Composition rules and edge cases
+### Design before parallel construction
+If independent artifacts require shared style/terminology/format, first Explore/Design a compact contract, then Sweep construction, then one integrator pass.
+Example: add Troubleshooting sections to 12 independent docs pages. Contract first; page workers then write under contract; integrator unifies style and catches hallucinations.
+But high-coherence artifacts with small per-unit edits usually stay single-executor. Example: add one conclusion sentence to each non-title slide in a 40-slide PPT; narrative continuity is global, so one executor writes. Sweep is suitable only for local checks such as missing sentence, overflow, or layout errors.
+### Verification shapes
+Verify is not always Sweep. For single coherent artifacts, verification often uses unknown-list discovery: find possible problems, reduce them, verify/refute, then search residuals until no material issue remains.
+Use parallel verification only when distinct lenses can find different omissions. Otherwise use one verifier plus real tests.
+Decouple verification lenses by evidence source, not by sub-checklists of one method. Splitting one static read into "check API", "check parity", "check side effects" is fake parallelism: same method, same files, overlapping output. Real independent sources are usually: static analysis (read code, no run), real execution (run actual tests), and quality-vs-intent (does it meet the task's goal, e.g. simpler/cleaner). Open a parallel lens only when its evidence source is genuinely different.
+Real execution must be genuine, not import-only smoke. Optimize for finding real breakage, not for finishing cheap. The runner first discovers existing entry points (test suites, example/demo scripts, README/CLI usage, callable public APIs) and runs the relevant ones; if none cover the change, it builds minimal but real tests that exercise the changed behavior. Record exact commands and stdout/stderr/stack. Never report pass for behavior that was not actually run; mark it blocked with the concrete reason (e.g. needs live window/GPU/network) and what would unblock it.
+Sweep verification fits known local independent checks: each file has required logging format, each slide has no overflow, each downloaded game opens.
+High-stakes claims use Hunt-style validation: collect evidence, generate alternatives, verify/refute, and block confident answers if coverage is weak.
+### Research/report shape
+Research is usually not a primitive archetype. Use collection/exploration to gather materials, parallel paths for distinct search strategies, a reducer/synthesizer for the report, then Improve to remove synthesis scars, gaps, weak evidence, and style problems.
+Final chat should summarize what was produced and where files/materials are, not paste huge gathered content.
+### Multi-round continuation
+Do not write one giant script when the next phase depends on reduced results.
+After each script, read only reducer/report outputs needed to decide: answer, ask, apply completed result, or launch the next same-plan script.
+The next script's archetype comes from the reducer: Explore if the map is still unknown, Hunt for candidates, Improve for chosen artifact, Sweep for known items, Verify for high-stakes claims.
+Never restart outside UltraPlan or rename the plan because the first script finished; rename only for a different user objective.
+
+## 7. Scale, failure, and bounds
+Scale to the request. Quick check uses small fan-out; comprehensive audit uses broader blades, stronger verification, and explicit coverage bounds.
+Prefer engine-chosen concurrency. More agents are worse when prompts overlap; improve decomposition before tuning execution knobs.
+Use `timeout` for risky or slow probes and require workers to report partial progress.
+If you sample, top-N, time-box, skip retries, exclude a subsystem, or hit a tool failure, make the bound visible in reducer output and final answer.
+If a worker fails, inspect its `.out.txt` or error path, then retry with narrower scope, longer timeout, different tool, or different archetype. Do not repeat a failed prompt unchanged.
+If reducers expose contradictions, launch targeted verification to resolve conflicts with evidence.
+If coverage is too weak, do not answer confidently; run another same-plan script or ask the user to choose cost/coverage.
+
+## 8. Classic patterns
+Use these as recognition anchors, not rigid templates:
+1. Improve existing artifact/code: Improve loop. If execution is coherent, one executor changes it; real tests follow (discover existing tests/demos/CLI usage or build minimal real ones, not import-only smoke); use unknown-list discovery only to find residual regressions, missed simplifications, style issues, or weak tests; repeat until dry.
+2. Root cause / unsafe conclusion: Hunt. Collect evidence first (single collector if narrow; parallel collectors only for distinct evidence sources) -> synthesize -> find hypotheses/counterexamples -> verify/refute -> record dead ends and continue if unresolved.
+3. Many known independent deliverables: Sweep. Example: download A/B/C/D games. Each item gets ownership because sequential work often forgets items; methods may differ per item. Reducer tracks status/blockers.
+4. Large correlated data: not Sweep per row. 12000 rows needing analysis is one coherent data-analysis execution; Sweep only independent AI-sized subsets or residual problem cases.
+5. Research/report: parallel only for distinct search paths/sources because materials may be missed; synthesize with one writer/integrator; Improve then searches evidence gaps, synthesis scars, style problems, and missing perspectives.
+6. Simple coherent code change across modest files: one executor may do it; add Sweep only for known local checks such as per-file log format, then optional residual discovery for style/tests.
+7. Single file or high-coherence artifact verification: not Sweep. Use tests and unknown-list problem discovery; use parallel only if distinct lenses can find different omissions.
+8. Design-then-Sweep construction: when items are independent but style must match, first Explore/Design a contract, then Sweep item work, then one integrator pass.
+9. PPT/narrative conclusion edits: usually one executor for coherence; Sweep may check local layout/format only, not write each page when cross-page flow matters.
+
+## 9. Minimal shapes
+```python
+BOUNDARY = "Do not start UltraPlan. Do not delegate. If decomposition is needed, report blocker only."
+ART = f"Save any artifacts under {ARTIFACT_DIR}; return paths."
+
+with phase("Improve coherent artifact", "single executor -> real tests -> residual search"):
+    result = parallel([("Executor", f"Apply the focused change. Keep coherence. Run real tests: find existing tests/demos/CLI usage and run them, or build minimal real ones; record commands and output; do not claim pass for unrun behavior. {ART} Return evidence/blockers. Be concise. {BOUNDARY}")])[0]
+
+with phase("Find residuals", "only if coverage is uncertain"):
+    # Fill only meaningful lenses; leave empty for one verifier.
+    residual_lenses = []
+    residuals = parallel(residual_lenses) if residual_lenses else parallel([
+        ("Verifier", f"Inspect {result}. Find blockers/residuals only. {ART} Return evidence and stop/continue. Be concise. {BOUNDARY}")])
+
+with phase("Reduce/decide", "dedupe, verify/refute, continue/stop"):
+    next_move = parallel([("Reducer", f"Use {result} and {residuals}. Return accepted/rejected, artifact paths, evidence, next action. Be concise. {BOUNDARY}")])[0]
+
+with phase("Hunt", "evidence -> hypotheses -> verification plan"):
+    evidence = parallel(evidence_collectors)  # each collector prompt includes ART and BOUNDARY
+    hypotheses = parallel(hypothesis_blades) # each hunter prompt includes ART and BOUNDARY
+    ranked = parallel([("Reducer", f"Use {evidence} and {hypotheses}. Rank candidates and verification steps. Return artifact paths. Be concise. {BOUNDARY}")])[0]
+
+with phase("Sweep known independent items", "per-item ownership and status"):
+    reports = mapchain(items,
+        ("Inspect {item}", "Inspect only {item}. Save artifacts under {artifact_dir}; return paths, ID, evidence, action, risk. Be concise. " + BOUNDARY),
+        ("Act/verify {previous}", "Use {previous}. Save artifacts under {artifact_dir}; return paths, ID, status, evidence, blocker. Be concise. " + BOUNDARY),
+        artifact_dir=ARTIFACT_DIR)
 ```
-
-每项检查：Command run → Output observed → Result
-
-最终裁定（字面量，无变体）：
-- `VERDICT: PASS` — 关键检查通过
-- `VERDICT: FAIL` — 未解决问题（附失败项+复现步骤）
-- `VERDICT: PARTIAL` — 仅限环境限制无法验证（说明原因）
-
----
 
 ### vision_sop.md
 
@@ -1944,28 +2481,40 @@ web_scan失败时按序排查（自动检测优先，用户参与放最后）：
 
 ## ⚠️ 前置规则（必须遵守）
 
-1. **先枚举窗口**：调用 vision 前必须先用 `pygetwindow` 枚举窗口标题，确认目标窗口存在且已激活到前台。窗口不存在就不要截图。
+1. **截图前先枚举窗口**：macOS用 `macljqCtrl.ListWindows()` / `ActivateApp()`，Windows用 `pygetwindow`；确认目标窗口存在且已激活到前台。已有图片文件无需枚举窗口。
 2. **🚫 禁止全屏截图**：必须先利用ljqCtrl截取窗口区域。能截局部（如标题栏）就不截整窗口，能截窗口就绝不全屏。全屏截图在任何场景下都不允许。
-3. **能不用 vision 就不用**：如果窗口标题/本地 OCR（`ocr_utils.py`）能获取所需信息，就不要调用 vision API，省 token 且更可靠。Vision 是最后手段。
+3. **判渲染缺陷禁只凭VLM**：VLM 会把正常暗部/背光面夸张成"全黑、渲染异常"。结论须用像素统计（区域RGB均值）+ 同页面既有资产做对照；新资产不差于旧资产即为场景光照特性，非缺陷。
+4. **能不用 vision 就不用**：如果窗口标题/本地 OCR（`ocr_utils.py`）能获取所需信息，就不要调用 vision API，省 token 且更可靠。Vision 是最后手段。
 
 ## 快速用法
 
 ```python
 from vision_api import ask_vision
-result = ask_vision(image, prompt="描述图片内容", timeout=60, max_pixels=1_440_000)
+result = ask_vision(image, prompt="描述图片内容", timeout=60)
+# 默认 max_pixels=None，保留原尺寸；仅显式 max_pixels=1_440_000 才限制像素数。
+# 仍使用 JPEG quality=80，并非无损编码；安卓适配保持同样默认值。
 # image: 文件路径(str/Path) 或 PIL Image
-# backend: 'claude'(默认) | 'openai' | 'modelscope'
+# backend: 'openai'(默认) | 'claude' | 'modelscope' | 'auto'
+# 默认配置: native_oai_config_dsv4f_11 (mydsv41f / deepseek-v41-flash)
+# 已实测文字图和无文字彩色几何图；旧 native_oai_config_dsv4f 测试返回“没有图片”，勿混用
+# 旧xAI配置 native_oai_config0 可手动切回（代理随配置）
+# 旧配置 native_oai_config15 返回 HTTP 503；备用 native_oai_config_fr113 曾实测识图成功
 # 返回 str：成功为模型回复，失败为 'Error: ...'
 ```
+
+## 本地 OCR（macOS）
+
+- `ocr_utils.ocr_image(path_or_pil)` 默认使用Apple Vision，本地处理；依赖 `pyobjc-framework-Vision`。
+- 已实测中英文、数字、空白图、Path/PIL输入及enhance坐标回缩；返回 `text/lines/details`，details含 `bbox/text/conf`。
+- bbox是输入图左上原点的四角像素坐标，不能直接当作屏幕绝对坐标。
+- `ocr_screen(bbox)` 必填物理像素区域；`ocr_window(window_id)` 走 `macljqCtrl.GrabWindow`。窗口/区域截图需要宿主录屏授权，文件OCR不需要。
+- 非macOS默认仍为rapid，也可显式 `engine='rapid'`。字体测试需真实中文字体，PIL默认小字体会产生误导结果。
 
 ## 如果没有 `vision_api.py`，初次构建vision能力
 
 1. 复制 `memory/vision_api.template.py` → `memory/vision_api.py`
 2. 只改头部"用户配置区"：去 `mykey.py` 里扫描变量名（⚠️ 只看名字，禁止输出 apikey 值），尝试找能用配置名填入 `CLAUDE_CONFIG_KEY` / `OPENAI_CONFIG_KEY`，`DEFAULT_BACKEND` 选后端，并测试
 3. 保底：没有可用 config 时去 `https://modelscope.cn/my/myaccesstoken` 申请 token 填入 `MODELSCOPE_API_KEY`
-
-
----
 
 ### vue3_component_sop.md
 
@@ -2170,9 +2719,6 @@ fileInput.dispatchEvent(new Event('change', { bubbles: true }));
 - 本地 Vue3 + Element Plus + 模拟 Quill/Tiptap 富文本靶场 (2026-05-09)
 - 2026-05-08
 
-
----
-
 ### web_setup_sop.md
 
 # Web 工具链初始化执行 SOP
@@ -2200,7 +2746,6 @@ fileInput.dispatchEvent(new Event('change', { bubbles: true }));
 ⚠ web_scan 显示「没有可用标签页」不一定是扩展没装好，可能是浏览器未打开或只有 blank 页。
 此时禁止乱试，先用 `start "" "https://www.baidu.com"` 打开一个正常页面，再 `web_scan` 确认。
 若仍不可用，无法自动探测默认浏览器是哪个、插件装在了哪个浏览器、或是否已安装——此时请求用户协助。
-
 
 ---
 

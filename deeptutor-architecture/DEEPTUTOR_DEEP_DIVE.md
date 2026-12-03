@@ -4,6 +4,13 @@
 > [`docs/deeptutor-architecture/README.md`](../../docs/deeptutor-architecture/README.md)  
 > 本文保留作历史长文。chat 已改为单循环 AgentLoop（非 exploring→responding 两段）；记忆为 L1/L2/L3。以新目录 + 源码为准。
 
+> **源码基线**：DeepTutor `1284116f9`（v1.7.4-1，核查 2026-12-03）
+>
+> **本文哪几节只是历史草案（不要当现行实现引用）**：
+> - **§8 BaseAgent 统一基类**、**§11 双层记忆系统 / MemoryService**、**§12 记忆自动更新机制**、**§13 TutorBot 持久化智能体** —— 四节按 v1.7.4-1 源码复核属**历史草案，非现行实现**（判据见各节开头的红字说明）。
+> - §5 / §6 / §7 / §14 的类骨架大体仍在，但类名、注册路径与工具名已漂移；各节末尾补了「现行对照」。
+> - 现行事实一律以 [README](./README.md) + PART1/2/3 + [CHANGES_2026-12.md](./CHANGES_2026-12.md) 为准（那份按 `1284116f9` 逐条带 file:line）。
+
 > **Agent-Native Personalized Tutoring** — 基于智能体原型的个性化辅导系统
 
 ---
@@ -562,6 +569,8 @@ class ChatCapability(BaseCapability):
 
 ### 6.3 内置能力列表
 
+> ⚠️ **下表已失效**：`code_execution` 这个工具名在现行源码里不存在（`grep -rn code_execution deeptutor/` 无命中；执行类工具叫 `exec`）；stages 也不是那套四阶段。现行核对见表格后面的「现行」表。
+
 | Capability | 描述 | 阶段 | 工具 |
 |-----------|------|------|------|
 | `chat` | 智能体增强聊天 | thinking, acting, observing, responding | rag, web_search, code_execution, reason, brainstorm, paper_search |
@@ -571,7 +580,27 @@ class ChatCapability(BaseCapability):
 | `math_animator` | 数学动画 | analysis, design, rendering | code_execution |
 | `visualize` | 可视化生成 | parsing, rendering | code_execution |
 
+**现行（`1284116f9`）turn capability = manifest 里的 11 条**（`deeptutor/modules/manifests/*.json` 的 `capabilities` 段实测；`stages` / `tools_used` 逐字取自 manifest）：
+
+| name | class_path | stages | tools_used（manifest 声明） |
+|------|-----------|--------|---------------------------|
+| `chat` | `deeptutor.agents.chat.capability:ChatCapability` | exploring, responding | brainstorm, web_search, paper_search, zotero_search, reason, geogebra_analysis, imagegen, videogen |
+| `deep_solve` | `deeptutor.capabilities.solve.capability:DeepSolveCapability` | responding | solve_plan, solve_finish_step, solve_replan, rag, exec, geogebra_analysis, reason |
+| `ask_questions` | `deeptutor.capabilities.ask_questions.capability:AskQuestionsCapability` | responding | ask_user |
+| `mastery_path` | `deeptutor.capabilities.mastery.capability:MasteryPathCapability` | responding | mastery_*（16 个）+ rag, read_source, ask_user |
+| `deep_question` | `deeptutor.agents.question.capability:DeepQuestionCapability` | ideation, generation | rag, web_search, exec |
+| `deep_research` | `deeptutor.agents.research.capability:DeepResearchCapability` | rephrasing, decomposing, researching, reporting | rag, web_search, paper_search, preprint, research_audit, research_lit, exec |
+| `immersive_reading` | `deeptutor.capabilities.reading.mode:ImmersiveReadingCapability` | responding | reading_list_tabs, reading_switch_tab, material_outline, search_material, read_material, view_figure, reader_goto, reader_annotate, web_search, exec, reason |
+| `video_lesson` | `deeptutor.agents.video_lesson.capability:VideoLessonCapability` | code_generation, render_check, render_output | — |
+| `math_animator` | `deeptutor.agents.math_animator.capability:MathAnimatorCapability` | concept_analysis, concept_design, code_generation, code_retry, summary, render_output | — |
+| `visualize` | `deeptutor.agents.visualize.capability:VisualizeCapability` | analyzing, generating, reviewing, + concept/design/code/render 六段 | submit_visualization |
+| `audio_overview` | `deeptutor.capabilities.audio_overview.capability:AudioOverviewCapability` | retrieving, script_writing, voice_generation, publishing | rag |
+
+注意：`deep_solve` 的 stages 只有一个 `responding` —— 它不是「planning/reasoning/writing 三个 Agent」，而是 chat 的同一条 AgentLoop + `SolveLoopCapability` 骨架（见 MODULE §4）。另有 **15 个 loop capability**（`loops` 段：solve / mastery / immersive_reading / notes / subagent / explore_context / setup / creator / ask_questions / obsidian / marginnote4 / ima / partner_authoring / partner_group / visualization_generation），它们不占一轮，只往 chat loop 里挂工具与提示块。
+
 ### 6.4 能力注册表
+
+> **现行对照**：`CapabilityRegistry` 仍在（`deeptutor/runtime/registry/capability_registry.py:58`），但 docstring 自称「Legacy turn-only registry facade」，且内部转交给 `CapabilityCatalog`（`kind="turn"` / `kind="loop"`）。`load_builtins()` 不再遍历硬编码字典：`BUILTIN_CAPABILITY_SPECS` 由 `modules/manifests/*.json` 生成（`runtime/bootstrap/builtin_capabilities.py:17`，`class_path` 与 `manifest` 都来自 manifest），并受 `contribution_enabled("capabilities", name)` 开关控制。类型名是 **`TurnCapability`**（`core/capability_protocol.py:46`）；`BaseCapability` 只剩 `__getattr__` 兼容别名（`:85-93`，注释写明 v3 移除）。`load_plugins()` 读的是 entry point 组 `deeptutor.extensions`（`capability_registry.py:27/:123`）——**内置能力不再靠 entry point 注册**，entry point 只服务第三方插件。
 
 ```python
 class CapabilityRegistry:
@@ -698,10 +727,12 @@ class BaseTool(ABC):
 |-----|------|------|
 | `rag` | RAG 检索 | LlamaIndex + ChromaDB |
 | `web_search` | 网络搜索 | Brave/Tavily/Serper/DuckDuckGo |
-| `code_execution` | 代码执行 | Python 沙箱 |
+| ~~`code_execution`~~ | 代码执行 | **已改名**：现行工具名是 `exec`（单一执行入口，workspace 语义）；`code_execution` 在源码里已无定义 |
 | `reason` | 深度推理 | LLM 思维链 |
 | `brainstorm` | 头脑风暴 | LLM |
 | `paper_search` | 学术论文搜索 | arXiv API |
+
+> **现行工具面**：manifest 的 `tools` 段共声明 **104 个** 内建工具（实测 25 份 manifest 去重），远不止这张表。另外工具名 `rag_search` 只是 `builtin_specs.py:66` 的一个别名映射 → 真名是 **`rag`**（`rag_hybrid`/`rag_naive` 同理，`{"mode": ...}`）。
 
 ### 7.4 工具中间件
 
@@ -732,6 +763,8 @@ def apply_middleware(tool: BaseTool, middlewares: list[Callable]) -> BaseTool:
 ---
 
 ## 8. BaseAgent 统一基类
+
+> ⚠️ **历史草案，非现行实现**。`class BaseAgent` 仍然存在（`deeptutor/agents/base_agent.py:33`，全文件 792 行，docstring 与下面列的六项职责基本对得上），但**它不是 chat / 各 deep 模式的主干**：现行主干是 `agents/loop/`（`AgentLoop:173` + `AgenticLoopPipeline:217`）与 `runtime/agentic/loop.py` 的 `run_agentic_loop` + `LabelProtocol`。继承 `BaseAgent` 的只剩 14 个窄职责 agent（visualize/math_animator 的六段、`FollowupAgent`、`LessonWriterAgent`、`EditAgent`、`BookAgent`、`VisionSolverAgent`、`_ContextSummaryAgent` 等）。下面 8.2 那 500+ 行「完整实现」是当年贴的旧副本，**不要按它读现行代码**（如 `TraceCallback` 之类签名未逐一复核）。
 
 ### 8.1 核心职责
 
@@ -1570,6 +1603,10 @@ async def run(self, context: UnifiedContext, stream: StreamBus) -> None:
 
 ## 11. 双层记忆系统
 
+> ⚠️ **历史草案，非现行实现**：源码里**没有** `class MemoryService`（`grep -rn "class MemoryService" deeptutor/` 无命中）。`services/memory/__init__.py` 的 docstring 直接写着「**The v1 two-file `MemoryService` is gone.** All callers go through `get_memory_store()` and the `MemoryStore` facade.」。这一节比 v1.5.9 基线还老，保留只为考古。
+>
+> **现行**：三层记忆 = L1 `trace`（append-only JSONL，按 surface 按天）→ L2/L3 `document`（markdown + 脚注引用解析）→ 由 `services/memory/consolidator/`（chunker / guards / line_doc / parse / references / runs / modes）做 LLM 驱动的 L1→L2、L2→L3 合并。门面 `MemoryStore`：`emit(:77)`、`read_doc(:82)`、`read_raw(:88)`、`read_l3_concat(:94)`、`overwrite_doc(:107)`、`delete_entry(:113)`、`update_l2(:126)`、`update_l3(:145)`、`apply_ops_payload(:166)`、`write_preference(:195)`、`overview(:262)`；`migrate_v1_if_needed(:331)` 会把旧的 `PROFILE.md / SOUL.md / SUMMARY.md`（`_V1_FILES`，`:32`）迁走。详见 PART1 §12 / MODULE §23。
+
 ### 11.1 记忆架构
 
 DeepTutor 采用**双层记忆架构**：
@@ -1762,6 +1799,8 @@ class MemoryService:
 ---
 
 ## 12. 记忆自动更新机制
+
+> ⚠️ **历史草案，非现行实现**：本节的核心 API `refresh_from_turn()` 与 `NO_CHANGE` 标记在现行源码中**均无命中**（`grep -rn refresh_from_turn deeptutor/`、`grep -rn NO_CHANGE deeptutor/services/memory/` 都是空）。现行的对应机制是：turn 结束时 runtime 经 `MemoryStore.emit(TraceEvent)` 写 L1，之后由 `consolidator` 的 modes/prompts 产出 **ops 批量**（`ops.py` 纯函数 + `apply_ops_payload`）改写 L2/L3 文档 —— 不是「每轮让 LLM 重写两份 markdown」。设计理念（增量、稳定优先、去噪）仍然成立，实现路径已换。
 
 ### 12.1 设计理念
 
@@ -2017,6 +2056,8 @@ async def refresh_from_session(
 ---
 
 ## 13. TutorBot 持久化智能体
+
+> ⚠️ **历史草案，非现行实现**：现行 Python 包里**没有 TutorBot 子系统** —— `deeptutor/` 下不存在 `tutorbot/` 模块，`TutorBot` 只作为散落的词出现在 partner 渠道文案与 prompts 里（如 `deeptutor/partners/channels/email.py:182` 的邮件主题默认值、notebook summarize prompt 的 `tutorbot:` 标签）。「运行独立 Agent Loop + Heartbeat + Skill Learning」这套描述对应的是早期 nanobot 集成形态。现行的同类能力是 **Partners**（`services/partners/`、`partners.json` manifest，含 `partner_authoring` / `partner_group` 两个 loop capability、独立 workspace 与 SOUL.md），见 PART2 §4 / MODULE §17。Heartbeat 一类定时行为由 `cron` 工具 / `services/cron/` 承担。**未验证**：早期 nanobot 形态在哪个版本被移除，本轮没有逐一查 commit 史。
 
 ### 13.1 核心概念
 
@@ -2400,6 +2441,8 @@ async def process_message(self, message: InboundMessage) -> None:
 ---
 
 ## 14. Session 会话管理
+
+> **现行对照**：`SQLiteSessionStore` 仍在（`services/session/sqlite_store.py:246`），但本节贴的是旧 schema/旧方法名。现行要点（详见 ENTITY §12.10）：三代存储只剩**一代** —— `SQLiteSessionStore:246` / `PocketBaseSessionStore:171` / `SessionStoreProtocol:159`；turn 相关 API 是 `begin_turn:1573`、`transition_turn:1741`、`append_turn_event:1884` / `append_turn_events:1888`（批量）、`get_events:1924`、`list_active_turns:1655`、`ACTIVE_TURN_STATUSES:121`；消息侧 `add_message:2178`、`get_messages_for_context:2965`。legacy JSON `SessionManager` 已删。下面 14.2 的时序图缺了 `TurnRuntimeManager` / lease 这一层（CLI/WS/SDK 都要先过它，再进 `TurnEngine` → Orchestrator）。
 
 ### 14.1 SQLite Session Store
 
