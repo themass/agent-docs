@@ -27,6 +27,7 @@
     python3 -I fetch_ws_poems.py             # ~5 分钟
     python3 -I restore_snapshot.py --hist    # ~11 分钟
     python3 -I restore_snapshot.py --verify  # 只跑 Snap 断言
+    python3 -I restore_snapshot.py --ledger  # 立基线账（成员表+sha256 落盘，见 snapshot_ledger.py）
 """
 import json
 import pathlib
@@ -184,8 +185,10 @@ def do_ws_index():
     (DL / 'tang300-index-pageinfo.json').write_text(
         json.dumps(info, ensure_ascii=False), encoding='utf-8')
     present = sum(1 for t in titles if 'missing' not in (info.get(t) or {'missing': 1}))
-    print(f'pageinfo: {len(titles)} titles, present {present}（应为 295——不是则目录 link '
-          f'取法与 11-24 版不同，先核对再抓正文）')
+    print(f'pageinfo: {len(titles)} titles, present {present}'
+          '（11-24 冻结账 295；12-03 新账 296——差 24 条是目录用旧名 link、'
+          '页已重定向到规范名，见 tang300-ws-aliases-2026-12-03.json。不是则目录 link '
+          '取法又变了，先核对再抓正文）')
 
 
 def do_verify():
@@ -198,5 +201,6 @@ def do_verify():
 
 if __name__ == '__main__':
     step = sys.argv[1] if len(sys.argv) > 1 else '--verify'
-    {'--tj': do_tj, '--hist': do_hist, '--ws-index': do_ws_index,
-     '--verify': do_verify}.get(step, lambda: print(__doc__.split('用法')[1]))()
+    {'--tj': do_tj, '--hist': do_hist, '--ws-index': do_ws_index, '--verify': do_verify,
+     '--ledger': lambda: subprocess.run(['python3', '-I', str(pathlib.Path(__file__).parent / 'snapshot_ledger.py')])} \
+        .get(step, lambda: print(__doc__.split('用法')[1]))()
