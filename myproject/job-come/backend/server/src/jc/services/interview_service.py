@@ -353,10 +353,14 @@ class InterviewService:
         """
         session = await self._owned_mock_session(session_id, actor=actor)
         if session.status == MockSessionStatus.ACTIVE:
-            from jc.services.mock_guard_service import end
+            from jc.services.mock_guard_service import end, register_asked_from_attempts
 
             scope = RunScope(db=self._db, user_id=actor.user_id, profile_id=session.profile_id,
                              mock_session_id=session_id)
+            # The page answered question by question without an interviewer's ledger; the
+            # guard writes it from those answers before closing, or the close would report an
+            # interview that never started and no report would run.
+            await register_asked_from_attempts(scope, mock_session_id=session_id)
             await end(scope, mock_session_id=session_id, reason="user_ended")
             await self._db.refresh(session)
         return await self._to_mock_response(session)

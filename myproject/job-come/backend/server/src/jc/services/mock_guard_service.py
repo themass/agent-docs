@@ -168,6 +168,39 @@ async def current_session(scope: RunScope, mock_session_id: str) -> MockSession:
     return await _owned_session(scope, mock_session_id)
 
 
+async def register_asked_from_attempts(scope: RunScope, *, mock_session_id: str) -> int:
+    """Write the ledger for a practice session the page answered question by question.
+
+    The page saves answers with `POST /coach/questions/{id}/attempts`, which never goes through
+    `ask`, so `asked` stays empty even though the interview took place: `_close` would report an
+    interview that ended before its first question, and no report would ever run. A question
+    drawn at the start and never answered was never put, so only questions with an answer in
+    this session are registered, in draw order, as main turns. Idempotent: once the guard's
+    own ledger exists (an agent-driven interview, or a second press of the button) nothing is
+    rewritten. Returns how many turns were registered.
+    """
+    session = await _owned_session(scope, mock_session_id)
+    state = _state(session)
+    if state["asked"]:
+        return 0
+    store = InterviewStore(scope.db)
+    registered = 0
+    for question_id in session.question_ids or []:
+        if await store.get_latest_attempt_in_session(question_id, session.id) is None:
+            continue
+        state["asked"].append({
+            "question_id": question_id,
+            "kind": "main",
+            "parent_question_id": None,
+            "experience": None,
+        })
+        registered += 1
+    if registered:
+        session.coverage = state
+        await scope.db.commit()
+    return registered
+
+
 async def must_have_of(scope: RunScope, session: MockSession) -> list[str]:
     if not session.job_id:
         return []

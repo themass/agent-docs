@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 import jc.models  # noqa: F401
 from jc.authz.scope import RunScope
 from jc.db.base import Base
+from jc.models.enums import MAX_REPORT_RUNS
 from jc.models.interview import InterviewQuestion, MockSession
 from jc.models.job import Job
 from jc.models.profile import Profile
@@ -295,3 +296,69 @@ async def test_a_skipped_question_still_counts_toward_the_main_limit(db):
     async with db() as s:
         plan = await guard.plan(_scope(s), mock_session_id="ms1")
     assert plan["asked_main"] == 5 and plan["remaining_main"] == 0
+
+
+# --- register_asked_from_attempts: the REST practice path ---------------------
+# The page saves answers with POST /coach/questions/{id}/attempts, which never calls `ask`,
+# so `asked` stays empty and the close reports "ended before the first question" for an
+# interview that did take place. Fixed 2026-12-03.
+
+async def _draw(db, qids: list[str]) -> None:
+    """Stand in for create_mock_session's bank draw: questions on the session, no `asked`."""
+    async with db() as s:
+        session = await s.get(MockSession, "ms1")
+        session.question_ids = list(qids)
+        session.bank_draw_count = len(qids)
+        await s.commit()
+
+
+async def _answer(db, qid: str) -> None:
+    from jc.services.answer_attempt_service import save_answer_attempt
+
+    async with db() as s:
+        await save_answer_attempt(_scope(s), question_id=qid, user_answer=f"{qid} 的回答",
+                                  mock_session_id="ms1")
+
+
+@pytest.mark.asyncio
+async def test_answered_drawn_questions_are_registered_and_the_close_queues_a_report(db):
+    await _draw(db, ["q1", "q3"])
+    await _answer(db, "q1")
+    await _answer(db, "q3")
+    async with db() as s:
+        assert await guard.register_asked_from_attempts(_scope(s), mock_session_id="ms1") == 2
+    session = await _session(db)
+    assert [a["question_id"] for a in session.coverage["asked"]] == ["q1", "q3"]
+    assert all(a["kind"] == "main" and a["parent_question_id"] is None
+               for a in session.coverage["asked"]), "the entry shape matches guard.ask"
+    async with db() as s:
+        plan = await guard.plan(_scope(s), mock_session_id="ms1")
+    assert plan["asked_main"] == 2, "the page's progress bar sees the practice run too"
+    async with db() as s:
+        out = await guard.end(_scope(s), mock_session_id="ms1", reason="user_ended")
+    assert out["accepted"] is True
+    assert (await _session(db)).report_status == "queued"
+
+
+@pytest.mark.asyncio
+async def test_registration_skips_unanswered_questions_and_is_idempotent(db):
+    await _draw(db, ["q1", "q3", "q4"])
+    await _answer(db, "q3")
+    async with db() as s:
+        assert await guard.register_asked_from_attempts(_scope(s), mock_session_id="ms1") == 1
+    async with db() as s:
+        assert await guard.register_asked_from_attempts(_scope(s), mock_session_id="ms1") == 0, \
+            "the guard's own ledger is never rewritten"
+    session = await _session(db)
+    assert [a["question_id"] for a in session.coverage["asked"]] == ["q3"]
+
+
+@pytest.mark.asyncio
+async def test_a_practice_session_without_answers_stays_an_empty_interview(db):
+    await _draw(db, ["q1", "q3"])
+    async with db() as s:
+        assert await guard.register_asked_from_attempts(_scope(s), mock_session_id="ms1") == 0
+    async with db() as s:
+        await guard.end(_scope(s), mock_session_id="ms1", reason="user_ended")
+    session = await _session(db)
+    assert session.report_status == "failed" and session.report_attempts == MAX_REPORT_RUNS
