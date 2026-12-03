@@ -19,6 +19,9 @@ const emit = defineEmits<{ back: [] }>()
 const s = props.store.state
 
 const groups = computed(() => campaignGroups(CAMPAIGN_LEVELS, s.campaign?.levels ?? []))
+const clearedCount = computed(() =>
+  groups.value.reduce((n, g) => n + g.items.filter(i => i.state === 'cleared').length, 0),
+)
 
 onMounted(() => props.socket.send({ type: 'campaignStateRequest' }))
 
@@ -35,24 +38,49 @@ function startLevel(seq: number) {
       <span class="spacer" aria-hidden="true" />
     </header>
 
+    <div class="brief card">
+      <span class="badge" aria-hidden="true">✈</span>
+      <span class="brief-text">
+        <strong>飞行训练</strong>
+        <small class="muted">逐关挑战，成为王牌飞行员</small>
+      </span>
+      <span class="brief-count">{{ clearedCount }}/{{ CAMPAIGN_LEVELS.length }}</span>
+    </div>
+
     <div v-for="g in groups" :key="g.chapter" class="chapter">
-      <h2 class="chapter-title muted">第 {{ g.chapter }} 章</h2>
+      <h2 class="chapter-title">
+        第 {{ g.chapter }} 章
+        <span class="chapter-track" aria-hidden="true">
+          <span
+            class="chapter-fill"
+            :style="{ width: `${(g.items.filter(i => i.state === 'cleared').length / g.items.length) * 100}%` }"
+          />
+        </span>
+        <span class="chapter-count muted">{{ g.items.filter(i => i.state === 'cleared').length }}/{{ g.items.length }}</span>
+      </h2>
+      <!-- 关卡航路：编号节点 + 连线（上一关已通=实线航迹）；与 Flutter 端同一视觉语言 -->
       <div class="levels">
-        <button
-          v-for="item in g.items"
-          :key="item.level.seq"
-          type="button"
-          class="level"
-          :class="item.state"
-          :disabled="item.state === 'locked'"
-          :aria-label="`${item.level.label} · ${{ locked: '锁定', available: '可打', cleared: '已通关' }[item.state]}`"
-          @click="startLevel(item.level.seq)"
-        >
-          <span class="lv-name">{{ item.level.label }}</span>
-          <span class="lv-mark" aria-hidden="true">
-            {{ item.state === 'cleared' ? '✓' : item.state === 'locked' ? '🔒' : '▶' }}
-          </span>
-        </button>
+        <template v-for="(item, i) in g.items" :key="item.level.seq">
+          <button
+            type="button"
+            class="level"
+            :class="item.state"
+            :disabled="item.state === 'locked'"
+            :aria-label="`${item.level.label} · ${{ locked: '锁定', available: '可打', cleared: '已通关' }[item.state]}`"
+            @click="startLevel(item.level.seq)"
+          >
+            <span class="lv-num">{{ item.level.seq }}</span>
+            <span class="lv-mark" aria-hidden="true">
+              {{ item.state === 'cleared' ? '✓' : item.state === 'locked' ? '🔒' : '▶' }}
+            </span>
+          </button>
+          <span
+            v-if="i !== g.items.length - 1"
+            class="route"
+            :class="{ flown: item.state === 'cleared' }"
+            aria-hidden="true"
+          />
+        </template>
       </div>
     </div>
 
@@ -93,58 +121,163 @@ function startLevel(seq: number) {
   cursor: pointer;
 }
 
-.chapter-title {
-  margin: 0 0 var(--pd-space-2);
-  font-size: 13px;
+.brief {
+  display: flex;
+  align-items: center;
+  gap: var(--pd-space-3);
 }
 
-.levels {
+.brief .badge {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: var(--pd-space-2);
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--pd-sea-top);
+  border: 2px solid var(--pd-accent);
+  color: var(--pd-accent);
+  font-size: 20px;
+}
+
+.brief-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.brief-count {
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--pd-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.chapter-title {
+  display: flex;
+  align-items: center;
+  gap: var(--pd-space-3);
+  margin: 0 0 var(--pd-space-2);
+  font-size: 15px;
+  font-family: var(--font-display);
+}
+
+.chapter-track {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--pd-radius-chip);
+  background: var(--pd-raised);
+  overflow: hidden;
+}
+
+.chapter-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--pd-radius-chip);
+  background: linear-gradient(90deg, var(--pd-hit), var(--pd-accent));
+}
+
+.chapter-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 关卡航路：节点一字排开，节点间画线段（与 Flutter campaign_screen 同语义） */
+.levels {
+  display: flex;
+  align-items: center;
 }
 
 .level {
-  aspect-ratio: 1;
+  position: relative;
+  width: 52px;
+  height: 52px;
+  flex: none;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  border: 1px solid var(--pd-grid-line);
-  border-radius: var(--pd-radius-btn);
-  background: var(--pd-card);
-  color: var(--pd-ink);
+  border-radius: 50%;
+  border: 2px solid var(--pd-stroke);
+  background: var(--pd-raised);
+  color: var(--pd-ink-soft);
   font: inherit;
-  box-shadow: var(--pd-ring);
   cursor: pointer;
-  transition: transform 80ms ease, background-color 120ms ease;
+  transition: transform 80ms ease;
 }
 
 .level:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.94);
 }
 
-.level .lv-name {
-  font-size: 11px;
+.level .lv-num {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .level .lv-mark {
-  font-size: 15px;
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1;
+  background: var(--pd-card);
+  border: 1px solid var(--pd-stroke);
+  color: var(--pd-ink-soft);
 }
 
 .level.available {
-  border-color: var(--pd-accent);
-  color: var(--pd-accent);
+  width: 64px;
+  height: 64px;
+  background: var(--pd-action);
+  border-color: var(--pd-action-deep);
+  color: var(--pd-on-action);
+  box-shadow: 0 0 14px rgb(245 166 35 / 0.35);
+}
+
+.level.available .lv-num {
+  font-size: 24px;
+}
+
+.level.available .lv-mark {
+  background: var(--pd-on-action);
+  border-color: var(--pd-on-action);
+  color: var(--pd-gold);
 }
 
 .level.cleared {
-  color: var(--pd-ok);
+  background: var(--pd-ok);
+  border-color: #185c40;
+  color: #ffffff;
+}
+
+.level.cleared .lv-mark {
+  background: #185c40;
+  border-color: #185c40;
+  color: var(--pd-gold);
 }
 
 .level.locked {
-  opacity: 0.4;
+  opacity: 0.6;
   cursor: default;
+}
+
+/* 节点间航线段：上一关已通=实线（航迹已飞通），否则虚线 */
+.route {
+  flex: 1;
+  height: 3px;
+  min-width: 8px;
+  background-image: linear-gradient(90deg, var(--pd-stroke) 50%, transparent 50%);
+  background-size: 10px 3px;
+}
+
+.route.flown {
+  background-image: none;
+  background-color: var(--pd-accent);
 }
 </style>

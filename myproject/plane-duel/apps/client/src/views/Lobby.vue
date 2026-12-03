@@ -12,6 +12,7 @@ import { getVpnToken, saveNickname } from '../net/socket'
 import { fetchCheckin, postCheckin } from '../net/http'
 import RankCard from '../components/RankCard.vue'
 import CoinBar from '../components/CoinBar.vue'
+import ZoneThumb from '../components/ZoneThumb.vue'
 import { fx } from '../fx/fx'
 
 const props = defineProps<{ store: GameStore; socket: SocketHandle }>()
@@ -166,6 +167,8 @@ const LAST_TITLE = ZONES.find(z => z.capacity === lastCapacity.value)?.title ?? 
         class="zone-card"
         @click="enterZone(z.capacity)"
       >
+        <!-- 微型棋盘预览：装饰用（标准棋盘底，机位标记 = 对手数），参数在专区页选档位时给全 -->
+        <ZoneThumb :size="10" :planes="z.capacity - 1" />
         <span class="zone-title">{{ z.title }}</span>
         <span class="zone-sub muted">{{ z.sub }}</span>
         <span class="zone-go" aria-hidden="true">›</span>
