@@ -7,7 +7,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '../../api/client';
-import { activateProfile, getProfile, listProfiles, uploadResume, type Profile, type ProfileListItem } from '../../api/profileApi';
+import { getProfile, listProfiles, uploadResume, type Profile, type ProfileListItem } from '../../api/profileApi';
+import { ProfileDetailSections } from '../../components/ProfileSections';
 import { useAuth } from '../../auth/AuthProvider';
 import { rememberProfileName } from '../../auth/sessionCache';
 import { theme } from '../../theme';
@@ -25,7 +26,6 @@ export default function ProfileRoute() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [switchingId, setSwitchingId] = useState<string | null>(null);
 
   const refreshProfiles = useCallback(async () => {
     const result = await listProfiles();
@@ -92,29 +92,6 @@ export default function ProfileRoute() {
     } finally { setBusy(false); }
   }
 
-  async function selectProfile(id: string) {
-    if (busy || id === activeProfileId) return;
-    setError(null);
-    // Feedback first: the activate call takes seconds on this network, and without it the
-    // list looks dead. The row marked switching is the answer to the tap.
-    setSwitchingId(id);
-    await Haptics.selectionAsync();
-    setBusy(true);
-    try {
-      // activate returns the whole profile, so no follow-up getProfile round trip.
-      const selected = await activateProfile(id);
-      setProfile(selected);
-      setActiveProfileId(id);
-      setProfiles((current) => current.map((item) => ({ ...item, is_active: item.id === id })));
-      setSwitchingId(null);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (cause) {
-      setSwitchingId(null);
-      setError(cause instanceof Error ? cause.message : '切换档案失败。');
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    } finally { setBusy(false); }
-  }
-
   const source = profile?.sources?.[0];
   const parseState = source?.parse_status?.toLowerCase();
   return <SafeAreaView style={styles.safe} edges={['top']}><ScrollView contentContainerStyle={styles.content}>
@@ -133,17 +110,22 @@ export default function ProfileRoute() {
       </View>
       <Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{busy ? '正在上传…' : '上传另一份简历'}</Text></Pressable>
       <View style={styles.actions}>
-        <ActionTile icon="create-outline" label="修改档案" note="联系方式与个人概述" onPress={() => router.push({ pathname: '/resume/edit', params: { id: profile.id } })} />
-        <ActionTile icon="sparkles-outline" label="优化并下载" note="生成拔高稿 · PDF / Word" onPress={() => router.push({ pathname: '/resume/elevate', params: { id: profile.id } })} />
-        <ActionTile icon="chatbubbles-outline" label="简历教练" note="对话式补充与改写" onPress={() => router.push({ pathname: '/coach-chat', params: { roleId: 'resume-coach' } })} />
+        <ActionTile icon="create-outline" label="修改档案" note="联系方式·经历·技能" onPress={() => router.push({ pathname: '/resume/edit', params: { id: profile.id } })} />
+        <ActionTile icon="sparkles-outline" label="优化并下载" note="拔高稿 · PDF / Word" onPress={() => router.push({ pathname: '/resume/elevate', params: { id: profile.id } })} />
+        <ActionTile icon="chatbubbles-outline" label="简历教练" note="对话式补充与改写" onPress={() => router.push({ pathname: '/coach-chat', params: { roleId: 'resume-coach', profileId: profile.id } })} />
       </View>
-      {profiles.length > 1 ? <View style={styles.otherProfiles}><Text style={styles.sectionTitle}>其他档案</Text>{profiles.filter((item) => item.id !== activeProfileId).map((item) => {
-          const switching = switchingId === item.id;
-          return <Pressable key={item.id} accessibilityRole="button" disabled={busy} onPress={() => void selectProfile(item.id)} style={({ pressed }) => [styles.profileRow, pressed && styles.profileRowPressed, switching && styles.profileRowSwitching]}>
-            <View style={styles.profileRowCopy}><Text style={styles.profileRowTitle}>{item.contact_name || '未命名档案'}</Text><Text style={styles.profileRowMeta}>{switching ? '正在切换…' : `更新于 ${item.updated_at.slice(0, 10)}`}</Text></View>
-            {switching ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.chevron}>›</Text>}
-          </Pressable>;
-        })}</View> : null}
+      {/* The full resume content, not a summary of it. Everything the parser confirmed for this
+          profile shows here, so the page answers "did it capture my career" directly. */}
+      <ProfileDetailSections payload={profile.payload} />
+      {profiles.length > 1 ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/profile/list')} style={({ pressed }) => [styles.listEntry, pressed && styles.listEntryPressed]}>
+          <View style={styles.listEntryCopy}>
+            <Text style={styles.listEntryTitle}>其他 {profiles.length - 1} 份档案</Text>
+            <Text style={styles.listEntryNote}>查看并切换使用的档案</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+        </Pressable>
+      ) : null}
     </> : null}
   </ScrollView></SafeAreaView>;
 }
@@ -178,5 +160,10 @@ const styles = StyleSheet.create({
   tilePressed: { opacity: 0.7, borderColor: theme.colors.primary },
   tileLabel: { color: theme.colors.ink, fontSize: 13, fontWeight: '700' },
   tileNote: { color: theme.colors.muted, fontSize: 10, lineHeight: 14 },
-  secondaryButton: { minHeight: 49, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.primary, borderRadius: 13, marginTop: 12 }, secondaryButtonText: { color: theme.colors.primary, fontSize: 13, fontWeight: '700' }, otherProfiles: { marginTop: 25 }, sectionTitle: { color: theme.colors.ink, fontSize: 16, fontWeight: '700', marginBottom: 9 }, profileRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, borderRadius: 13, paddingHorizontal: 15, paddingVertical: 13, marginBottom: 8 }, profileRowPressed: { opacity: 0.7 }, profileRowSwitching: { borderColor: theme.colors.primary, backgroundColor: theme.colors.primarySoft }, profileRowCopy: { flex: 1, marginRight: 10 }, profileRowTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '600' }, profileRowMeta: { color: theme.colors.muted, fontSize: 11, marginTop: 4 }, chevron: { color: theme.colors.muted, fontSize: 22 }, loading: { alignItems: 'center', gap: 11, paddingVertical: 55 }, errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+  secondaryButton: { minHeight: 49, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.primary, borderRadius: 13, marginTop: 12 }, secondaryButtonText: { color: theme.colors.primary, fontSize: 13, fontWeight: '700' },
+  listEntry: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface, borderRadius: 13, paddingHorizontal: 15, paddingVertical: 14, marginTop: 12 },
+  listEntryPressed: { opacity: 0.7 },
+  listEntryCopy: { flex: 1, marginRight: 10 },
+  listEntryTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '600' },
+  listEntryNote: { color: theme.colors.muted, fontSize: 11, marginTop: 4 }, loading: { alignItems: 'center', gap: 11, paddingVertical: 55 }, errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
 });
