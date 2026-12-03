@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -29,11 +31,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // 本地 key.properties（android/.gitignore 已忽略；keystore 本体在仓库外
+        // ~/plane-duel-release/，凭据见 KEYSTORE.txt，2026-12-03）。
+        val f = rootProject.file("key.properties")
+        if (f.exists()) {
+            create("release") {
+                val p = Properties().apply { f.inputStream().use { load(it) } }
+                storeFile = file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // 有 key.properties 走正式签名；否则回退 debug（flutter run --release 可用）
+            signingConfig = if (signingConfigs.findByName("release") != null)
+                signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 }
