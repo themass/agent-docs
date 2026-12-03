@@ -148,14 +148,19 @@ class _CoinsScreenState extends State<CoinsScreen> {
         padding: const EdgeInsets.only(bottom: pdSpace2),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: pdBody)),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(pdRadiusChip),
-              child: LinearProgressIndicator(
-                value: max == 0 ? 0 : (used / max).clamp(0.0, 1.0),
-                backgroundColor: pdBgRaised,
-                color: used >= max ? pdKill : pdAccent,
-                minHeight: 6,
+            Text(label, style: pdBody),
+            const SizedBox(width: pdSpace2),
+            // 进度条是弹性元素：裸 Row 里无界宽度会让 LinearProgressIndicator(CustomPaint)
+            // 抛 infinite-width 断言——下发 daily 时真机直接崩（2026-12-03 golden 渲染发现）。
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(pdRadiusChip),
+                child: LinearProgressIndicator(
+                  value: max == 0 ? 0 : (used / max).clamp(0.0, 1.0),
+                  backgroundColor: pdBgRaised,
+                  color: used >= max ? pdKill : pdAccent,
+                  minHeight: 6,
+                ),
               ),
             ),
             const SizedBox(width: pdSpace3),

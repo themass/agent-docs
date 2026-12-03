@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plane_duel/app_state.dart';
 import 'package:plane_duel/main.dart';
 import 'package:plane_duel/net/auth.dart';
+import 'package:plane_duel/net/store.dart';
 import 'package:plane_duel/rules/campaign.dart';
+import 'package:plane_duel/screens/coins_screen.dart';
 import 'package:plane_duel/screens/lobby_screen.dart';
 
 /// 离线 AuthClient：不触网、不碰 secure storage。
@@ -90,6 +92,34 @@ void main() {
     expect(find.textContaining('打卡'), findsNothing);
     await tester.dragUntilVisible(find.text('闯关'), find.byType(ListView), const Offset(0, -120));
     expect(find.text('闯关'), findsOneWidget);
+  });
+
+  // 回归：服务端下发 daily（运营层每日配额）时金币页必须能渲染——
+  // _quotaRow 的 LinearProgressIndicator 若不包 Expanded，裸 Row 下 CustomPaint
+  // 拿到无限宽约束抛断言崩溃（2026-12-03 golden 渲染发现，已修）。
+  testWidgets('金币页：下发 daily 配额时渲染四条 quotaRow 不崩', (tester) async {
+    final app = AppState(auth: FakeAuth());
+    app.store.apply({'type': 'ready', 'playerId': 'me', 'token': '', 'nickname': '海鸥'});
+    final s = app.store.state;
+    s.coins = 128;
+    s.coinLedger = CoinLedger(
+      balance: 128,
+      entries: [
+        {'reason': 'login', 'delta': 50, 'at': 1733000000000},
+        {'reason': 'ticket-fee', 'delta': -5, 'at': 1733001000000},
+      ],
+      daily: {'day': '2026-12-03', 'loginDone': true, 'gameGrants': 3, 'ticketPlays': 1, 'adGrants': 2, 'netGain': 60},
+      at: 1733002000000,
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SafeArea(child: CoinsScreen(app: app))),
+    ));
+    await tester.pumpAndSettle();
+    // 四条 quotaRow 的用量/上限文本都在 → daily 真正下发并渲染
+    expect(find.text('3/20'), findsOneWidget); // 对局奖励 gameGrants
+    expect(find.text('1/20'), findsOneWidget); // 门票局 ticketPlays
+    expect(find.text('2/5'), findsOneWidget); // 广告奖励 adGrants
+    expect(find.text('60/500'), findsOneWidget); // 当日净收益上限 netGain
   });
 
   test('对局流分段：waiting/place/duel/result/closed', () {
