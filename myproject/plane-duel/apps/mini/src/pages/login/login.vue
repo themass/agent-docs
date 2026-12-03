@@ -15,6 +15,8 @@ import { onLoad } from '@dcloudio/uni-app'
 import { wxLogin, login, wxbind } from '../../net/api-mp'
 import { getItem } from '../../net/storage-mp'
 import { VPN_TOKEN_KEY } from '../../config'
+import { t } from '../../i18n/locale'
+import LangButton from '../../components/LangButton.vue'
 
 const name = ref('')
 const pwd = ref('')
@@ -35,8 +37,8 @@ onLoad(() => {
 function getWxCode(): Promise<string> {
   return new Promise((resolve, reject) => {
     uni.login({
-      success: (r) => (r.code ? resolve(r.code) : reject(new Error(r.errMsg || '微信授权失败'))),
-      fail: (e) => reject(new Error(e.errMsg || '微信授权失败')),
+      success: (r) => (r.code ? resolve(r.code) : reject(new Error(r.errMsg || 'login.wxAuthFail'))),
+      fail: (e) => reject(new Error(e.errMsg || 'login.wxAuthFail')),
     })
   })
 }
@@ -51,7 +53,7 @@ async function oneTap() {
     toLobby()
   } catch (e) {
     // 一键失败（后端未起/微信侧拒绝）：透出文案并展开兜底表单
-    error.value = e instanceof Error ? e.message : '登录失败，请稍后再试'
+    error.value = e instanceof Error ? t(e.message) : t('login.fail')
     showFallback.value = true
   } finally {
     busy.value = false
@@ -61,7 +63,7 @@ async function oneTap() {
 async function fallback() {
   if (busy.value) return
   if (!name.value || !pwd.value) {
-    error.value = '请输入账号和密码'
+    error.value = t('login.fillAccount')
     return
   }
   busy.value = true
@@ -72,11 +74,11 @@ async function fallback() {
     try {
       await wxbind(r.token, await getWxCode())
     } catch (e) {
-      uni.showToast({ title: e instanceof Error ? e.message : '微信绑定失败', icon: 'none' })
+      uni.showToast({ title: e instanceof Error ? t(e.message) : t('login.wxBindFail'), icon: 'none' })
     }
     toLobby()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '登录失败'
+    error.value = e instanceof Error ? t(e.message) : t('login.fail')
   } finally {
     busy.value = false
   }
@@ -85,22 +87,25 @@ async function fallback() {
 
 <template>
   <view class="gate">
+    <view class="lang-slot">
+      <LangButton />
+    </view>
     <view class="brand">
-      <text class="title">飞机对决</text>
-      <text class="sub muted">海军航空兵战术对决</text>
+      <text class="title">{{ t('app.name') }}</text>
+      <text class="sub muted">{{ t('app.taglineMini') }}</text>
     </view>
 
-    <button class="btn primary" :disabled="busy" @click="oneTap">微信一键登录</button>
+    <button class="btn primary" :disabled="busy" @click="oneTap">{{ t('login.wxOneTap') }}</button>
 
     <view v-if="showFallback" class="fallback">
-      <text class="divider muted">或用账号登录并绑定微信</text>
-      <input v-model="name" class="field-input" placeholder="账号" :disabled="busy" />
-      <input v-model="pwd" class="field-input" password placeholder="密码" :disabled="busy" />
-      <button class="btn ghost" :disabled="busy" @click="fallback">登录并绑定微信</button>
+      <text class="divider muted">{{ t('login.orAccountBind') }}</text>
+      <input v-model="name" class="field-input" :placeholder="t('login.account')" :disabled="busy" />
+      <input v-model="pwd" class="field-input" password :placeholder="t('login.password')" :disabled="busy" />
+      <button class="btn ghost" :disabled="busy" @click="fallback">{{ t('login.loginAndBind') }}</button>
     </view>
 
     <text v-if="error" class="err">{{ error }}</text>
-    <text class="hint muted">登录后账号与微信互通；档案页可随时绑定。</text>
+    <text class="hint muted">{{ t('login.wxBindHint') }}</text>
   </view>
 </template>
 
@@ -113,6 +118,10 @@ async function fallback() {
   display: flex;
   flex-direction: column;
   gap: $pd-space-3;
+}
+.lang-slot {
+  display: flex;
+  justify-content: flex-end;
 }
 .brand {
   display: flex;

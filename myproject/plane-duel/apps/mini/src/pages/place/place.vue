@@ -11,6 +11,7 @@ import { ensureSession } from '../../net/session'
 import { buildBoardCells } from '../../board-model'
 import { togglePlane } from '../../place-model'
 import { useRouteGuard } from '../../use-route-guard'
+import { t } from '../../i18n/locale'
 
 const { store, socket } = ensureSession()
 const s = store.state
@@ -42,9 +43,9 @@ const full = computed(() => heads.value.length >= rules.value.planeCount)
 const paused = computed(() => game.value?.phase === 'paused')
 
 const ERRORS = {
-  edge: '机头不能放在边缘一圈，飞机要完整落在海域内',
-  overlap: '飞机不能重叠',
-  full: '已放满了，点已有的飞机可以移除',
+  edge: 'place.headEdgeRule',
+  overlap: 'place.overlap',
+  full: 'place.tapToRemove',
 } as const
 
 function place(cell: Cell) {
@@ -61,9 +62,9 @@ function submit() {
 }
 
 const hintText = computed(() => {
-  if (accepted.value) return '已就绪，等待其他玩家…'
-  if (full.value) return '点「就绪」提交摆放；点机身可移除重摆'
-  return `点一格放机头（${heads.value.length}/${rules.value.planeCount}）`
+  if (accepted.value) return t('common.readyWait')
+  if (full.value) return t('place.howto')
+  return t('place.tapToPlace', { used: heads.value.length, total: rules.value.planeCount })
 })
 
 // 倒计时走表
@@ -91,13 +92,13 @@ function leave() {
   <view class="place">
     <view class="bar">
       <view class="col">
-        <text class="label">房间号</text>
+        <text class="label">{{ t('lobby.roomCode') }}</text>
         <text class="code">{{ s.table?.roomCode }}</text>
       </view>
       <view class="col right">
-        <text class="label">摆放剩余</text>
+        <text class="label">{{ t('place.placingLabel') }}</text>
         <text v-if="!paused" class="count" :class="{ warn: remain <= 5 }">{{ remain }}s</text>
-        <text v-else class="muted">已暂停</text>
+        <text v-else class="muted">{{ t('place.paused') }}</text>
       </view>
     </view>
 
@@ -116,10 +117,10 @@ function leave() {
 
     <text class="hint" :class="{ ok: accepted }">{{ hintText }}</text>
 
-    <button class="btn primary" :disabled="!full || accepted" @tap="submit">就绪</button>
-    <button class="btn ghost" @tap="leave">离开</button>
+    <button class="btn primary" :disabled="!full || accepted" @tap="submit">{{ t('place.ready') }}</button>
+    <button class="btn ghost" @tap="leave">{{ t('common.leaveRoom') }}</button>
 
-    <view v-if="s.error" class="toast">{{ s.error }}</view>
+    <view v-if="s.error" class="toast">{{ t(s.error) }}</view>
   </view>
 </template>
 

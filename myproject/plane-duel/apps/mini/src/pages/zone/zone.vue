@@ -6,13 +6,14 @@
  */
 import { computed, ref } from 'vue'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
-import { PRESETS, PRESET_LABELS, serverClock, venueFee, type Capacity, type PresetId, type TicketId, type VenueView } from '@plane-duel/shared'
+import { PRESETS, serverClock, venueFee, type Capacity, type PresetId, type TicketId, type VenueView } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
 import { fetchVenues } from '../../net/api-mp'
 import { getVpnToken } from '../../net/socket-mp'
 import { botFillText, roomListRows } from '../../lobby-model'
 import { practiceRequest, ruleSummary } from '../../rule-editor-model'
 import { useRouteGuard } from '../../use-route-guard'
+import { t } from '../../i18n/locale'
 
 const capacity = ref<Capacity>(2)
 // onLoad 先于守卫的 onLoad 注册：?c= 落地后守卫才不会误跳
@@ -27,8 +28,8 @@ useRouteGuard('zone', capacity)
 
 const PRESET_IDS = Object.keys(PRESETS) as PresetId[]
 const TICKET_IDS = ['free', 'standard', 'advanced'] as const
-const TICKET_LABELS: Record<TicketId, string> = { free: '免费场', standard: '标准场', advanced: '高级场' }
-const capacityText = computed(() => (capacity.value === 2 ? '2 人对决' : `${capacity.value} 人混战`))
+const ticketLabel = (id: TicketId) => t(`ticket.${id}`)
+const capacityText = computed(() => (capacity.value === 2 ? t('lobby.zone2') : t(`lobby.zone${capacity.value}`)))
 
 // 门票价目表数据驱动（ops spec §5.2）：GET /venues 成功则按行取值，
 // 失败/旧 jar 保持 null → venueFee 回退常量（渲染与旧版逐字一致）。
@@ -95,7 +96,7 @@ function joinListed(tableId: string) {
 
 function joinRoom(code: string) {
   if (!/^\d{6}$/.test(code)) {
-    s.error = '请输入 6 位数字房间号'
+    s.error = 'lobby.roomCodeRule'
     return
   }
   socket.send({ type: 'joinRoom', roomCode: code })
@@ -137,27 +138,27 @@ function goBack() {
         :class="{ on: ticket === id, off: !canAfford(id) }"
         @tap="pickTicket(id)"
       >
-        <text class="ticket-name">{{ TICKET_LABELS[id] }}</text>
-        <text class="ticket-price" :class="{ free: id === 'free' }">{{ id === 'free' ? '0' : `${priceOf(id)?.fee ?? 0} 币` }}</text>
-        <text v-if="id !== 'free'" class="ticket-sub muted">胜者 +{{ priceOf(id)?.reward ?? 0 }}</text>
-        <text v-else class="ticket-sub muted">随时可退</text>
+        <text class="ticket-name">{{ ticketLabel(id) }}</text>
+        <text class="ticket-price" :class="{ free: id === 'free' }">{{ id === 'free' ? '0' : t('ticket.cost', { fee: priceOf(id)?.fee ?? 0 }) }}</text>
+        <text v-if="id !== 'free'" class="ticket-sub muted">{{ t('ticket.reward', { reward: priceOf(id)?.reward ?? 0 }) }}</text>
+        <text v-else class="ticket-sub muted">{{ t('zone.anytimeQuit') }}</text>
       </view>
     </view>
 
     <view v-if="myQueue" class="card searching">
       <!-- 雷达扫描（CSS 版，§6.4；小程序 WXSS animation 同款旋转） -->
-      <view class="radar" aria-label="正在匹配">
+      <view class="radar" :aria-label="t('zone.matching')">
         <view class="ring r1" />
         <view class="ring r2" />
         <view class="sweep" />
       </view>
       <view class="queue-line">
-        排队中 <text class="strong">{{ myQueue.waiting }}/{{ capacity }}</text>
-        <text class="muted"> · {{ PRESET_LABELS[myQueue.preset] }}</text>
-        <text v-if="myQueue.ticket && myQueue.ticket !== 'free'" class="muted"> · {{ TICKET_LABELS[myQueue.ticket] }}</text>
+        {{ t('zone.queuing') }} <text class="strong">{{ myQueue.waiting }}/{{ capacity }}</text>
+        <text class="muted"> · {{ t(`preset.${myQueue.preset}`) }}</text>
+        <text v-if="myQueue.ticket && myQueue.ticket !== 'free'" class="muted"> · {{ ticketLabel(myQueue.ticket) }}</text>
       </view>
       <text v-if="fillText" class="fill">{{ fillText }}</text>
-      <button class="btn ghost" @tap="queueLeave">取消排队</button>
+      <button class="btn ghost" @tap="queueLeave">{{ t('zone.cancelQueue') }}</button>
     </view>
 
     <view class="presets">
@@ -168,23 +169,23 @@ function goBack() {
         :class="{ on: myQueue?.preset === id }"
         @tap="queueJoin(id)"
       >
-        <text class="preset-name">{{ PRESET_LABELS[id] }}</text>
+        <text class="preset-name">{{ t(`preset.${id}`) }}</text>
         <text class="preset-rules muted">{{ ruleSummary(PRESETS[id]) }}</text>
       </view>
     </view>
 
     <view class="card">
-      <text class="h2">人机练习 <text class="muted small">练习 · 不计段位</text></text>
-      <text class="muted small">缺的座位由电脑补上，随时可退出。</text>
+      <text class="h2">{{ t('zone.practiceTitle') }} <text class="muted small">{{ t('waiting.practice') }}</text></text>
+      <text class="muted small">{{ t('zone.botFill') }}</text>
       <view class="chips">
-        <view v-for="id in PRESET_IDS" :key="id" class="chip" @tap="createPractice(id)">{{ PRESET_LABELS[id] }}</view>
+        <view v-for="id in PRESET_IDS" :key="id" class="chip" @tap="createPractice(id)">{{ t(`preset.${id}`) }}</view>
       </view>
     </view>
 
     <view class="card">
-      <text class="h2">公开房间</text>
-      <text v-if="roomEntries === null" class="muted small">正在加载房间列表…</text>
-      <text v-else-if="roomEntries.length === 0" class="muted small">这个专区暂时没有公开房间。</text>
+      <text class="h2">{{ t('zone.publicRoom') }}</text>
+      <text v-if="roomEntries === null" class="muted small">{{ t('roomList.loading') }}</text>
+      <text v-else-if="roomEntries.length === 0" class="muted small">{{ t('zone.noPublicHere') }}</text>
       <view v-for="e in roomEntries" :key="e.tableId" class="room" :class="{ full: e.full }">
         <view class="room-main" @tap="joinRoomEntry(e)">
           <text class="room-title">{{ e.title }}</text>
@@ -195,19 +196,19 @@ function goBack() {
     </view>
 
     <view class="card">
-      <text class="h2">好友房</text>
-      <text class="muted small">人满且全员准备才开局。规则按标准档。</text>
+      <text class="h2">{{ t('lobby.friends') }}</text>
+      <text class="muted small">{{ t('zone.friendNote') }}</text>
       <view class="row">
-        <button class="btn" @tap="createRoom(true)">创建 · 公开</button>
-        <button class="btn" @tap="createRoom(false)">创建 · 私密</button>
+        <button class="btn" @tap="createRoom(true)">{{ t('zone.createPublic') }}</button>
+        <button class="btn" @tap="createRoom(false)">{{ t('zone.createPrivate') }}</button>
       </view>
       <view class="row">
-        <input class="field-input grow" type="number" :maxlength="6" placeholder="6 位房间号加入" :value="privateCode" @input="onPrivateCode" @confirm="joinRoom(privateCode)" />
-        <button class="btn" :disabled="privateCode.length !== 6" @tap="joinRoom(privateCode)">加入</button>
+        <input class="field-input grow" type="number" :maxlength="6" :placeholder="t('zone.roomCodeJoin')" :value="privateCode" @input="onPrivateCode" @confirm="joinRoom(privateCode)" />
+        <button class="btn" :disabled="privateCode.length !== 6" @tap="joinRoom(privateCode)">{{ t('lobby.joinRoom') }}</button>
       </view>
     </view>
 
-    <view v-if="s.error" class="toast">{{ s.error }}</view>
+    <view v-if="s.error" class="toast">{{ t(s.error) }}</view>
   </view>
 </template>
 

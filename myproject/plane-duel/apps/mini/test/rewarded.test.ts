@@ -68,7 +68,7 @@ describe('watchRewarded 两段式弱信任', () => {
     h.fireClose(false)
     expect(await h.run).toBe('not-ended')
     expect(h.frames.some((f) => f.cmd === 'coin.adReward')).toBe(false)
-    expect(h.toasts).toContain('完整观看才能领金币')
+    expect(h.toasts).toContain('ad.watchFull')
   })
 
   it('没有 challenge 就不加载广告（服务端没回凭证）', async () => {
@@ -84,7 +84,7 @@ describe('watchRewarded 两段式弱信任', () => {
     const h = harness(fakeAd({ loadFails: true }), 'ch-1')
     expect(await h.run).toBe('ad-error')
     expect(h.frames.some((f) => f.cmd === 'coin.adReward')).toBe(false)
-    expect(h.toasts).toContain('广告加载失败，稍后再试')
+    expect(h.toasts).toContain('ad.loadFail')
   })
 
   it('重复 close 只算一次（幂等）', async () => {

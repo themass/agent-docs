@@ -6,8 +6,8 @@
  *      + 弱间隔（AD_TOO_FAST）+ 日额度（QUOTA_EXCEEDED → AD_LIMIT）。
  *
  * adRef 客户端自造，只随广告 SDK 对账用（GameHub 注释），服务端不判定。
- * 未看完不发 reward——challenge 留着自然过期。错误文案走服务端中文 message
- * （经 store error 路径显示），本地只在拿 challenge/广告加载失败时提示。
+ * 未看完不发 reward——challenge 留着自然过期。错误文案走服务端 message 的 err.<code> key
+ * （经 store error 路径显示）；本地 toast 也只传词条 key，由调用方 t() 渲染（i18n 2026-12-04）。
  *
  * wx 广告 API 用注入依赖（fake wx 单测）；真机上 adUnitId 未开通时
  * load 失败走降级提示，不阻塞游戏。
@@ -25,7 +25,7 @@ export type RewardDeps = {
   sendCmd: (cmd: string, data: Record<string, unknown>) => void
   /** 订阅一次性 ad.challenge；返回退订 */
   onChallenge: (cb: (challenge: string) => void) => () => void
-  toast: (msg: string) => void
+  toast: (msgKey: string) => void
   /** challenge 等待上限（服务端 TTL 60s，这里更短——用户等不了） */
   challengeTimeoutMs?: number
   setTimeoutImpl?: (fn: () => void, ms: number) => () => void
@@ -68,7 +68,7 @@ export function watchRewarded(deps: RewardDeps, nowMs: number): Promise<RewardOu
 
     const cancelTimeout = later(() => {
       if (!done) {
-        deps.toast('广告连接超时，稍后再试')
+        deps.toast('ad.timeout')
         finish('no-challenge')
       }
     }, timeoutMs)
@@ -88,7 +88,7 @@ export function watchRewarded(deps: RewardDeps, nowMs: number): Promise<RewardOu
           deps.sendCmd('coin.adReward', { challenge })
           finish('rewarded')
         } else {
-          deps.toast('完整观看才能领金币')
+          deps.toast('ad.watchFull')
           finish('not-ended')
         }
       }
@@ -100,7 +100,7 @@ export function watchRewarded(deps: RewardDeps, nowMs: number): Promise<RewardOu
       } catch {
         if (!settled) {
           ad.offClose(onClose)
-          deps.toast('广告加载失败，稍后再试')
+          deps.toast('ad.loadFail')
           finish('ad-error')
         }
       }

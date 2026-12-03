@@ -290,7 +290,7 @@ describe('store v2', () => {
     expect(s.state.table).toBeNull()
     expect(s.state.game).toBeNull()
     expect(s.state.kicked).toBe(true)
-    expect(s.state.error).toBe('你已被房主移出房间')
+    expect(s.state.error).toBe('room.kicked')
     expect(s.state.playerId).toBe('me') // 身份保留，可继续玩
   })
 
@@ -346,36 +346,25 @@ describe('store v2', () => {
     expect(s.state.queue).toEqual({ capacity: 2, preset: 'standard', waiting: 2, botFillAt: 5_000, humansNeeded: 0 })
   })
 
-  describe('错误文案', () => {
+  describe('错误 → 词条 key（i18n 2026-12-04）', () => {
     const err = (s: ReturnType<typeof createGameStore>, code: string) => {
       s.apply({ type: 'error', code: code as never, message: '' })
       return s.state.error
     }
-    it('新增错误码映射', () => {
+    it('store 只存 key：err.<服务端码原文>，未知码也走 key（渲染层 t() 兜底）', () => {
       const s = createGameStore()
-      const cases: Record<string, string> = {
-        NOT_HOST: '只有房主可以修改规则',
-        ROOM_IN_GAME: '对局进行中',
-        ROOM_FULL: '房间已满',
-        NOT_IN_QUEUE: '你不在排队中',
-        BAD_RULES: '规则不合法',
-        OUT_OF_RANGE: '超出棋盘范围',
-        WRONG_PHASE: '现在不能这样操作',
-        NOT_IN_ROOM: '你不在房间中',
-        REPEAT_SHOT: '这一格已经打过了',
-        ROOM_NOT_FOUND: '房间不存在',
-        TARGET_NOT_FOUND: '该玩家不在房间中',
-        TARGET_READY: '对方已准备，不能移出',
-        BANNED: '你已被移出该房间，不能再加入',
-        STALE_RULES: '房主刚修改了规则，请确认后再准备',
-      }
-      for (const [code, text] of Object.entries(cases)) expect(err(s, code)).toBe(text)
-      expect(err(s, 'SOMETHING_ELSE')).toBe('操作失败')
+      const cases = [
+        'NOT_HOST', 'ROOM_IN_GAME', 'ROOM_FULL', 'NOT_IN_QUEUE', 'BAD_RULES',
+        'OUT_OF_RANGE', 'WRONG_PHASE', 'NOT_IN_ROOM', 'REPEAT_SHOT', 'ROOM_NOT_FOUND',
+        'TARGET_NOT_FOUND', 'TARGET_READY', 'BANNED', 'STALE_RULES',
+      ]
+      for (const code of cases) expect(err(s, code)).toBe(`err.${code}`)
+      expect(err(s, 'SOMETHING_ELSE')).toBe('err.SOMETHING_ELSE')
     })
-    it('NOT_YOUR_TURN 按模式区分', () => {
-      expect(err(withGame(duelGame()), 'NOT_YOUR_TURN')).toBe('还没轮到你')
-      expect(err(withGame(meleeGame()), 'NOT_YOUR_TURN')).toBe('本轮你已开过炮')
-      expect(err(createGameStore(), 'NOT_YOUR_TURN')).toBe('还没轮到你')
+    it('NOT_YOUR_TURN 按模式细分 key', () => {
+      expect(err(withGame(duelGame()), 'NOT_YOUR_TURN')).toBe('err.NOT_YOUR_TURN')
+      expect(err(withGame(meleeGame()), 'NOT_YOUR_TURN')).toBe('err.NOT_YOUR_TURN_MELEE')
+      expect(err(createGameStore(), 'NOT_YOUR_TURN')).toBe('err.NOT_YOUR_TURN')
     })
   })
 })
@@ -483,14 +472,16 @@ describe('P4 金币消息（spec §廿二.6）', () => {
     expect(s.state.queue!.ticket).toBe('standard')
   })
 
-  it('P4 错误文案', () => {
+  it('QUOTA_EXCEEDED 与旧别名 → 细分词条 key（文案由 t() 渲染）', () => {
     const s = createGameStore()
+    s.apply({ type: 'error', code: 'QUOTA_EXCEEDED', message: '' })
+    expect(s.state.error).toBe('err.QUOTA_EXCEEDED')
     s.apply({ type: 'error', code: 'NOT_ENOUGH_COINS', message: '' })
-    expect(s.state.error).toBe('金币不足，先打一局攒点吧')
+    expect(s.state.error).toBe('err.BALANCE_LOW')
     s.apply({ type: 'error', code: 'DAILY_TICKET_LIMIT', message: '' })
-    expect(s.state.error).toBe('今天门票局次数已用完')
+    expect(s.state.error).toBe('err.QUOTA_EXCEEDED_TICKET')
     s.apply({ type: 'error', code: 'AD_LIMIT', message: '' })
-    expect(s.state.error).toBe('今天的广告奖励次数已用完')
+    expect(s.state.error).toBe('err.QUOTA_EXCEEDED_AD')
   })
 })
 

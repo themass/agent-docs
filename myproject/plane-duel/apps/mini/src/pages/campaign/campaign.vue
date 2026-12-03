@@ -11,6 +11,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { CAMPAIGN_LEVELS, campaignGroups } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
 import { useAwayGuard } from '../../use-route-guard'
+import { t } from '../../i18n/locale'
 
 const { store, socket } = ensureSession()
 const s = store.state
@@ -28,11 +29,11 @@ function startLevel(seq: number) {
 <template>
   <view class="campaign">
     <view class="head">
-      <text class="title">闯关</text>
+      <text class="title">{{ t('campaign.title') }}</text>
     </view>
 
     <view v-for="g in groups" :key="g.chapter" class="chapter">
-      <text class="chapter-title muted">第 {{ g.chapter }} 章</text>
+      <text class="chapter-title muted">{{ t('campaign.chapterN', { n: g.chapter }) }}</text>
       <view class="levels">
         <view
           v-for="item in g.items"
@@ -41,13 +42,13 @@ function startLevel(seq: number) {
           :class="item.state"
           @tap="startLevel(item.level.seq)"
         >
-          <text class="lv-name">{{ item.level.label }}</text>
+          <text class="lv-name">{{ t('campaign.levelN', { n: item.level.seq }) }}</text>
           <text class="lv-mark">{{ item.state === 'cleared' ? '✓' : item.state === 'locked' ? '🔒' : '▶' }}</text>
         </view>
       </view>
     </view>
 
-    <text class="muted small">严格解锁：打赢上一关才开下一关；输不惩罚，可重打。每关奖励只发一次。</text>
+    <text class="muted small">{{ t('campaign.strictRule') }}</text>
   </view>
 </template>
 

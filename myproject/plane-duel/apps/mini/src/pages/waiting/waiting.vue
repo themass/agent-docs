@@ -10,6 +10,7 @@ import { ensureSession } from '../../net/session'
 import { canKick, hasBots, seatLabel } from '../../lobby-model'
 import { ruleSummary } from '../../rule-editor-model'
 import { useRouteGuard } from '../../use-route-guard'
+import { t } from '../../i18n/locale'
 
 const { store, socket } = ensureSession()
 const s = store.state
@@ -41,7 +42,7 @@ function copyCode() {
   if (!table.value) return
   uni.setClipboardData({
     data: table.value.roomCode,
-    success: () => uni.showToast({ title: '房间号已复制', icon: 'none' }),
+    success: () => uni.showToast({ title: t('room.copied'), icon: 'none' }),
   })
 }
 </script>
@@ -49,32 +50,32 @@ function copyCode() {
 <template>
   <view v-if="table" class="waiting">
     <view class="head">
-      <text class="h2">房间号</text>
+      <text class="h2">{{ t('lobby.roomCode') }}</text>
       <view class="code-row" @tap="copyCode">
         <text class="code">{{ table.roomCode }}</text>
-        <text class="copy muted">复制</text>
+        <text class="copy muted">{{ t('common.copy') }}</text>
       </view>
       <text class="rules muted">{{ ruleSummary(table.rules) }}</text>
-      <text v-if="withBots" class="bots muted small">本房有电脑参与 · 不计段位</text>
+      <text v-if="withBots" class="bots muted small">{{ t('waiting.botAtTable') }} · {{ t('waiting.matchUnranked') }}</text>
     </view>
 
     <view class="card">
       <view v-for="(seat, i) in seats" :key="i" class="seat">
-        <text v-if="seat === null" class="seat-empty muted">空位</text>
+        <text v-if="seat === null" class="seat-empty muted">{{ t('seat.waitingJoin') }}</text>
         <template v-else>
           <text class="seat-nick" :class="{ me: seat.playerId === youId }">{{ seatLabel(seat) }}</text>
           <text class="seat-state" :class="{ ok: seat.ready, off: !seat.connected }">
-            {{ seat.ready ? '已准备' : seat.connected ? '等待中' : '掉线' }}
+            {{ seat.ready ? t('seat.readyOk') : seat.connected ? t('seat.notReady') : t('common.offline') }}
           </text>
-          <view v-if="isHost && table && seat.playerId !== youId && canKick(table, seat)" class="kick" @tap="kick(seat.playerId)">移出</view>
+          <view v-if="isHost && table && seat.playerId !== youId && canKick(table, seat)" class="kick" @tap="kick(seat.playerId)">{{ t('seat.kick') }}</view>
         </template>
       </view>
     </view>
 
-    <button class="btn primary" @tap="toggleReady">{{ ready ? '取消准备' : '准备' }}</button>
-    <button class="btn ghost" @tap="leave">离开房间</button>
+    <button class="btn primary" @tap="toggleReady">{{ ready ? t('common.unready') : t('common.ready') }}</button>
+    <button class="btn ghost" @tap="leave">{{ t('common.leaveRoom') }}</button>
 
-    <view v-if="s.error" class="toast">{{ s.error }}</view>
+    <view v-if="s.error" class="toast">{{ t(s.error) }}</view>
   </view>
 </template>
 

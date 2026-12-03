@@ -6,13 +6,14 @@
  */
 import { computed, watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { COIN_REASON_LABELS, TIERS, tierLabel, type GameResult } from '@plane-duel/shared'
+import { type GameResult } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
 import { SEAT_COLORS } from '../../board-model'
 import { useRouteGuard } from '../../use-route-guard'
 import { INTERSTITIAL_AD_UNIT_ID } from '../../config'
 import { INTERSTITIAL_KEY, bumpGames, interstitialDue, showInterstitial, type InterstitialStat } from '../../ads/rewarded'
 import { getItem, setItem } from '../../net/storage-mp'
+import { t } from '../../i18n/locale'
 
 const { store, socket } = ensureSession()
 const s = store.state
@@ -55,7 +56,7 @@ watch(
 
 const seatOf = (playerId: string): number => s.table!.seats.findIndex((x) => x?.playerId === playerId)
 const nickOf = (playerId: string): string => {
-  const nick = s.table!.seats.find((x) => x?.playerId === playerId)?.nickname ?? '玩家'
+  const nick = s.table!.seats.find((x) => x?.playerId === playerId)?.nickname ?? t('common.player')
   return botIds.value.has(playerId) ? `🤖 ${nick}` : nick
 }
 const colorOf = (playerId: string): string => {
@@ -67,25 +68,25 @@ const coinFlash = computed(() => s.coinFlash)
 const coinNote = computed(() => {
   const f = coinFlash.value
   if (!f) return null
-  return `金币 ${f.delta > 0 ? '+' : ''}${f.delta} · ${COIN_REASON_LABELS[f.reason]}`
+  return t('result.coinDelta', { sign: f.delta > 0 ? '+' : '', delta: Math.abs(f.delta) }) + ' · ' + t(`coinReason.${f.reason}`)
 })
 
 function roundText(r: { rank: number; eliminatedRound: number | null }): string {
-  if (r.eliminatedRound !== null) return `第 ${r.eliminatedRound} 轮`
-  return r.rank === 1 ? '存活' : '—'
+  if (r.eliminatedRound !== null) return t('result.roundN', { n: r.eliminatedRound })
+  return r.rank === 1 ? t('result.alive') : '—'
 }
 
 function reasonText(): string {
   if (!result.value) return ''
   switch (result.value.reason) {
     case 'head':
-      return '机头被击中'
+      return t('result.headHit')
     case 'allPlanes':
-      return '全部飞机被击落'
+      return t('result.reason.destroyed')
     case 'forfeit':
-      return '对手掉线或中途离开'
+      return t('result.left')
     case 'lastStanding':
-      return '最后存活'
+      return t('result.lastStanding')
   }
 }
 
@@ -112,8 +113,8 @@ function leave() {
 <template>
   <view v-if="result" class="result">
     <view class="sheet">
-      <text class="h1" :class="myRank === 1 ? 'win' : 'lose'">{{ myRank === 1 ? '胜利' : `第 ${myRank} 名` }}</text>
-      <text class="muted">{{ reasonText() }} · {{ total }} 人</text>
+      <text class="h1" :class="myRank === 1 ? 'win' : 'lose'">{{ myRank === 1 ? t('result.win') : t('result.rankN', { n: myRank ?? '—' }) }}</text>
+      <text class="muted">{{ reasonText() }} · {{ t('result.headCount', { n: total }) }}</text>
 
       <view class="ranking">
         <view
@@ -126,11 +127,11 @@ function leave() {
           <text class="rank">{{ r.rank }}</text>
           <view class="dot" :style="{ background: colorOf(r.playerId) }" />
           <text class="nick">{{ nickOf(r.playerId) }}</text>
-          <text class="stat muted">{{ roundText(r) }} · 命中 {{ r.hits }}</text>
+          <text class="stat muted">{{ roundText(r) }} · {{ t('result.hitsN', { n: r.hits }) }}</text>
         </view>
       </view>
 
-      <text v-if="withBots" class="bots muted">本局有电脑参与，不计段位</text>
+      <text v-if="withBots" class="bots muted">{{ t('result.botsUnranked') }}</text>
       <text
         v-else-if="s.rankFlash"
         class="rank-note"
@@ -138,17 +139,17 @@ function leave() {
       >
         {{
           s.rankFlash.delta > 0
-            ? `段位 +1 星 · ${TIERS[s.rankFlash.tier] ?? tierLabel(s.rankFlash.tier)} ${s.rankFlash.stars}★`
+            ? t('result.starUp', { tier: t(`rank.tier.${s.rankFlash.tier}`), stars: s.rankFlash.stars })
             : s.rankFlash.delta < 0
-              ? `段位 −1 星 · ${TIERS[s.rankFlash.tier] ?? tierLabel(s.rankFlash.tier)} ${s.rankFlash.stars}★`
-              : '保星成功（连败保护或垫底保护）'
+              ? t('result.starDown', { tier: t(`rank.tier.${s.rankFlash.tier}`), stars: s.rankFlash.stars })
+              : t('result.starSaved')
         }}
       </text>
       <text v-if="coinNote" class="coin-note" :class="coinFlash && coinFlash.delta > 0 ? 'up' : 'down'">{{ coinNote }}</text>
 
-      <button v-if="!s.roomClosed" class="btn primary" @tap="rematch">再来一局</button>
-      <button v-if="!s.roomClosed" class="btn ghost" @tap="dismiss">查看等候室</button>
-      <button class="btn" :class="s.roomClosed ? 'primary' : 'ghost'" @tap="leave">返回大厅</button>
+      <button v-if="!s.roomClosed" class="btn primary" @tap="rematch">{{ t('result.again') }}</button>
+      <button v-if="!s.roomClosed" class="btn ghost" @tap="dismiss">{{ t('result.viewWaiting') }}</button>
+      <button class="btn" :class="s.roomClosed ? 'primary' : 'ghost'" @tap="leave">{{ t('result.toLobby') }}</button>
     </view>
   </view>
 </template>

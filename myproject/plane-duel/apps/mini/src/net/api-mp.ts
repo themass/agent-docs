@@ -7,7 +7,8 @@
  *   POST /wxbind    header Vpn-Token + body {code} → errno 0（幂等；openid 已绑他人则非 0）
  *   GET  /matches/recent?limit=N  header Vpn-Token → data MatchBrief[]
  *
- * 失败语义与 H5 auth.ts 一致：HTTP 非 2xx 或 errno!==0 抛错（优先透出服务端中文文案）。
+ * 失败语义与 H5 auth.ts 一致：HTTP 非 2xx 或 errno!==0 抛错（优先透出服务端文案，
+ * 无文案则抛词条 key，渲染层 t() 翻译——i18n 2026-12-04）。
  * wx.login 的 code 只能消费一次；每次调用前现取。
  *
  * mock 网关口径（真 AppID 到手前）：dev 工具里 wx.login 返回 code=mock:xxx，
@@ -47,7 +48,7 @@ function request(u: UniLike, opts: UniRequest): Promise<JsonResult<unknown>> {
         }
         resolve(r.data as JsonResult<unknown>)
       },
-      fail: (e) => reject(new Error(e.errMsg || '网络请求失败')),
+      fail: (e) => reject(new Error(e.errMsg || 'login.networkErr')),
     })
   })
 }
@@ -71,14 +72,14 @@ function check<T>(body: JsonResult<unknown>, fallback: string): T {
 
 /** 微信一键登录：成功即写 token（storage），返回 {token, name}。 */
 export async function wxLogin(code: string, u: UniLike = uni): Promise<LoginResult> {
-  const data = check<LoginResult>(await post(u, '/wxlogin', { code }), '登录失败，请稍后再试')
+  const data = check<LoginResult>(await post(u, '/wxlogin', { code }), 'login.fail')
   setItem(VPN_TOKEN_KEY, data.token)
   return data
 }
 
 /** 账号密码登录并写 token（绑定兜底路径的第一步）。 */
 export async function login(name: string, pwd: string, u: UniLike = uni): Promise<LoginResult> {
-  const data = check<LoginResult>(await post(u, '/login', { name, pwd }), '登录失败')
+  const data = check<LoginResult>(await post(u, '/login', { name, pwd }), 'login.fail')
   setItem(VPN_TOKEN_KEY, data.token)
   return data
 }
@@ -86,7 +87,7 @@ export async function login(name: string, pwd: string, u: UniLike = uni): Promis
 /** 把当前微信身份绑到已登录账号（调用方须已 login 拿到 token）。 */
 export async function wxbind(token: string, code: string, u: UniLike = uni): Promise<void> {
   const body = await post(u, '/wxbind', { code }, token)
-  if (body.errno !== 0) throw new Error(body.error ?? '绑定失败')
+  if (body.errno !== 0) throw new Error(body.error ?? 'login.wxBindFail')
 }
 
 /** GET（带 Vpn-Token）；与 post 对称，运营层三个只读/写接口共用。 */
@@ -98,7 +99,7 @@ function get(u: UniLike, path: string, token: string): Promise<JsonResult<unknow
 
 /** GET /coins/checkin：打卡态；失败抛错（大厅打卡条拿不到就整条不渲染）。 */
 export async function fetchCheckin(token: string, u: UniLike = uni): Promise<CheckinView> {
-  return check<CheckinView>(await get(u, '/coins/checkin', token), '打卡状态拉取失败')
+  return check<CheckinView>(await get(u, '/coins/checkin', token), 'checkin.fetchFail')
 }
 
 /** POST /coins/checkin：打卡；granted=0 是今日已打的幂等回包。 */
@@ -107,12 +108,12 @@ export async function postCheckin(
   u: UniLike = uni,
 ): Promise<{ granted: number; balance: number; streak: number; nextReward: number }> {
   const body = await post(u, '/coins/checkin', {}, token)
-  return check<{ granted: number; balance: number; streak: number; nextReward: number }>(body, '打卡失败')
+  return check<{ granted: number; balance: number; streak: number; nextReward: number }>(body, 'checkin.fail')
 }
 
 /** GET /venues：场地行（运营价）；旧 jar/未装配抛错 → 调用方回退打包常量。 */
 export async function fetchVenues(token: string, u: UniLike = uni): Promise<VenueView[]> {
-  return check<VenueView[]>(await get(u, '/venues', token), '场地目录拉取失败')
+  return check<VenueView[]>(await get(u, '/venues', token), 'venue.fetchFail')
 }
 
 type MatchBrief = {
@@ -135,7 +136,7 @@ export async function fetchRecent(token: string, limit = 10, u: UniLike = uni): 
     url: `${API_BASE}/api/game/v1/matches/recent?limit=${limit}`,
     header: { 'Vpn-Token': token },
   })
-  const list = check<MatchBrief[]>(body as JsonResult<MatchBrief[]>, '拉取战绩失败')
+  const list = check<MatchBrief[]>(body as JsonResult<MatchBrief[]>, 'me.statsFail')
   return list.map((m): GameSummary => ({
     id: m.matchId,
     at: m.startedAtMs,
