@@ -110,10 +110,12 @@ export default function CoachChatRoute() {
         content,
         client_message_id: clientId,
         // Mirrors the web coach-agent page: a live mock round travels in ui_context so the
-        // interviewer tools act on it. Without a round the chat stays a plain coach conversation.
+        // interviewer tools act on it. Without a round the chat is a plain coach conversation,
+        // and the server uses `page`/`step` to know what "this one" means - a resume-coach
+        // conversation started from the resume tab is the resume workbench at review time.
         ui_context: {
-          page: mockId ? 'coach-agent' : 'coach-chat',
-          step: mockId ? 'mock' : 'chat',
+          page: mockId ? 'coach-agent' : role === 'resume-coach' ? 'resume-agent' : 'coach-chat',
+          step: mockId ? 'mock' : 'review',
           focus: null,
           mock_session_id: mockId,
           intent: intent === 'archive' ? 'archive' : null,
@@ -151,7 +153,7 @@ export default function CoachChatRoute() {
     // Progress moves exactly when the interviewer finishes a turn; ask right then instead of
     // waiting for the interval, the same order the web page keeps.
     if (!failure && mockId) void refreshProgress();
-  }, [session, sending, scrollToEnd, mockId, intent, refreshProgress]);
+  }, [session, sending, scrollToEnd, mockId, intent, role, refreshProgress]);
 
   // A mock round started from the interview tab opens itself: the web flywheel sends the same
   // opener so the interviewer takes the first turn without the candidate typing a greeting.

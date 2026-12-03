@@ -79,8 +79,10 @@ export default function ResumeElevateRoute() {
 
   // Elapsed ticker: a spinner that lies about where a long job stands is how users end up
   // killing a request that was nearly done. The stage list says what; the clock says how long.
+  // The reset happens where `running` flips to true (the callers), not in the effect body, so
+  // the effect only starts and stops a timer.
   useEffect(() => {
-    if (!running) { setElapsed(0); return; }
+    if (!running) return;
     const timer = setInterval(() => setElapsed((value) => value + 1), 1000);
     return () => clearInterval(timer);
   }, [running]);
@@ -90,7 +92,7 @@ export default function ResumeElevateRoute() {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
-    setRunning(true); setError(null); setProgress({}); setReview({ kind: 'idle' });
+    setRunning(true); setElapsed(0); setError(null); setProgress({}); setReview({ kind: 'idle' });
     setExportState({ busy: false, format: null, message: null, fileUri: null, fileName: null });
     try {
       const result = await streamElevatePreview(profileId, { elevationLevel: level, locale, force, onProgress: setProgress, signal: controller.signal });

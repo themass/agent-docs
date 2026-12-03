@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Text as PaperText } from 'react-native-paper';
+import { Button } from 'react-native-paper';
 import { ApiError } from '../../api/client';
 import { getMockReport, retryMockReport, type MockReport, type MockReportQuestion } from '../../api/interviewApi';
 import { nextPoll, START, type PollStop, type PollState } from '../../profile/reportPoll';
@@ -59,7 +59,7 @@ export default function InterviewReportRoute() {
 
   const load = useCallback(async () => {
     if (!sessionId) return;
-    try { setReport(await getMockReport(sessionId)); setError(null); }
+    try { const data = await getMockReport(sessionId); setReport(data); setError(null); setPollStopped(null); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '暂时无法读取报告。'); }
   }, [sessionId]);
 
@@ -75,7 +75,6 @@ export default function InterviewReportRoute() {
     if (!pending) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    setPollStopped(null);
     pollState.current = START;
 
     const schedule = (outcome: { ok: true } | { ok: false; status: number | null }) => {

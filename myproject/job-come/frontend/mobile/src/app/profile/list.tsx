@@ -15,7 +15,7 @@ import { theme } from '../../theme';
  * information needed to choose: name, what it is about, and when it last changed.
  */
 export default function ProfileListRoute() {
-  const { activeProfileId, setActiveProfileId } = useAuth();
+  const { setActiveProfileId } = useAuth();
   const [profiles, setProfiles] = useState<ProfileListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

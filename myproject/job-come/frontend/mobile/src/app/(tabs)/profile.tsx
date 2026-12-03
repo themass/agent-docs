@@ -11,7 +11,7 @@ import { getProfile, listProfiles, uploadResume, type Profile, type ProfileListI
 import { getResumeVersionHtml } from '../../api/resumeApi';
 import WebView from 'react-native-webview';
 import { ProfileDetailSections } from '../../components/ProfileSections';
-import { getSelectedVersionId, setSelectedVersionId } from '../../profile/versionSelection';
+import { getSelectedVersionId, setSelectedVersionId, subscribeVersionSelection } from '../../profile/versionSelection';
 import { useAuth } from '../../auth/AuthProvider';
 import { rememberProfileName } from '../../auth/sessionCache';
 import { theme } from '../../theme';
@@ -29,19 +29,11 @@ export default function ProfileRoute() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // The versions page writes this module variable when the user taps a row; the tab mirrors it
+  // into state through the subscription, so "点击某个版本的简历，选中了之后，简历详情应该切换
+  // 到对应的版本简历" works even when the tab was already mounted.
   const [versionId, setVersionId] = useState<string | null>(() => getSelectedVersionId());
-  const [versionHtml, setVersionHtml] = useState<string | null>(null);
-
-  // Selecting a version on the versions page switches this tab to that version's rendered
-  // content: "点击某个版本的简历，选中了之后，简历详情应该切换到对应的版本简历".
-  useEffect(() => {
-    let mounted = true;
-    if (!versionId) { setVersionHtml(null); return; }
-    setVersionHtml(null);
-    getResumeVersionHtml(versionId).then((value) => { if (mounted) setVersionHtml(value); })
-      .catch((cause: unknown) => { if (mounted) setError(cause instanceof Error ? cause.message : '暂时无法读取这个版本。'); });
-    return () => { mounted = false; };
-  }, [versionId]);
+  useEffect(() => subscribeVersionSelection(setVersionId), []);
 
   const refreshProfiles = useCallback(async () => {
     const result = await listProfiles();
@@ -132,7 +124,7 @@ export default function ProfileRoute() {
         <ActionTile icon="chatbubbles-outline" label="简历教练" note="对话式补充与改写" onPress={() => router.push({ pathname: '/coach-chat', params: { roleId: 'resume-coach', profileId: profile.id } })} />
       </View>
       {/* When a version is selected, its rendered resume replaces the profile sections: the
-          version IS the resume being shown. Tapping the banner clears the selection back to the
+          version IS the resume being shown. The close button clears the selection back to the
           confirmed profile content. */}
       {versionId ? (
         <View style={styles.versionBlock}>
@@ -145,13 +137,7 @@ export default function ProfileRoute() {
               <Ionicons name="close" size={18} color={theme.colors.primary} />
             </Pressable>
           </View>
-          {versionHtml ? (
-            <View style={styles.versionFrame}>
-              <WebView source={{ html: versionHtml }} javaScriptEnabled={false} originWhitelist={['*']} style={styles.versionWeb} startSizingFromViewportSize />
-            </View>
-          ) : (
-            <View style={styles.versionLoading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在渲染这一版…</Text></View>
-          )}
+          <VersionContentView key={versionId} versionId={versionId} onFailed={(message) => setError(message)} />
         </View>
       ) : (
         <ProfileDetailSections payload={profile.payload} />
@@ -167,7 +153,30 @@ export default function ProfileRoute() {
       ) : null}
     </> : null}
   </ScrollView></SafeAreaView>;
-}/** Indeterminate arc that rotates smoothly while the server parses the resume. */
+}/** Fetches one version's server-rendered HTML with the session cookie and hands it to a
+ * WebView. The parent remounts it per selection (`key={versionId}`), so the fresh fetch always
+ * starts from an empty state and the effect never has to reset anything. */
+function VersionContentView({ versionId, onFailed }: { versionId: string; onFailed: (message: string) => void }) {
+  const [html, setHtml] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    getResumeVersionHtml(versionId).then((value) => { if (mounted) setHtml(value); })
+      .catch((cause: unknown) => { if (mounted) onFailed(cause instanceof Error ? cause.message : '暂时无法读取这个版本。'); });
+    return () => { mounted = false; };
+    // onFailed only fires once per failed fetch; the identity churn is not a fetch trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versionId]);
+
+  if (!html) {
+    return <View style={styles.versionLoading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在渲染这一版…</Text></View>;
+  }
+  return <View style={styles.versionFrame}>
+    <WebView source={{ html }} javaScriptEnabled={false} originWhitelist={['*']} style={styles.versionWeb} startSizingFromViewportSize />
+  </View>;
+}
+
+/** Indeterminate arc that rotates smoothly while the server parses the resume. */
 function ParseRing() {
   const angle = useSharedValue(0);
   useEffect(() => { angle.value = withRepeat(withTiming(360, { duration: 1100 }), -1, false); }, [angle]);
