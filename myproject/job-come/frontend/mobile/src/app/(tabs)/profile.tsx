@@ -8,7 +8,10 @@ import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '../../api/client';
 import { getProfile, listProfiles, uploadResume, type Profile, type ProfileListItem } from '../../api/profileApi';
+import { getResumeVersionHtml } from '../../api/resumeApi';
+import WebView from 'react-native-webview';
 import { ProfileDetailSections } from '../../components/ProfileSections';
+import { getSelectedVersionId, setSelectedVersionId } from '../../profile/versionSelection';
 import { useAuth } from '../../auth/AuthProvider';
 import { rememberProfileName } from '../../auth/sessionCache';
 import { theme } from '../../theme';
@@ -26,6 +29,19 @@ export default function ProfileRoute() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [versionId, setVersionId] = useState<string | null>(() => getSelectedVersionId());
+  const [versionHtml, setVersionHtml] = useState<string | null>(null);
+
+  // Selecting a version on the versions page switches this tab to that version's rendered
+  // content: "点击某个版本的简历，选中了之后，简历详情应该切换到对应的版本简历".
+  useEffect(() => {
+    let mounted = true;
+    if (!versionId) { setVersionHtml(null); return; }
+    setVersionHtml(null);
+    getResumeVersionHtml(versionId).then((value) => { if (mounted) setVersionHtml(value); })
+      .catch((cause: unknown) => { if (mounted) setError(cause instanceof Error ? cause.message : '暂时无法读取这个版本。'); });
+    return () => { mounted = false; };
+  }, [versionId]);
 
   const refreshProfiles = useCallback(async () => {
     const result = await listProfiles();
@@ -112,11 +128,34 @@ export default function ProfileRoute() {
       <View style={styles.actions}>
         <ActionTile icon="create-outline" label="修改档案" note="联系方式·经历·技能" onPress={() => router.push({ pathname: '/resume/edit', params: { id: profile.id } })} />
         <ActionTile icon="sparkles-outline" label="优化并下载" note="拔高稿 · PDF / Word" onPress={() => router.push({ pathname: '/resume/elevate', params: { id: profile.id } })} />
+        <ActionTile icon="layers-outline" label="简历版本" note="查看·预览·删除各版" onPress={() => router.push('/resume/versions')} />
         <ActionTile icon="chatbubbles-outline" label="简历教练" note="对话式补充与改写" onPress={() => router.push({ pathname: '/coach-chat', params: { roleId: 'resume-coach', profileId: profile.id } })} />
       </View>
-      {/* The full resume content, not a summary of it. Everything the parser confirmed for this
-          profile shows here, so the page answers "did it capture my career" directly. */}
-      <ProfileDetailSections payload={profile.payload} />
+      {/* When a version is selected, its rendered resume replaces the profile sections: the
+          version IS the resume being shown. Tapping the banner clears the selection back to the
+          confirmed profile content. */}
+      {versionId ? (
+        <View style={styles.versionBlock}>
+          <View style={styles.versionBanner}>
+            <View style={styles.versionBannerCopy}>
+              <Text style={styles.versionBannerTitle}>正在查看：优化稿版本</Text>
+              <Text style={styles.versionBannerNote}>点按切回档案原文；在「简历版本」页可换版本或查看文件。</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="切回档案原文" onPress={() => { setVersionId(null); setSelectedVersionId(null); }} hitSlop={8} style={styles.versionBannerButton}>
+              <Ionicons name="close" size={18} color={theme.colors.primary} />
+            </Pressable>
+          </View>
+          {versionHtml ? (
+            <View style={styles.versionFrame}>
+              <WebView source={{ html: versionHtml }} javaScriptEnabled={false} originWhitelist={['*']} style={styles.versionWeb} startSizingFromViewportSize />
+            </View>
+          ) : (
+            <View style={styles.versionLoading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在渲染这一版…</Text></View>
+          )}
+        </View>
+      ) : (
+        <ProfileDetailSections payload={profile.payload} />
+      )}
       {profiles.length > 1 ? (
         <Pressable accessibilityRole="button" onPress={() => router.push('/profile/list')} style={({ pressed }) => [styles.listEntry, pressed && styles.listEntryPressed]}>
           <View style={styles.listEntryCopy}>
@@ -128,8 +167,7 @@ export default function ProfileRoute() {
       ) : null}
     </> : null}
   </ScrollView></SafeAreaView>;
-}
-/** Indeterminate arc that rotates smoothly while the server parses the resume. */
+}/** Indeterminate arc that rotates smoothly while the server parses the resume. */
 function ParseRing() {
   const angle = useSharedValue(0);
   useEffect(() => { angle.value = withRepeat(withTiming(360, { duration: 1100 }), -1, false); }, [angle]);
@@ -165,5 +203,15 @@ const styles = StyleSheet.create({
   listEntryPressed: { opacity: 0.7 },
   listEntryCopy: { flex: 1, marginRight: 10 },
   listEntryTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '600' },
-  listEntryNote: { color: theme.colors.muted, fontSize: 11, marginTop: 4 }, loading: { alignItems: 'center', gap: 11, paddingVertical: 55 }, errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+  listEntryNote: { color: theme.colors.muted, fontSize: 11, marginTop: 4 },
+  versionBlock: { marginTop: 12 },
+  versionBanner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.colors.primarySoft, borderRadius: 13, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 9 },
+  versionBannerCopy: { flex: 1, marginRight: 8 },
+  versionBannerTitle: { color: theme.colors.primary, fontSize: 12.5, fontWeight: '700' },
+  versionBannerNote: { color: theme.colors.muted, fontSize: 11, marginTop: 3, lineHeight: 16 },
+  versionBannerButton: { padding: 6 },
+  versionFrame: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, overflow: 'hidden', height: 460 },
+  versionWeb: { width: '100%', height: '100%' },
+  versionLoading: { alignItems: 'center', gap: 10, paddingVertical: 40, backgroundColor: theme.colors.surface, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.border },
+  loading: { alignItems: 'center', gap: 11, paddingVertical: 55 }, errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
 });
