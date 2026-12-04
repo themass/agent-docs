@@ -37,7 +37,7 @@ from jc.models.llm_call import LlmCall
 from jc.models.media_upload import MediaUpload
 from jc.models.membership import AdminAuditLog, MembershipLedger, RedeemCode
 from jc.models.mock_quota import MockFullRunQuota
-from jc.models.profile import Profile
+from jc.models.profile import Profile, ProfileSource
 from jc.models.push_token import PushToken
 from jc.models.resume import ExportJob
 from jc.models.user import User
@@ -64,6 +64,29 @@ class _FakeSessions:
 
     async def revoke(self, session_id: str) -> None:
         self.revoked.append(session_id)
+
+
+class _FakeStorage:
+    """Sync `delete_object`, like the real backend; records attempts and failures."""
+
+    def __init__(self) -> None:
+        self.attempted: list[str] = []
+        self.deleted: list[str] = []
+        self.fail: set[str] = set()
+
+    def delete_object(self, key: str) -> None:
+        self.attempted.append(key)
+        if key in self.fail:
+            raise RuntimeError("storage unavailable")
+        self.deleted.append(key)
+
+
+@pytest.fixture(autouse=True)
+def fake_storage(monkeypatch):
+    """Every deletion test gets a recording store instead of the real bucket/local root."""
+    storage = _FakeStorage()
+    monkeypatch.setattr("jc.storage_backend.get_storage_backend", lambda: storage)
+    return storage
 
 
 @pytest.fixture
@@ -119,7 +142,12 @@ async def _seed_user(maker, user_id: str = "u1", *, role: str = "user") -> None:
         db.add(
             ExportJob(
                 id="exp1", user_id=user_id, profile_id="p1", format="pdf",
-                resume_draft_id=None,
+                resume_draft_id=None, storage_key="export-key",
+            )
+        )
+        db.add(
+            ProfileSource(
+                id="ps1", profile_id="p1", file_name="cv.pdf", storage_key="profile-key",
             )
         )
         db.add(
@@ -281,6 +309,42 @@ async def test_deletion_removes_owned_rows_and_anonymizes_ledgers(maker, monkeyp
         assert guest is not None and guest.claimed_by_user_id is None
 
     assert sessions.revoked == ["s1"]  # the other user's session was left alone
+
+
+@pytest.mark.asyncio
+async def test_deletion_removes_the_accounts_stored_blobs(maker, monkeypatch, fake_storage):
+    """Rows and blobs both go: the source file, the export and the upload object.
+
+    The three keys come from the three real columns (`ProfileSource.storage_key`,
+    `ExportJob.storage_key`, `MediaUpload.object_key`), read before the rows are
+    deleted — reading them afterwards would enumerate nothing.
+    """
+    await _seed_user(maker)
+    _install_fakes(monkeypatch)
+
+    async with maker() as db:
+        await AuthService(db).delete_account("u1", PASSWORD)
+
+    assert sorted(fake_storage.deleted) == ["export-key", "k1", "profile-key"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_blob_delete_does_not_undo_the_account_deletion(
+    maker, monkeypatch, fake_storage
+):
+    """Storage is best-effort: one failed object must not resurrect the account."""
+    fake_storage.fail = {"k1"}
+    await _seed_user(maker)
+    _install_fakes(monkeypatch)
+
+    async with maker() as db:
+        await AuthService(db).delete_account("u1", PASSWORD)
+
+    assert sorted(fake_storage.attempted) == ["export-key", "k1", "profile-key"]
+    assert sorted(fake_storage.deleted) == ["export-key", "profile-key"]
+    async with maker() as db:
+        assert await db.get(User, "u1") is None
+        assert await db.get(Profile, "p1") is None
 
 
 @pytest.mark.asyncio

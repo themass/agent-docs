@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -362,12 +363,99 @@ class AuthService:
         if not verify_password(password, user.password_hash):
             raise AppError("密码不正确，账号未删除。", code="invalid_password")
 
+        object_keys = await self._collect_stored_object_keys(user_id)
         await self._purge_user_data(user_id)
         await self._db.commit()
+        # Blobs are deleted after the rows commit, never inside the transaction:
+        # a storage failure must not roll back a deletion the user confirmed, and
+        # an object whose row is gone is reclaimable by the media GC orphan sweep,
+        # while a row pointing at a deleted object is not (the same ordering the
+        # production purge script documents).
+        await self._delete_stored_objects(object_keys)
         # After the rows are gone. A revocation failure must not resurrect a
         # deleted account; the missing user row already makes the cookie
         # useless, so this is a best-effort fast path, not the security boundary.
         await self._revoke_sessions_for_user(user_id)
+
+    async def _collect_stored_object_keys(self, user_id: str) -> list[str]:
+        """The account's own blob keys, read before the rows are deleted.
+
+        Keys come from the three columns that actually store them
+        (`ProfileSource.storage_key`, `ExportJob.storage_key`,
+        `MediaUpload.object_key`). Read while the rows still exist — after
+        `_purge_user_data` commits there is nothing left to enumerate.
+        """
+        from jc.models.media_upload import MediaUpload
+        from jc.models.profile import Profile, ProfileSource
+        from jc.models.resume import ExportJob
+
+        profile_ids = list(
+            (
+                await self._db.execute(
+                    select(Profile.id).where(Profile.user_id == user_id)
+                )
+            ).scalars()
+        )
+        keys: set[str] = set()
+        if profile_ids:
+            keys.update(
+                (
+                    await self._db.execute(
+                        select(ProfileSource.storage_key).where(
+                            ProfileSource.profile_id.in_(profile_ids)
+                        )
+                    )
+                ).scalars()
+            )
+        keys.update(
+            (
+                await self._db.execute(
+                    select(ExportJob.storage_key).where(
+                        ExportJob.user_id == user_id,
+                        ExportJob.storage_key.is_not(None),
+                    )
+                )
+            ).scalars()
+        )
+        keys.update(
+            (
+                await self._db.execute(
+                    select(MediaUpload.object_key).where(
+                        MediaUpload.actor_id == user_id
+                    )
+                )
+            ).scalars()
+        )
+        return sorted(k for k in keys if k)
+
+    async def _delete_stored_objects(self, keys: list[str]) -> None:
+        """Best-effort blob deletion after the account's rows are gone.
+
+        The store's `delete_object` is synchronous; calling it inline would block
+        the event loop, so each delete goes through `asyncio.to_thread` (the
+        shape `media_service` and `scripts/jc-purge.py` use). Every failure is
+        logged and skipped: the account is already deleted, and the media GC
+        orphan sweep is the backstop.
+        """
+        if not keys:
+            return
+        from jc.storage_backend import get_storage_backend
+
+        try:
+            store = get_storage_backend()
+        except Exception:  # noqa: BLE001 - misconfiguration must not undo the delete
+            logger.warning("Object storage unavailable after account deletion",
+                           exc_info=True)
+            return
+        for key in keys:
+            try:
+                await asyncio.to_thread(store.delete_object, key)
+            except Exception:  # noqa: BLE001 - per-key best effort
+                logger.warning(
+                    "Could not delete stored object after account deletion: %s",
+                    key,
+                    exc_info=True,
+                )
 
     async def _purge_user_data(self, user_id: str) -> None:
         """Remove every row owned by the user, in dependency order.
@@ -482,10 +570,9 @@ class AuthService:
         await purge(FeedbackThread, FeedbackThread.user_id == user_id)
 
         # -- upload ledger ---------------------------------------------------
-        # The rows are removed with the account. Object bytes in the bucket are
-        # not enumerated here: this endpoint owns the database, while storage
-        # lifetime has its own backend/GC path and cannot participate in the
-        # surrounding transaction.
+        # Rows only. The caller reads the blob keys before this runs and deletes
+        # the objects after the commit, because object storage cannot join the
+        # surrounding transaction (see `delete_account`).
         await purge(MediaUpload, MediaUpload.actor_id == user_id)
 
         # -- profiles last, now that nothing points at them ----------------

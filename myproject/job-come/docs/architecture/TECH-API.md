@@ -50,6 +50,12 @@
 ## 4. 账户与邮箱验证契约
 
 - `GET /auth/account`、`PATCH /auth/account`：只允许已登录用户读取或更新自己的显示名称、界面语言和默认表达力度；V1 不支持直接修改邮箱。
+- `DELETE /auth/account`：密码确认后硬删除（不是停用）账户，返回 204 并清除
+  session cookie。用户拥有的档案树、场次、申请、导出、反馈、Agent 会话、推送 token、
+  媒体上传行全部删除；会员账本、兑换码、审计日志、LLM 调用记录改为不可逆的伪匿名
+  ID，LLM 的 prompt/response 一并清空。管理员账户拒绝自助删除。对象存储里的
+  `ProfileSource`、`ExportJob`、`MediaUpload` 三类对象在行提交后 best-effort 删除：
+  删除失败只记 warning，不回滚账户删除，也不让请求失败。Redis 会话按 user_id 扫描撤销。
 - 注册和 `POST /auth/resend-verification` 会发送同一封验证邮件，邮件内同时包含一次性验证链接和 4 位数字验证码。
 - `POST /auth/verify-email` 接收链接 token；`POST /auth/verify-email-code` 只允许已登录用户提交自己的 4 位验证码。
 - 每次重发都会使旧链接和旧验证码失效；验证码采用 TTL、哈希存储和最多 5 次失败尝试限制。验证成功后两种凭据均失效。

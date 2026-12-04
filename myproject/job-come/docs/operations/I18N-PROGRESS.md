@@ -85,4 +85,4 @@
 - 新接口（生产）：`DELETE /api/v1/auth/account`、`POST /api/v1/notifications/push-tokens` 未登录均 401（已挂载、受鉴权保护）
 - 删号端到端：两个一次性 `jc-e2e-*` 账号登录 → `DELETE /auth/account` 返回 204 → 再登录 401；当日 e2e 账号数据已用 `scripts/jc-purge.py` 清理（176 行 + 2 个对象）
 - Playwright（生产）：`z-i18n` + `a-auth` 15/15；`mobile` + `mobile-auth` 5 通过 1 跳过；`b-profile` `b-upload` `c-focus` `c-options` `c-rail` `m-isolation` `j-feedback` 全过，`d-export` 1 通过 2 失败（免费账号仅 1 次下载，第二个格式起 403 `download_quota_exhausted`；非回归），1 跳过
-- 已知缺口：账号删除只删 DB 行与键，不枚举删除对象存储 blob（留给孤儿 GC）；推送需 EAS projectId，当前 App 构建下设置页明确显示“不可用”，真机投递未验证
+- 已知缺口：推送需 EAS projectId，当前 App 构建下设置页明确显示“不可用”，真机投递未验证。对象存储 blob 已在删号时 best-effort 删除（ProfileSource / ExportJob / MediaUpload 三类 key，行提交后按 key 删；单个对象失败只记 warning，不回滚删号），无对象存储配置的环境下该步跳过
