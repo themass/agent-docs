@@ -8,22 +8,22 @@
 | 批次 | Worker | 范围 | 状态 |
 | --- | --- | --- | --- |
 | Batch 1 | Worker-Backend | B1–B6 后端多语言 | **完成（commit 9a58bde4，pytest 194 全绿）** |
-| Batch 1 | Worker-Web-Core | A2–A6, A8–A10 共享 chrome / 公开页 / auth / metadata / datetime / 对称性测试 | 执行中 |
-| Batch 2 | Worker-Web-Workbench | A7 私有工作台全量 + A11 | 待 Batch 1 |
+| Batch 1 | Worker-Web-Core | A2–A6, A8–A10 共享 chrome / 公开页 / auth / metadata / datetime / 对称性测试 | **完成（commit 69a7099f，tsc 0 / vitest 134 / next build OK）** |
+| Batch 2 | Worker-Web-Workbench | A7 私有工作台全量 + A11 | 执行中 |
 | Batch 3 | 主会话 | 合并 → main → 生产部署 → 冒烟（C*） | 待 Batch 2 |
 
 ## A. Web（frontend/web）
 
 - [x] A1 骨架：next-intl v4 + `app/[locale]` + as-needed；admin 留 locale 内但强制回落中文；headers 规则覆盖 `/<locale>/` 形状（commit 83ad6668）
-- [ ] A2 共享 chrome：AppHeader / SiteFooter / ConsentBanner / not-found / loading 文案进 messages + 语言切换器（显式 cookie，无 Accept-Language）— Batch 1
-- [ ] A3 公开 SEO 页抽取+英文：`/` `/about` `/resume-template` `/resume-format` `/privacy` `/terms` `/membership-terms`（guides 保持中文，按 ADR）— Batch 1
-- [ ] A4 auth 页抽取+英文：login / register / forgot / reset / verify / change-password — Batch 1
-- [ ] A5 metadata 按 locale：brand.ts 增 locale 感知（title/description/OG locale），layout metadata 本地化 — Batch 1
-- [ ] A6 sitemap：英文增量进 alternates；hreflang 正确；英文页 AdSense 置空 — Batch 1
+- [x] A2 共享 chrome：AppHeader / SiteFooter / ConsentBanner / not-found / loading 文案进 messages + 语言切换器（显式 cookie，无 Accept-Language）— Batch 1
+- [x] A3 公开 SEO 页抽取+英文：`/` `/about` `/resume-template` `/resume-format` `/privacy` `/terms` `/membership-terms`（guides 保持中文，按 ADR）— Batch 1
+- [x] A4 auth 页抽取+英文：login / register / forgot / reset / verify / change-password — Batch 1
+- [x] A5 metadata 按 locale：brand.ts 增 locale 感知（title/description/OG locale），layout metadata 本地化 — Batch 1
+- [x] A6 sitemap：英文增量进 alternates；hreflang 正确；英文页 AdSense 置空 — Batch 1
 - [ ] A7 私有工作台页抽取+英文（体量最大，按路由分批）：resume-agent coach-agent apply-agent applications interviews mock mock-reports resume-versions settings bank jobs campaign feedback — Batch 2
-- [ ] A8 日期/数字按 locale：`toLocaleString("zh-CN")` 收口；lib/datetime.ts locale 参数化 — Batch 1
-- [ ] A9 防漏翻：messages/{zh-CN,en}.json 对称性测试进 vitest — Batch 1
-- [ ] A10 错误 code→文案：lib/api/user-error.ts 按 locale 映射 — Batch 1
+- [x] A8 日期/数字按 locale：`toLocaleString("zh-CN")` 收口；lib/datetime.ts locale 参数化 — Batch 1
+- [x] A9 防漏翻：messages/{zh-CN,en}.json 对称性测试进 vitest — Batch 1
+- [x] A10 错误 code→文案：lib/api/user-error.ts 按 locale 映射 — Batch 1
 - [ ] A11 e2e：playwright 中文断言文件适配（先公开面，私有面随 A7）— Batch 2
 
 ## B. 后端（backend/server）——ADR-013 §7 欠账 + 多语言内容轴
