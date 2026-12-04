@@ -52,7 +52,7 @@ test('new-resume actions are above upload and paste, rather than below the viewp
   assert.ok(html.indexOf('和舟卡聊着写') < html.indexOf('选择文件'));
   assert.ok(html.indexOf('按问题填写') < html.indexOf('选择文件'));
   assert.match(html, /半成品或旧简历/);
-  const page = fs.readFileSync(path.join(__dirname, '../app/resume-agent/page.tsx'), 'utf8');
+  const page = fs.readFileSync(path.join(__dirname, '../app/[locale]/resume-agent/page.tsx'), 'utf8');
   assert.match(page, /studioContent = !uploadComplete \? \([\s\S]*?scroll-area h-full min-h-0 overflow-y-auto/);
 });
 for (const [label, mode] of [['和舟卡聊着写', 'chat'], ['按问题填写', 'interview']]) {

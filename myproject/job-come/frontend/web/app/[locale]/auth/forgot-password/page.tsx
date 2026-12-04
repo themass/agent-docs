@@ -1,18 +1,18 @@
 "use client";
 
-import { userFacingApiError } from "@/lib/api/user-error";
-
-import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { Link } from "@/i18n/navigation";
 import { forgotPassword } from "@/lib/api/auth";
+import { userFacingApiError } from "@/lib/api/user-error";
 
 export default function ForgotPasswordPage() {
+  const locale = useLocale();
+  const t = useTranslations("auth.forgotPassword");
   const [email, setEmail] = useState("");
-  // Success and failure are separate state. Sharing one `message` meant the copy and the
-  // styling could disagree, and a red box that says 「已发送」 tells the user nothing.
   const [sent, setSent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,7 +26,7 @@ export default function ForgotPasswordPage() {
       const res = await forgotPassword({ email });
       setSent(res.message);
     } catch (err) {
-      setError(userFacingApiError(err, "没能发出重置邮件，请稍后重试。"));
+      setError(userFacingApiError(err, t("errorFallback"), locale));
     } finally {
       setBusy(false);
     }
@@ -34,17 +34,17 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="忘记密码"
-      subtitle="输入注册邮箱，我们会发送一个重置链接。"
+      title={t("title")}
+      subtitle={t("subtitle")}
       footer={
         <Link href="/auth/login" className="font-medium text-brand-700 hover:text-brand-800">
-          返回登录
+          {t("backToLogin")}
         </Link>
       }
     >
       <form className="space-y-4" onSubmit={onSubmit}>
         <AuthField
-          label="邮箱"
+          label={t("emailLabel")}
           type="email"
           required
           autoComplete="email"
@@ -57,7 +57,7 @@ export default function ForgotPasswordPage() {
             <div className="min-w-0">
               <p className="font-medium">{sent}</p>
               <p className="mt-0.5 text-xs leading-relaxed opacity-80">
-                没收到的话先看一下垃圾邮件，或者过几分钟重发一次。
+                {t("spamHint")}
               </p>
             </div>
           </div>
@@ -70,7 +70,7 @@ export default function ForgotPasswordPage() {
         ) : null}
 
         <button type="submit" disabled={busy} className="btn btn-md btn-primary-emphasis w-full">
-          {busy ? "发送中…" : sent ? "重新发送" : "发送重置邮件"}
+          {busy ? t("submitBusy") : sent ? t("submitResend") : t("submitIdle")}
         </button>
       </form>
     </AuthShell>

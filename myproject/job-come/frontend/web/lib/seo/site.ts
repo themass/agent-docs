@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import {
+  brandForLocale,
   DOCUMENT_DESCRIPTION,
   DOCUMENT_TITLE,
   PRODUCT_NAME,
@@ -117,33 +118,58 @@ export type PageSeoInput = {
   title: string;
   description: string;
   path: string;
+  locale?: string;
   keywords?: string[];
   noIndex?: boolean;
 };
 
+export function localeUrl(path: string, locale = "zh-CN"): string {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  if (locale === "en") {
+    return `${SITE_URL}/en${normalized === "/" ? "" : normalized}`;
+  }
+  return `${SITE_URL}${normalized}`;
+}
+
 export function pageMetadata(input: PageSeoInput): Metadata {
-  const url = `${SITE_URL}${input.path}`;
+  const locale = input.locale ?? "zh-CN";
+  const brand = brandForLocale(locale);
+  const url = localeUrl(input.path, locale);
+  const zhUrl = localeUrl(input.path, "zh-CN");
+  const enUrl = localeUrl(input.path, "en");
   const keywords = input.keywords ?? [...SITE_KEYWORDS_ZH, ...SITE_KEYWORDS_EN];
   return {
     title: input.title,
     description: input.description,
     keywords: [...keywords],
-    alternates: { canonical: url },
+    alternates: {
+      canonical: url,
+      languages: {
+        "zh-CN": zhUrl,
+        en: enUrl,
+      },
+    },
     robots: input.noIndex
       ? { index: false, follow: false }
       : { index: true, follow: true },
     openGraph: {
-      title: `${input.title} · ${PRODUCT_NAME}`,
+      title: `${input.title} · ${brand.productName}`,
       description: input.description,
       url,
       siteName: PRODUCT_NAME_EN,
-      locale: "zh_CN",
+      locale: brand.ogLocale,
       type: "website",
     },
   };
 }
 
-export function webPageJsonLd(path: string, name: string, description: string) {  const url = `${SITE_URL}${path}`;
+export function webPageJsonLd(
+  path: string,
+  name: string,
+  description: string,
+  locale = "zh-CN",
+) {
+  const url = localeUrl(path, locale);
   return {
     "@context": "https://schema.org",
     "@type": "WebPage",
@@ -151,7 +177,7 @@ export function webPageJsonLd(path: string, name: string, description: string) {
     url,
     name,
     description,
-    inLanguage: "zh-CN",
+    inLanguage: locale,
     isPartOf: { "@id": `${SITE_URL}/#website` },
   };
 }

@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { AgentBadge } from "@/components/agents/AgentBadge";
@@ -9,7 +8,9 @@ import { logout } from "@/lib/api/auth";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { isWorkbenchPath } from "@/lib/layout/workbench";
 import { AGENTS, OVERVIEW, agentOfPath } from "@/lib/agents";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { NotificationCenter } from "@/components/notifications/NotificationCenter";
+import { LocaleSwitcher } from "@/components/layout/LocaleSwitcher";
 
 /**
  * Navigation is grouped by the user's actual job-change workflow rather than
@@ -29,6 +30,9 @@ function isActiveHref(pathname: string, href: string): boolean {
 export function AppHeader() {
   const router = useRouter();
   const pathname = usePathname();
+  const t = useTranslations("chrome");
+  const tn = useTranslations("nav.agents");
+  const tp = useTranslations("common");
   const { context, loading, refresh } = useAuth();
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -89,7 +93,7 @@ export function AppHeader() {
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-600 text-xs font-bold text-white shadow-brand">
             JC
           </span>
-          <span className="hidden sm:inline">舟卡</span>
+          <span className="hidden sm:inline">{tp("productName")}</span>
         </Link>
 
         {/* Desktop: the three agents first, then the overview they add up to */}
@@ -107,7 +111,7 @@ export function AppHeader() {
                 }`}
               >
                 <AgentBadge agent={agent} size="sm" />
-                {agent.name}
+                {tn(agent.nameKey)}
               </Link>
             );
           })}
@@ -122,7 +126,7 @@ export function AppHeader() {
                 : "text-ink-600 hover:bg-ink-100 hover:text-ink-900"
             }`}
           >
-            {OVERVIEW.label}
+            {tn("overview")}
           </Link>
         </nav>
 
@@ -130,7 +134,7 @@ export function AppHeader() {
         <button
           type="button"
           aria-expanded={mobileOpen}
-          aria-label="打开导航"
+          aria-label={t("openNav")}
           onClick={() => setMobileOpen((v) => !v)}
           className="btn btn-sm btn-ghost ml-auto h-8 w-8 px-0 lg:hidden"
         >
@@ -158,7 +162,7 @@ export function AppHeader() {
                       : "text-ink-600 hover:bg-ink-100 hover:text-ink-900"
                   }`}
                 >
-                  管理后台
+                  {t("adminConsole")}
                 </Link>
               ) : null}
               <NotificationCenter />
@@ -174,7 +178,7 @@ export function AppHeader() {
                     {(context.user?.display_name || context.user?.email || "U").slice(0, 1).toUpperCase()}
                   </span>
                   <span className="hidden max-w-[120px] truncate sm:inline">
-                    {context.user?.display_name || "账户"}
+                    {context.user?.display_name || t("account")}
                   </span>
                   <svg
                     className={`h-3 w-3 text-ink-400 transition ${accountMenuOpen ? "rotate-180" : ""}`}
@@ -194,7 +198,7 @@ export function AppHeader() {
                         pathname === "/settings/account" ? "bg-brand-50 text-brand-700" : "text-ink-800 hover:bg-ink-50"
                       }`}
                     >
-                      账户设置
+                      {t("accountSettings")}
                     </Link>
                     <Link
                       href="/feedback"
@@ -202,7 +206,7 @@ export function AppHeader() {
                         pathname.startsWith("/feedback") ? "bg-brand-50 text-brand-700" : "text-ink-800 hover:bg-ink-50"
                       }`}
                     >
-                      反馈
+                      {t("feedback")}
                     </Link>
                     <Link
                       href="/about"
@@ -210,7 +214,7 @@ export function AppHeader() {
                         pathname === "/about" ? "bg-brand-50 text-brand-700" : "text-ink-800 hover:bg-ink-50"
                       }`}
                     >
-                      关于
+                      {t("about")}
                     </Link>
                     <div className="my-1 border-t border-surface-border" />
                     <button
@@ -218,11 +222,12 @@ export function AppHeader() {
                       onClick={onLogout}
                       className="block w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium text-ink-800 transition hover:bg-ink-50"
                     >
-                      退出
+                      {t("logout")}
                     </button>
                   </div>
                 ) : null}
               </div>
+              <LocaleSwitcher className="btn btn-sm btn-ghost h-8 px-2.5" />
             </>
           ) : (
             <>
@@ -232,7 +237,7 @@ export function AppHeader() {
                   pathname.startsWith("/feedback") ? "bg-brand-50 text-brand-700" : "text-ink-600"
                 }`}
               >
-                反馈
+                {t("feedback")}
               </Link>
               <Link
                 href="/about"
@@ -240,12 +245,13 @@ export function AppHeader() {
                   pathname === "/about" ? "bg-brand-50 text-brand-700" : "text-ink-600"
                 }`}
               >
-                关于
+                {t("about")}
               </Link>
-              <span className="hidden text-xs text-ink-500 sm:inline">访客</span>
+              <span className="hidden text-xs text-ink-500 sm:inline">{t("guest")}</span>
               <Link href="/auth/login" className="btn btn-sm btn-primary h-8">
-                登录
+                {t("login")}
               </Link>
+              <LocaleSwitcher className="btn btn-sm btn-ghost h-8 px-2.5" />
             </>
           )}
         </div>
@@ -254,7 +260,7 @@ export function AppHeader() {
       {mobileOpen ? (
         <nav className="animate-fade-in border-t border-surface-border bg-surface px-3 py-2 lg:hidden">
           <div className="py-1">
-            <p className="label-meta px-2 py-1">智能体</p>
+            <p className="label-meta px-2 py-1">{t("agentsGroup")}</p>
             <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
               {AGENTS.map((agent) => {
                 const active = agentOfPath(pathname)?.id === agent.id;
@@ -269,7 +275,7 @@ export function AppHeader() {
                     }`}
                   >
                     <AgentBadge agent={agent} size="sm" />
-                    {agent.name}
+                    {tn(agent.nameKey)}
                   </Link>
                 );
               })}
@@ -283,12 +289,12 @@ export function AppHeader() {
                     : "text-ink-700 hover:bg-ink-50"
                 }`}
               >
-                {OVERVIEW.label}
+                {tn("overview")}
               </Link>
             </div>
           </div>
           <div className="py-1">
-            <p className="label-meta px-2 py-1">其他</p>
+            <p className="label-meta px-2 py-1">{t("otherGroup")}</p>
             <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
               <Link
                 href="/feedback"
@@ -299,7 +305,7 @@ export function AppHeader() {
                     : "text-ink-700 hover:bg-ink-50"
                 }`}
               >
-                反馈
+                {t("feedback")}
               </Link>
               <Link
                 href="/about"
@@ -308,13 +314,14 @@ export function AppHeader() {
                   pathname === "/about" ? "bg-brand-50 text-brand-700" : "text-ink-700 hover:bg-ink-50"
                 }`}
               >
-                关于
+                {t("about")}
               </Link>
+              <LocaleSwitcher className="rounded-lg px-2.5 py-2 text-sm font-medium text-ink-700 transition hover:bg-ink-50" />
             </div>
           </div>
           {context?.capabilities.includes("admin") ? (
             <div className="py-1">
-              <p className="label-meta px-2 py-1">管理</p>
+              <p className="label-meta px-2 py-1">{t("adminGroup")}</p>
               <Link
                 href="/admin/sessions"
                 onClick={(e) => navClick(e, "/admin/sessions")}
@@ -324,7 +331,7 @@ export function AppHeader() {
                     : "text-ink-700 hover:bg-ink-50"
                 }`}
               >
-                管理后台
+                {t("adminConsole")}
               </Link>
               <Link
                 href="/admin/metrics"
@@ -335,7 +342,7 @@ export function AppHeader() {
                     : "text-ink-700 hover:bg-ink-50"
                 }`}
               >
-                监控面板
+                {t("adminMetrics")}
               </Link>
             </div>
           ) : null}

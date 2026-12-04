@@ -1,18 +1,19 @@
 "use client";
 
-import { userFacingApiError } from "@/lib/api/user-error";
-
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { Link, useRouter } from "@/i18n/navigation";
 import { register } from "@/lib/api/auth";
+import { userFacingApiError } from "@/lib/api/user-error";
 import { useAuth } from "@/lib/auth/AuthProvider";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations("auth.register");
   const { refresh } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,7 +30,7 @@ export default function RegisterPage() {
       await refresh();
       router.push("/resume-agent");
     } catch (err) {
-      setError(userFacingApiError(err, "注册失败"));
+      setError(userFacingApiError(err, t("errorFallback"), locale));
     } finally {
       setBusy(false);
     }
@@ -37,20 +38,20 @@ export default function RegisterPage() {
 
   return (
     <AuthShell
-      title="注册"
-      subtitle="上传一份简历就能开始，整个过程不需要填表。"
+      title={t("title")}
+      subtitle={t("subtitle")}
       footer={
         <>
-          已有账号？{" "}
+          {t("hasAccount")}{" "}
           <Link href="/auth/login" className="font-medium text-brand-700 hover:text-brand-800">
-            登录
+            {t("loginLink")}
           </Link>
         </>
       }
     >
       <form className="space-y-4" onSubmit={onSubmit}>
         <AuthField
-          label="邮箱"
+          label={t("emailLabel")}
           type="email"
           required
           autoComplete="email"
@@ -58,15 +59,15 @@ export default function RegisterPage() {
           onChange={(e) => setEmail(e.target.value)}
         />
         <AuthField
-          label="昵称"
-          hint="可选，用于界面称呼。"
+          label={t("displayNameLabel")}
+          hint={t("displayNameHint")}
           autoComplete="nickname"
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
         />
         <AuthField
-          label="密码"
-          hint="至少 8 位。"
+          label={t("passwordLabel")}
+          hint={t("passwordHint")}
           type="password"
           required
           minLength={8}
@@ -82,10 +83,10 @@ export default function RegisterPage() {
         ) : null}
 
         <button type="submit" disabled={busy} className="btn btn-md btn-primary-emphasis w-full">
-          {busy ? "注册中…" : "创建账号"}
+          {busy ? t("submitBusy") : t("submitIdle")}
         </button>
         <p className="text-xs leading-relaxed text-ink-500">
-          注册后会向这个邮箱发送一封验证邮件，验证后才能导出简历。
+          {t("verifyNotice")}
         </p>
       </form>
     </AuthShell>

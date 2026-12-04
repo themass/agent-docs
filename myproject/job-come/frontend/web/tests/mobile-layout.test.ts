@@ -63,10 +63,10 @@ const narrowRules = (css: string) =>
 
 describe("红线 1 · admin tables stay reachable at phone width", () => {
   const adminSources = [
-    "app/admin/users/page.tsx",
-    "app/admin/llm/page.tsx",
-    "app/admin/redeem/page.tsx",
-    "app/admin/feedback/page.tsx",
+    "app/[locale]/admin/users/page.tsx",
+    "app/[locale]/admin/llm/page.tsx",
+    "app/[locale]/admin/redeem/page.tsx",
+    "app/[locale]/admin/feedback/page.tsx",
     "components/admin/SessionAuditPanels.tsx",
   ];
 
@@ -165,10 +165,10 @@ describe("红线 4 · admin filter rows and the session rail fit 375px", () => {
     // Fixed-width inputs (`w-32`, `w-64`) add up past 375px; without wrapping the submit
     // button is pushed off-screen and the filter cannot be applied at all.
     const files = [
-      "app/admin/sessions/page.tsx",
-      "app/admin/users/page.tsx",
-      "app/admin/llm/page.tsx",
-      "app/admin/redeem/page.tsx",
+      "app/[locale]/admin/sessions/page.tsx",
+      "app/[locale]/admin/users/page.tsx",
+      "app/[locale]/admin/llm/page.tsx",
+      "app/[locale]/admin/redeem/page.tsx",
     ];
     for (const file of files) {
       for (const cls of formsIn(file)) {
@@ -182,7 +182,7 @@ describe("红线 4 · admin filter rows and the session rail fit 375px", () => {
   });
 
   test("the session list is a full-width row, not a fixed 18rem column, below md", () => {
-    const src = read("app/admin/sessions/page.tsx");
+    const src = read("app/[locale]/admin/sessions/page.tsx");
     expect(
       src,
       "the session list row never switches to a stacked layout",
@@ -197,10 +197,10 @@ describe("红线 4 · admin filter rows and the session rail fit 375px", () => {
     // overflow-x-auto on its own is decoration: a `w-full` table with 8 columns just
     // squeezes and wraps its cells instead of scrolling.
     for (const file of [
-      "app/admin/users/page.tsx",
-      "app/admin/llm/page.tsx",
-      "app/admin/redeem/page.tsx",
-      "app/admin/feedback/page.tsx",
+      "app/[locale]/admin/users/page.tsx",
+      "app/[locale]/admin/llm/page.tsx",
+      "app/[locale]/admin/redeem/page.tsx",
+      "app/[locale]/admin/feedback/page.tsx",
     ]) {
       const src = read(file);
       for (const table of [...src.matchAll(/<table\b[^>]*className="([^"]*)"/g)]) {
@@ -217,7 +217,7 @@ describe("group 3 · fixed-column grids and the phone-wide board", () => {
   test("no score grid is five columns at phone width", () => {
     // `grid-cols-5` gives each of five score tiles ~66px at 375px: the labels
     // ("内容完整度") wrap to three lines and the numbers stop lining up.
-    const file = "app/mock-reports/[id]/page.tsx";
+    const file = "app/[locale]/mock-reports/[id]/page.tsx";
     const src = read(file);
     const bare = [...src.matchAll(/className="([^"]*)"/g)]
       .map((m) => m[1])
@@ -242,7 +242,7 @@ describe("group 3 · fixed-column grids and the phone-wide board", () => {
   });
 
   test("the application board is one full-width column on a phone, a rail on wider screens", () => {
-    const src = read("app/applications/page.tsx");
+    const src = read("app/[locale]/applications/page.tsx");
     // Nested scroll containers (the board scrolls sideways, each column scrolls
     // vertically) are unusable with a thumb: the swipe that pans the board is the same
     // gesture that scrolls the column.

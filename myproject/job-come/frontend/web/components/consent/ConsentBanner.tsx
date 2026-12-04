@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { Link, usePathname } from "@/i18n/navigation";
 import { adSurfaceAt } from "@/lib/ads/slots";
 import { getAdsConsent, setAdsConsent, type AdsConsent } from "@/lib/consent";
 import { ADSENSE_CLIENT } from "@/lib/legal";
@@ -15,6 +15,7 @@ import { ADSENSE_CLIENT } from "@/lib/legal";
 export function ConsentBanner() {
   const [consent, setConsent] = useState<AdsConsent | null | undefined>(undefined);
   const pathname = usePathname();
+  const t = useTranslations("consent");
 
   useEffect(() => {
     setConsent(getAdsConsent());
@@ -35,19 +36,23 @@ export function ConsentBanner() {
   return (
     <div
       role="dialog"
-      aria-label="广告与 Cookie 同意"
+      aria-label={t("ariaLabel")}
       className="fixed inset-x-3 bottom-3 z-[9000] mx-auto flex max-w-3xl flex-col gap-3 rounded-xl border border-surface-border bg-surface p-4 shadow-card sm:flex-row sm:items-center"
     >
       <p className="flex-1 text-xs leading-relaxed text-ink-600">
-        我们在部分公开页面使用 Google AdSense 广告，它会使用 Cookie。选择“不同意”后，页面上不会出现广告；同意后才会加载。
-        详见 <Link href="/privacy" className="underline">隐私政策</Link>。
+        {t("body")}{" "}
+        {t("morePrefix")}{" "}
+        <Link href="/privacy" className="underline">
+          {t("privacyLink")}
+        </Link>
+        {t("moreSuffix")}
       </p>
       <div className="flex shrink-0 gap-2">
         <button type="button" onClick={() => decide("denied")} className="btn btn-sm btn-ghost">
-          不同意
+          {t("decline")}
         </button>
         <button type="button" onClick={() => decide("granted")} className="btn btn-sm btn-primary">
-          同意
+          {t("accept")}
         </button>
       </div>
     </div>

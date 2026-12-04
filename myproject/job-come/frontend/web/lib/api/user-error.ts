@@ -1,10 +1,22 @@
-import { ApiError, USER_NETWORK_ERROR, USER_SERVICE_UNAVAILABLE } from "@/lib/api/errors";
+import {
+  ApiError,
+  USER_NETWORK_ERROR,
+  USER_SERVICE_UNAVAILABLE,
+  USER_UNREACHABLE,
+} from "@/lib/api/errors";
 
 export {
   USER_NETWORK_ERROR,
   USER_SERVICE_UNAVAILABLE,
   USER_UNREACHABLE,
 } from "@/lib/api/errors";
+
+export const USER_NETWORK_ERROR_EN =
+  "Unable to connect to the server. Please check your network and try again.";
+export const USER_SERVICE_UNAVAILABLE_EN =
+  "Service is temporarily unavailable. Please try again later.";
+export const USER_UNREACHABLE_EN =
+  "Could not reach the service. Please try again shortly or refresh the page.";
 
 const TECHNICAL_MARKERS: RegExp[] = [
   /https?:\/\//i,
@@ -95,6 +107,58 @@ const CODE_MESSAGES: Record<string, string> = {
   validation_error: "提交的信息有误，请检查后重试。",
 };
 
+const CODE_MESSAGES_EN: Record<string, string> = {
+  // Account & session
+  invalid_credentials: "Incorrect email or password. Please try again.",
+  email_taken: "This email is already registered. Please sign in or reset your password.",
+  invalid_password: "Your current password is incorrect.",
+  session_invalid: "Your session has expired. Please sign in again.",
+  login_required: "Please sign in to continue.",
+  unauthorized: "Please sign in.",
+  guest_required: "Please start a guest session first.",
+  guest_session_required: "Please start a guest session first.",
+  // Email verification & password reset
+  invalid_token: "This link is invalid or has expired. Please request a new one.",
+  invalid_verification_code: "Incorrect verification code. Please check the 4-digit code in your email.",
+  verification_expired: "Verification code expired. Please resend the verification email.",
+  verification_locked: "Too many failed attempts. Please resend the verification email.",
+  email_not_configured: "Email service is not configured yet. Please contact us.",
+  // Profile
+  invalid_upload: "Could not build a profile from this content. Please try another file or add more detail.",
+  forbidden: "You do not have permission to perform this action.",
+  profile_not_found: "Profile not found or has been deleted.",
+  version_conflict: "Your profile was updated elsewhere. Please refresh and try again.",
+  // Resume drafts & exports
+  draft_not_found: "Draft not found. Please regenerate the preview first.",
+  export_job_not_found: "Export job not found. Please try exporting again.",
+  // Jobs, applications, interviews
+  job_not_found: "Job not found or has been deleted.",
+  application_not_found: "Application record not found or has been deleted.",
+  question_not_found: "Question not found or has been deleted.",
+  mock_session_not_found: "Mock interview session not found or has been deleted.",
+  mock_session_closed: "This mock interview has already ended.",
+  unsafe_url: "This URL is not supported. Please use a public web page URL.",
+  fetch_failed: "Could not fetch that link. Please paste the JD text directly.",
+  // Agent
+  agent_session_not_found: "Conversation not found or has been deleted.",
+  session_not_found: "Conversation not found or has been deleted.",
+  confirmation_not_found: "Pending confirmation not found — it may have already been processed.",
+  confirmation_stale: "Your resume changed since this suggestion was made. Ask JobCome to generate a fresh confirmation.",
+  confirmation_superseded: "This suggestion was replaced by a newer card in the chat.",
+  confirmation_processed: "This change has already been processed. Refresh the conversation to see the result.",
+  confirmation_unrecoverable: "This older confirmation is missing version metadata. Ask JobCome to regenerate it.",
+  confirmation_rejected: "This change was declined. Ask JobCome to generate a new suggestion if needed.",
+  confirmation_applied: "This change has been saved. Use Resume Version History if you want to revert.",
+  confirmation_expired: "This confirmation has expired. Please try again.",
+  job_save_failed: "Could not save the job. Please try again later.",
+  attachment_too_large: "Attachment is too large. Please compress the image or split it across messages.",
+  attachment_rejected: "This attachment type isn't supported in chat (images and audio only; use Resume Upload for documents).",
+  invalid_request: "Some submitted fields are invalid. Please check and try again.",
+  // Infrastructure
+  database_unavailable: "Service is temporarily busy. Please try again shortly.",
+  validation_error: "Some submitted fields are invalid. Please check and try again.",
+};
+
 /**
  * Codes whose server message is more useful than any fixed copy we could write here.
  *
@@ -113,7 +177,7 @@ const CODE_PREFERS_SERVER_MESSAGE = new Set<string>(["invalid_upload"]);
 function looksForeign(message: string): boolean {
   const letters = message.replace(/[^\p{L}]/gu, "");
   if (letters.length === 0) return false;
-  const cjk = letters.match(/[\u4e00-\u9fff]/g)?.length ?? 0;
+  const cjk = letters.match(/[一-鿿]/g)?.length ?? 0;
   return cjk / letters.length < 0.2;
 }
 
@@ -124,7 +188,17 @@ function looksTechnical(message: string): boolean {
   return TECHNICAL_MARKERS.some((re) => re.test(text));
 }
 
-function statusFallback(status: number, fallback: string): string {
+function statusFallback(status: number, fallback: string, locale = "zh-CN"): string {
+  if (locale === "en") {
+    if (status === 401) return "Please sign in.";
+    if (status === 403) return "You do not have permission to perform this action.";
+    if (status === 404) return "The requested resource was not found.";
+    if (status === 409) return "The content was updated elsewhere. Please refresh and try again.";
+    if (status === 422) return "Some submitted fields are invalid. Please check and try again.";
+    if (status === 429) return "Too many requests. Please try again in a moment.";
+    if (status >= 500) return USER_SERVICE_UNAVAILABLE_EN;
+    return fallback;
+  }
   if (status === 401) return "请先登录。";
   if (status === 403) return "您没有权限执行此操作。";
   if (status === 404) return "请求的内容不存在。";
@@ -136,10 +210,20 @@ function statusFallback(status: number, fallback: string): string {
 }
 
 /** Map API / network failures to copy safe for end users (no URLs, health, stack traces). */
-export function userFacingApiError(error: unknown, fallback = "操作失败，请稍后重试。"): string {
+export function userFacingApiError(
+  error: unknown,
+  fallback?: string,
+  locale = "zh-CN",
+): string {
+  const isEn = locale === "en";
+  const resolvedFallback =
+    fallback ?? (isEn ? "Operation failed. Please try again." : "操作失败，请稍后重试。");
+  const codeMap = isEn ? CODE_MESSAGES_EN : CODE_MESSAGES;
+
   if (error instanceof ApiError) {
     const detail = error.serverMessage?.trim();
     if (
+      !isEn &&
       error.code &&
       CODE_PREFERS_SERVER_MESSAGE.has(error.code) &&
       detail &&
@@ -148,89 +232,81 @@ export function userFacingApiError(error: unknown, fallback = "操作失败，�
     ) {
       return detail;
     }
-    if (error.code && CODE_MESSAGES[error.code]) {
-      return CODE_MESSAGES[error.code]!;
+    if (error.code && codeMap[error.code]) {
+      return codeMap[error.code]!;
     }
     // Only text from the wire gets sanitized. With no server message the request never
     // reached our API, so the caller's domain fallback ("登录失败") would be a guess
     // about a request that was not refused — and `ApiError` has already picked copy that
     // says so.
     if (!detail) {
+      if (isEn) {
+        if (error.message === USER_SERVICE_UNAVAILABLE) return USER_SERVICE_UNAVAILABLE_EN;
+        if (error.message === USER_UNREACHABLE) return USER_UNREACHABLE_EN;
+      }
       return error.message;
     }
-    if (!looksTechnical(detail) && !looksForeign(detail)) {
+    if (!isEn && !looksTechnical(detail) && !looksForeign(detail)) {
       return detail;
     }
-    return statusFallback(error.status, fallback);
+    return statusFallback(error.status, resolvedFallback, locale);
   }
 
   if (error instanceof Error) {
     const msg = error.message.trim();
-    if (!msg || looksTechnical(msg) || looksForeign(msg)) {
+    if (!msg || looksTechnical(msg) || (!isEn && looksForeign(msg))) {
       if (/failed to fetch|load failed|network/i.test(msg)) {
-        return USER_NETWORK_ERROR;
+        return isEn ? USER_NETWORK_ERROR_EN : USER_NETWORK_ERROR;
       }
-      return fallback;
+      return resolvedFallback;
+    }
+    if (isEn && !looksForeign(msg)) {
+      return resolvedFallback;
     }
     return msg;
   }
 
-  return fallback;
+  return resolvedFallback;
 }
 
 /** Resume export domain hints on top of generic sanitizer. */
-export function userFacingExportError(error: unknown): string {
+export function userFacingExportError(error: unknown, locale = "zh-CN"): string {
+  const isEn = locale === "en";
   const raw = error instanceof Error ? error.message : "";
   if (/no resume draft|no bilingual draft/i.test(raw)) {
-    return "还没有可导出的优化稿，请先成功生成预览后再审稿/导出。";
+    return isEn
+      ? "No exportable draft yet. Please generate a preview before reviewing or exporting."
+      : "还没有可导出的优化稿，请先成功生成预览后再审稿/导出。";
   }
-  return userFacingApiError(error, "导出失败，请稍后重试。");
+  return userFacingApiError(
+    error,
+    isEn ? "Export failed. Please try again." : "导出失败，请稍后重试。",
+    locale,
+  );
 }
 
 /**
  * Sanitizer for an agent **error** string — a failure message, never a reply.
- *
- * Deliberately aggressive: it leans on `looksTechnical` (which treats anything over
- * 180 chars as a stack trace) and `looksForeign` (which treats low-CJK text as
- * internal), because an error path has no legitimate reason to produce long or
- * English text for a Chinese-speaking user.
- *
- * Do NOT use this on assistant replies. It was previously wired up as
- * `formatAssistantMessage` as well, and the 180-char rule inside `looksTechnical`
- * then rewrote *every* normal reply longer than 180 characters into
- * 「舟卡没能完成这次回复」 — which, on a resume-editing product where a useful answer is
- * always several hundred characters, meant a successful run was reported as a failure
- * essentially every time. `userFacingAssistantText` below is the one for replies.
  */
-export function userFacingAgentMessage(text: string): string {
+export function userFacingAgentMessage(text: string, locale = "zh-CN"): string {
+  const isEn = locale === "en";
   const trimmed = text.trim();
   if (!trimmed) return trimmed;
-  if (!looksTechnical(trimmed) && !looksForeign(trimmed)) {
+  if (!isEn && !looksTechnical(trimmed) && !looksForeign(trimmed)) {
     return trimmed;
   }
   if (
     /unavailable|provider|configured llm|multiple retries|rate limit|timeout/i.test(trimmed)
   ) {
-    return "舟卡暂时忙不过来，请稍后再试或重新发送。";
+    return isEn
+      ? "JobCome is temporarily busy. Please try again in a moment."
+      : "舟卡暂时忙不过来，请稍后再试或重新发送。";
   }
-  return "舟卡没能完成这次回复，请换个说法再试一次。";
+  return isEn
+    ? "JobCome couldn't complete this reply. Please rephrase and try again."
+    : "舟卡没能完成这次回复，请换个说法再试一次。";
 }
 
-/**
- * Leak guard for assistant **reply** text.
- *
- * A reply is content the user asked for, so the default is to pass it through
- * untouched. Length is not a signal here (a rewritten experience section runs to
- * hundreds of characters) and neither is script (the user can ask for an English
- * resume, which is legitimately CJK-free) — the two rules that made the old shared
- * sanitizer unusable for this job.
- *
- * What is still worth blocking is an infrastructure detail that escaped into prose:
- * an internal URL, a stack trace, a provider/ORM name. Those indicate the model was
- * handed something it should not have been, and showing them would leak our stack.
- * When one appears the whole reply is replaced rather than patched, because a reply
- * that contains a traceback is not a reply worth showing in part.
- */
 const ASSISTANT_LEAK_MARKERS: RegExp[] = [
   /https?:\/\//i,
   /127\.0\.0\.1/i,
@@ -242,23 +318,34 @@ const ASSISTANT_LEAK_MARKERS: RegExp[] = [
   /sqlalchemy/i,
 ];
 
-export function userFacingAssistantText(text: string): string {
+export function userFacingAssistantText(text: string, locale = "zh-CN"): string {
   const trimmed = text.trim();
   if (!trimmed) return trimmed;
   if (ASSISTANT_LEAK_MARKERS.some((re) => re.test(trimmed))) {
-    return "舟卡没能完成这次回复，请换个说法再试一次。";
+    return locale === "en"
+      ? "JobCome couldn't complete this reply. Please rephrase and try again."
+      : "舟卡没能完成这次回复，请换个说法再试一次。";
   }
   return trimmed;
 }
 
 /** Elevate / bilingual preview. */
-export function userFacingElevateError(error: unknown): string {
+export function userFacingElevateError(error: unknown, locale = "zh-CN"): string {
+  const isEn = locale === "en";
   if (error instanceof DOMException && error.name === "AbortError") {
-    return "生成时间过长，请求已取消。请点「重新生成」再试一次；若反复失败，可稍后再试。";
+    return isEn
+      ? "Generation timed out and was cancelled. Click Regenerate to try again."
+      : "生成时间过长，请求已取消。请点「重新生成」再试一次；若反复失败，可稍后再试。";
   }
   const raw = error instanceof Error ? error.message : "";
   if (/ECONNRESET|hang up|Failed to proxy|timeout|aborted/i.test(raw)) {
-    return "预览请求中断。请点「重新生成」再试；中文稿若已生成过，导出仍可用上次成功的预览。";
+    return isEn
+      ? "Preview request was interrupted. Click Regenerate to try again."
+      : "预览请求中断。请点「重新生成」再试；中文稿若已生成过，导出仍可用上次成功的预览。";
   }
-  return userFacingApiError(error, "优化预览失败，请稍后重试。");
+  return userFacingApiError(
+    error,
+    isEn ? "Optimization preview failed. Please try again." : "优化预览失败，请稍后重试。",
+    locale,
+  );
 }

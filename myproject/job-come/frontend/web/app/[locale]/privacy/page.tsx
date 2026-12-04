@@ -1,81 +1,85 @@
 import type { Metadata } from "next";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { LegalDocument, type LegalSection } from "@/components/legal/LegalDocument";
 import { CONTACT_EMAIL, OPERATOR_NAME } from "@/lib/legal";
+import { pageMetadata } from "@/lib/seo/site";
 
-export const metadata: Metadata = {
-  title: "隐私政策",
-  description: "舟卡如何收集、使用、存储和保护你的个人信息。",
-};
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "legal.privacy" });
+  return pageMetadata({
+    title: t("title"),
+    description: t("description"),
+    path: "/privacy",
+    locale,
+  });
+}
 
-const sections: LegalSection[] = [
-  {
-    title: "一、我们是谁",
-    paragraphs: [
-      `本政策由 ${OPERATOR_NAME}（以下称“我们”）提供。如对本政策有任何疑问或需要行使你的权利，请联系 ${CONTACT_EMAIL}。`,
-    ],
-  },
-  {
-    title: "二、我们收集哪些信息",
-    paragraphs: [
-      "账号信息：邮箱、登录密码（仅以加密形式保存）、显示名称。",
-      "简历与档案内容：你填写或上传的工作经历、教育背景、技能、联系方式等。这些内容属于个人信息，我们只为提供服务而处理。",
-      "上传的文件与图片：你上传的简历文件、头像照片及聊天附件。",
-      "使用与交易记录：简历导出记录、免费下载记录、会员开通与兑换记录，以及为防止滥用而记录的操作日志。",
-      "设备与访问信息：IP 地址、浏览器类型、访问时间，用于保障安全和排查故障。",
-    ],
-  },
-  {
-    title: "三、我们如何使用这些信息",
-    paragraphs: [
-      "提供简历优化、AI 对话、文件导出等服务。",
-      "核验账号和免费下载次数，防止批量注册、刷取免费额度等滥用行为。",
-      "记录会员开通与有效期，处理与服务相关的咨询和问题反馈。",
-      "保障系统安全，改进服务质量。我们不会将你的简历内容用于与服务无关的用途。",
-    ],
-  },
-  {
-    title: "四、第三方服务",
-    paragraphs: [
-      "AI 能力：为生成优化内容，你的简历和对话内容会发送给大语言模型服务商处理。目前使用的服务商为阿里云通义千问和深度求索（DeepSeek）。",
-      "广告服务：我们在公开页面（首页、关于、简历指南、模板与格式工具、404 页）使用 Google AdSense 展示广告。会员（VIP）在任何页面都看不到广告；免费账号只在简历助手和面试教练的对话里、每两轮回复之后看到一条信息流广告；模拟面试、报告、简历编辑、设置、账单等其他登录页面不展示广告。广告单元只在你同意后才会加载；不同意时页面上不请求任何广告。你可以随时在同意条中改变选择（改变后当前页面立即生效）。",
-    ],
-  },
-  {
-    title: "五、个人信息的存储地点与出境",
-    paragraphs: [
-      "你上传的简历文件、头像和图片，存储在火山引擎对象存储（北京地域）。",
-      "我们会采取访问控制、加密存储等合理的安全措施，并只允许完成工作所必需的人员访问。",
-    ],
-  },
-  {
-    title: "六、Cookie 与同意",
-    paragraphs: [
-      "登录状态依赖 Cookie，这是服务运行所必需的。除此之外，只有在你同意后，我们才会使用用于广告的 Cookie。",
-    ],
-  },
-  {
-    title: "七、保存期限",
-    paragraphs: [
-      "账号存续期间，我们保存你的账号、档案和导出记录。你注销账号后，我们会在合理期限内删除或匿名化相关信息；法律法规要求保留的记录（如交易凭证），将保留至法定期限届满。",
-    ],
-  },
-  {
-    title: "八、你的权利",
-    paragraphs: [
-      "你可以查阅、更正和删除你的个人信息，撤回此前的同意，以及注销账号。你也可以要求我们说明个人信息的处理规则。请通过上面的联系邮箱与我们联系，我们会在法定期限内回复。",
-    ],
-  },
-  {
-    title: "九、未成年人",
-    paragraphs: ["我们不面向 14 周岁以下的未成年人提供服务。如发现我们收集了未成年人的信息，请联系我们删除。"],
-  },
-  {
-    title: "十、政策更新",
-    paragraphs: ["我们可能适时更新本政策。重大变更时，我们会在页面上提示你，并在需要时重新取得你的同意。"],
-  },
-];
+export default async function PrivacyPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations({ locale, namespace: "legal.privacy" });
+  const tl = await getTranslations({ locale, namespace: "legal" });
 
-export default function PrivacyPage() {
-  return <LegalDocument title="隐私政策" sections={sections} />;
+  const sections: LegalSection[] = [
+    {
+      title: t("s1Title"),
+      paragraphs: [
+        t("s1P1", { operatorName: OPERATOR_NAME, contactEmail: CONTACT_EMAIL }),
+      ],
+    },
+    {
+      title: t("s2Title"),
+      paragraphs: [t("s2P1"), t("s2P2"), t("s2P3"), t("s2P4"), t("s2P5")],
+    },
+    {
+      title: t("s3Title"),
+      paragraphs: [t("s3P1"), t("s3P2"), t("s3P3"), t("s3P4")],
+    },
+    {
+      title: t("s4Title"),
+      paragraphs: [t("s4P1"), t("s4P2")],
+    },
+    {
+      title: t("s5Title"),
+      paragraphs: [t("s5P1"), t("s5P2")],
+    },
+    {
+      title: t("s6Title"),
+      paragraphs: [t("s6P1")],
+    },
+    {
+      title: t("s7Title"),
+      paragraphs: [t("s7P1")],
+    },
+    {
+      title: t("s8Title"),
+      paragraphs: [t("s8P1")],
+    },
+    {
+      title: t("s9Title"),
+      paragraphs: [t("s9P1")],
+    },
+    {
+      title: t("s10Title"),
+      paragraphs: [t("s10P1")],
+    },
+  ];
+
+  return (
+    <LegalDocument
+      title={t("title")}
+      sections={sections}
+      updatedAt={tl("updatedDate")}
+    />
+  );
 }

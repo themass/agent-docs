@@ -68,19 +68,19 @@ describe("public pages get exactly their slot", () => {
 describe("privacy surfaces never carry ad code", () => {
   // Every route a logged-in user works in, and the legal pages (no ads next to terms).
   const PRIVATE = [
-    "app/mock",
-    "app/mock-reports",
-    "app/interviews",
-    "app/applications",
-    "app/resume-versions",
-    "app/settings",
-    "app/bank",
-    "app/admin",
-    "app/auth",
-    "app/privacy",
-    "app/terms",
-    "app/membership-terms",
-    "app/feedback",
+    "app/[locale]/mock",
+    "app/[locale]/mock-reports",
+    "app/[locale]/interviews",
+    "app/[locale]/applications",
+    "app/[locale]/resume-versions",
+    "app/[locale]/settings",
+    "app/[locale]/bank",
+    "app/[locale]/admin",
+    "app/[locale]/auth",
+    "app/[locale]/privacy",
+    "app/[locale]/terms",
+    "app/[locale]/membership-terms",
+    "app/[locale]/feedback",
   ];
 
   for (const dir of PRIVATE) {
@@ -118,7 +118,7 @@ describe("the consent banner asks only where an ad can appear", () => {
     // A fresh visitor never sees an ad on a 404 (no consent yet, and the banner cannot
     // resolve a path that does not exist); a visitor who already agreed does. Pinned so
     // nobody "fixes" this by dropping consent and asks for ads on a 404 without a choice.
-    const source = read("app/not-found.tsx");
+    const source = read("app/[locale]/not-found.tsx");
     expect(source).toMatch(/placement="notFound"/);
   });
 });
@@ -181,18 +181,18 @@ describe("the Google base tag never loads on private pages", () => {
   // The adsbygoogle base tag can set cookies by itself, so it must not ride the root
   // layout into the product surfaces. Each ad page mounts it next to its slot.
   test("the root layout does not import AdScript", () => {
-    expect(read("app/layout.tsx")).not.toMatch(/components\/ads\/AdScript/);
+    expect(read("app/[locale]/layout.tsx")).not.toMatch(/components\/ads\/AdScript/);
   });
 
   test("every page with a slot also mounts the base tag", () => {
     for (const page of [
-      "app/page.tsx",
-      "app/about/page.tsx",
-      "app/guides/page.tsx",
-      "app/guides/[slug]/page.tsx",
-      "app/resume-template/page.tsx",
-      "app/resume-format/page.tsx",
-      "app/not-found.tsx",
+      "app/[locale]/page.tsx",
+      "app/[locale]/about/page.tsx",
+      "app/[locale]/guides/page.tsx",
+      "app/[locale]/guides/[slug]/page.tsx",
+      "app/[locale]/resume-template/page.tsx",
+      "app/[locale]/resume-format/page.tsx",
+      "app/[locale]/not-found.tsx",
     ]) {
       expect(read(page)).toMatch(/components\/ads\/AdScript/);
     }
@@ -201,12 +201,12 @@ describe("the Google base tag never loads on private pages", () => {
 
 describe("pages that should carry an ad actually mount it", () => {
   const MOUNTS: [string, string][] = [
-    ["app/resume-template/page.tsx", "toolTop"],
-    ["app/resume-format/page.tsx", "toolTop"],
-    ["app/guides/[slug]/page.tsx", "guideBottom"],
-    ["app/page.tsx", "landing"],
-    ["app/about/page.tsx", "landing"],
-    ["app/not-found.tsx", "notFound"],
+    ["app/[locale]/resume-template/page.tsx", "toolTop"],
+    ["app/[locale]/resume-format/page.tsx", "toolTop"],
+    ["app/[locale]/guides/[slug]/page.tsx", "guideBottom"],
+    ["app/[locale]/page.tsx", "landing"],
+    ["app/[locale]/about/page.tsx", "landing"],
+    ["app/[locale]/not-found.tsx", "notFound"],
   ];
 
   for (const [page, key] of MOUNTS) {

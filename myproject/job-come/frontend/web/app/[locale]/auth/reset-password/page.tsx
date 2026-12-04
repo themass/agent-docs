@@ -1,17 +1,19 @@
 "use client";
 
-import { userFacingApiError } from "@/lib/api/user-error";
-
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { Link, useRouter } from "@/i18n/navigation";
 import { resetPassword } from "@/lib/api/auth";
+import { userFacingApiError } from "@/lib/api/user-error";
 
 function ResetPasswordForm() {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations("auth.resetPassword");
   const params = useSearchParams();
   const token = params.get("token") ?? "";
   const [password, setPassword] = useState("");
@@ -22,7 +24,7 @@ function ResetPasswordForm() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!token) {
-      setMessage("链接无效：缺少 token");
+      setMessage(t("missingTokenError"));
       setOk(false);
       return;
     }
@@ -34,7 +36,7 @@ function ResetPasswordForm() {
       setOk(true);
       setTimeout(() => router.push("/auth/login"), 1500);
     } catch (err) {
-      setMessage(userFacingApiError(err, "重置失败"));
+      setMessage(userFacingApiError(err, t("errorFallback"), locale));
       setOk(false);
     } finally {
       setBusy(false);
@@ -44,7 +46,7 @@ function ResetPasswordForm() {
   if (!token) {
     return (
       <div className="notice notice-danger" role="alert">
-        <span>链接无效或已过期，请重新申请重置密码。</span>
+        <span>{t("invalidLinkNotice")}</span>
       </div>
     );
   }
@@ -52,8 +54,8 @@ function ResetPasswordForm() {
   return (
     <form className="space-y-4" onSubmit={onSubmit}>
       <AuthField
-        label="新密码"
-        hint="至少 8 位。"
+        label={t("newPasswordLabel")}
+        hint={t("newPasswordHint")}
         type="password"
         required
         minLength={8}
@@ -69,19 +71,20 @@ function ResetPasswordForm() {
       ) : null}
 
       <button type="submit" disabled={busy} className="btn btn-md btn-primary-emphasis w-full">
-        {busy ? "提交中…" : "设置新密码"}
+        {busy ? t("submitBusy") : t("submitIdle")}
       </button>
     </form>
   );
 }
 
 export default function ResetPasswordPage() {
+  const t = useTranslations("auth.resetPassword");
   return (
     <AuthShell
-      title="重置密码"
+      title={t("title")}
       footer={
         <Link href="/auth/login" className="font-medium text-brand-700 hover:text-brand-800">
-          返回登录
+          {t("backToLogin")}
         </Link>
       }
     >

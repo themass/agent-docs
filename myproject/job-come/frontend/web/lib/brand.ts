@@ -27,3 +27,38 @@ export const ABOUT_COMPANY_INTRO =
   "舟卡（JobCome）是 sspacee 打造的专业简历优化官：帮你梳理职业经历、按岗位重新包装表达、对齐目标公司的招聘语言，陪你把每一次投递都准备到位，剑指 Offer。";
 export const ABOUT_CONTACT_EMAIL = "justbegin010@gmail.com";
 export const ABOUT_CONTACT_EXTRA: string | null = null; // 可选：客服电话 / 工作时间 / 公司地址等
+
+export type BrandForLocale = {
+  productName: string;
+  documentTitle: string;
+  documentTitleTemplate: string;
+  tagline: string;
+  description: string;
+  aboutIntro: string;
+  ogLocale: "zh_CN" | "en_US";
+};
+
+export function brandForLocale(locale: string): BrandForLocale {
+  if (locale === "en") {
+    return {
+      productName: PRODUCT_NAME_EN,
+      documentTitle: `${PRODUCT_NAME_EN} · ${PRODUCT_NAME}`,
+      documentTitleTemplate: `%s · ${PRODUCT_NAME_EN}`,
+      tagline: "Chart your next career move",
+      description:
+        "JobCome helps knowledge workers structure their career profile, tailor resumes to target roles, match job descriptions, and run mock interviews with actionable reviews.",
+      aboutIntro:
+        "JobCome (舟卡) is a dedicated resume & interview co-pilot built by sspacee: we help you clarify real work history, reframe achievements for target roles, and prepare thoroughly for every application.",
+      ogLocale: "en_US",
+    };
+  }
+  return {
+    productName: PRODUCT_NAME,
+    documentTitle: DOCUMENT_TITLE,
+    documentTitleTemplate: DOCUMENT_TITLE_TEMPLATE,
+    tagline: PRODUCT_TAGLINE,
+    description: DOCUMENT_DESCRIPTION,
+    aboutIntro: ABOUT_COMPANY_INTRO,
+    ogLocale: "zh_CN",
+  };
+}

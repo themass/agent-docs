@@ -1,3 +1,5 @@
+import { useLocale } from "next-intl";
+
 import { webPageJsonLd } from "@/lib/seo/site";
 
 type Props = {
@@ -7,11 +9,12 @@ type Props = {
 };
 
 export function PageJsonLd({ path, name, description }: Props) {
+  const locale = useLocale();
   return (
     <script
       type="application/ld+json"
       dangerouslySetInnerHTML={{
-        __html: JSON.stringify(webPageJsonLd(path, name, description)),
+        __html: JSON.stringify(webPageJsonLd(path, name, description, locale)),
       }}
     />
   );

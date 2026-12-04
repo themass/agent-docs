@@ -2,5 +2,513 @@
   "common": {
     "productName": "JobCome",
     "loading": "Loading…"
+  },
+  "chrome": {
+    "openNav": "Open navigation",
+    "agentsGroup": "Agents",
+    "otherGroup": "More",
+    "adminGroup": "Admin",
+    "adminConsole": "Admin console",
+    "adminMetrics": "Metrics",
+    "account": "Account",
+    "accountSettings": "Account settings",
+    "feedback": "Feedback",
+    "about": "About",
+    "logout": "Sign out",
+    "guest": "Guest",
+    "login": "Sign in",
+    "switchToEnglish": "English",
+    "switchToChinese": "中文"
+  },
+  "nav": {
+    "agents": {
+      "resume": "Resume agent",
+      "coach": "Interview coach",
+      "apply": "Application manager",
+      "overview": "Campaign board"
+    },
+    "records": {
+      "/resume-versions": "Resume versions",
+      "/bank": "Question bank",
+      "/interviews": "Interview archive",
+      "/jobs": "Target jobs",
+      "/applications": "Applications"
+    }
+  },
+  "footer": {
+    "resources": "Resources",
+    "legal": "Legal",
+    "guides": "Resume guides",
+    "resumeFormat": "Format conversion",
+    "resumeTemplate": "Resume templates",
+    "privacy": "Privacy policy",
+    "terms": "Terms of service",
+    "membershipTerms": "Membership & refunds",
+    "contact": "Contact us"
+  },
+  "consent": {
+    "ariaLabel": "Advertising and cookie consent",
+    "body": "We use Google AdSense on select public pages, which sets cookies. If you decline, no ads are loaded on the page; ads only load after you accept.",
+    "morePrefix": "See our",
+    "privacyLink": "Privacy policy",
+    "moreSuffix": " for details.",
+    "decline": "Decline",
+    "accept": "Accept"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "There is nothing at this address — the link may be outdated or mistyped.",
+    "home": "Back to home"
+  },
+  "home": {
+    "seoTitle": "Free AI Resume Optimizer · Resume Review, Role-Tailored Rewriting & Mock Interviews",
+    "seoDescription": "Upload your resume for an AI diagnosis and role-specific rewrite: fill in measurable outcomes, align with JD keywords, and run mock interviews with reviews. Free to start with 1 free download and 1 free mock interview per month.",
+    "heroEyebrow": "JobCome · 舟卡",
+    "heroTitle": "Turn your resume into the version this role wants to interview",
+    "heroDescription": "Upload your resume. AI pinpoints what gets it filtered out, reorganizes your story around the target job, and runs a mock interview with you. Not a template filler — it helps you articulate what you actually built.",
+    "heroCta": "Upload resume to start",
+    "howItWorksTitle": "How it works",
+    "steps": [
+      {
+        "title": "Upload your current resume",
+        "body": "PDF, Word (.docx), images, or plain text all work. We parse it into a structured career profile — every role and achievement becomes an editable item rather than a wall of text. Scanned or photographed resumes go through OCR."
+      },
+      {
+        "title": "Fill gaps through conversation, never fabrication",
+        "body": "The assistant asks targeted follow-up questions to turn vague lines like 'owned the order service' into concrete evidence: what the business goal was, what you specifically did, and what metrics changed. Every addition requires your explicit confirmation before entering your profile."
+      },
+      {
+        "title": "Tailor to a target role and export",
+        "body": "Paste a job description. The system compares it against your profile, highlights match score and gaps, and tunes keywords, project emphasis, and career narrative. Pick one of three layouts and export to PDF or Word."
+      }
+    ],
+    "capabilitiesTitle": "What's inside",
+    "capabilities": [
+      {
+        "name": "Resume diagnosis & rewriting",
+        "body": "Instead of just pouring text into a template, we flag concrete issues that get resumes rejected: timeline conflicts, responsibilities without outcomes, inconsistent terminology, and unquantified claims. Every rewrite follows 'Action + Deliverable + Outcome' and marks missing numbers as to-be-filled rather than making them up.",
+        "href": "/resume-agent",
+        "linkText": "Optimize your resume"
+      },
+      {
+        "name": "Format conversion & typesetting",
+        "body": "Read PDF / Word / images / plain text, write PDF / Word / HTML. What you upload and what you export are decoupled — you maintain a single source of truth.",
+        "href": "/resume-format",
+        "linkText": "See supported formats"
+      },
+      {
+        "name": "Three resume layouts",
+        "body": "Chinese one-page, English two-page, and bilingual. Layout is a separate layer: switching templates changes typography and pagination without touching a single word.",
+        "href": "/resume-template",
+        "linkText": "Preview templates"
+      },
+      {
+        "name": "Job description matching",
+        "body": "Parse a JD, evaluate how well it fits your profile, and pinpoint the gaps — whether you are missing keywords, a specific type of experience, or experience you have but forgot to write down.",
+        "href": "/jobs",
+        "linkText": "Explore job matching"
+      },
+      {
+        "name": "Mock interviews & review",
+        "body": "Practice with questions tailored to your resume and target role, get a scored evaluation report at the end, and archive weak spots into your personal question bank.",
+        "href": "/coach-agent",
+        "linkText": "Start a mock interview"
+      },
+      {
+        "name": "Application & interview tracker",
+        "body": "Keep applications, real interview archives, and debrief notes in one place. Changing jobs is a sequence of decisions — tracking them shows which step is actually working.",
+        "href": "/applications",
+        "linkText": "View application board"
+      },
+      {
+        "name": "Role-indexed export history",
+        "body": "Every exported resume records its version, target role, and rewrite intensity so you can revisit, re-download, or compare how you positioned yourself across roles.",
+        "href": "/resume-versions",
+        "linkText": "View export history"
+      }
+    ],
+    "guidesTitle": "Resume guides",
+    "guidesDescription": "Alongside the workbench, we compiled the most common resume pitfalls into practical guides you can apply right away. No sign-up required.",
+    "pricingTitle": "Pricing",
+    "pricingFreeTier": "Free account",
+    "pricingFreePrice": "¥0",
+    "pricingFreeItem1": "Resume parsing, structured profile, conversational editing, and JD matching included",
+    "pricingFreeItem2": "{downloads} free resume download per account",
+    "pricingFreeItem3": "{runs} free mock interview per month",
+    "pricingFreeItem4": "Every profile edit requires your explicit confirmation",
+    "pricingFreeNote": "Free exports include a small attribution line in the footer — full features, no paywalled editor.",
+    "pricingMemberTier": "Membership",
+    "pricingMemberPrice": "¥{price} / {days} days",
+    "pricingMemberItem1": "Unlimited downloads with no attribution watermark",
+    "pricingMemberItem2": "Unlimited mock interviews",
+    "pricingMemberItem3": "Built for active job-search sprints",
+    "pricingMemberNote": "Monthly pass, no auto-renewal; see Membership & refunds for refund terms.",
+    "pricingFootnote": "No upfront payment required: parsing and conversational optimization are free so you can see what it does for your resume first.",
+    "faqTitle": "Frequently asked questions",
+    "faq": [
+      {
+        "q": "Will the AI invent experiences or metrics on my resume?",
+        "a": "Never. Rewrites only draw from facts you have confirmed. When a metric is missing, it inserts a 'metric to be filled' placeholder with a prompt rather than inventing a plausible number. Nothing is written to your profile without your confirmation."
+      },
+      {
+        "q": "What is the difference between Free and Membership?",
+        "a": "All core features — parsing, rewriting, JD matching, and mock interviews — work on the free tier. There are only three differences: free accounts get 1 free download, exported files carry a small footer attribution line, and mock interviews are capped at 1 per month."
+      },
+      {
+        "q": "How is this different from a resume template builder?",
+        "a": "Template builders make a document look like a resume; we focus on why a hiring manager would want to interview you. A template tool doesn't read your experience, so it can't tell you that 'maintained user module' carries zero signal or ask the follow-up questions that uncover your impact. We include three clean templates, as the final step."
+      },
+      {
+        "q": "Is my resume data private and secure?",
+        "a": "Your content is used solely to generate your profile and reports — never published or sold. You can inspect, edit, or delete your data and close your account at any time. See our Privacy Policy for details."
+      },
+      {
+        "q": "Is it designed for experienced professionals?",
+        "a": "Yes. It is built for professionals with real work history who need to select relevant projects, sharpen impact statements, and align with specific roles. Students applying for internships can use it too, though the question bank and role matching focus on experienced knowledge workers."
+      },
+      {
+        "q": "How does it handle contractor roles, frequent job hops, or career gaps?",
+        "a": "These three patterns often draw extra scrutiny when left unexplained. Contractor roles should highlight project scope and ownership boundaries; short tenures benefit from a concise transition rationale; career gaps only need a brief factual note. Our diagnosis flags these risks explicitly so you can address them upfront."
+      }
+    ],
+    "closingTitle": "Start with one resume",
+    "closingDescription": "JobCome helps knowledge workers structure their career profile, tailor resumes to target roles, match job descriptions, and run mock interviews with actionable reviews.",
+    "closingCta": "Upload resume to start"
+  },
+  "about": {
+    "seoTitle": "About",
+    "eyebrow": "About",
+    "title": "JobCome · 舟卡",
+    "productSectionTitle": "About the product",
+    "formatHintPrefix": "Looking for resume format conversion and typesetting? See",
+    "formatHintLink": "Resume Format Conversion & Typesetting",
+    "formatHintSuffix": ".",
+    "companySectionTitle": "About the company",
+    "contactSectionTitle": "Contact",
+    "emailLabel": "Email: ",
+    "feedbackHintPrefix": "Have a question or suggestion? Let us know on the",
+    "feedbackHintLink": "Feedback",
+    "feedbackHintSuffix": "page."
+  },
+  "resumeTemplate": {
+    "seoTitle": "Resume Templates: Three Chinese & English Layouts and When to Use Each",
+    "seoDescription": "Real rendered previews of our three resume templates: Chinese one-page, English two-page, and bilingual. See use cases, pagination rules, and export to PDF or Word.",
+    "eyebrow": "Templates",
+    "title": "Three resume templates and the roles each one fits",
+    "description": "Below are the three layouts built into {productName}. Every preview image is rendered directly by our production PDF engine — not a hand-drawn mockup.",
+    "bestForPrefix": "Best for: ",
+    "imageAlt": "Actual rendered preview of the {name} resume template",
+    "templates": [
+      {
+        "id": "zh-one-page",
+        "name": "Chinese One-Page",
+        "scene": "The default choice for domestic roles in China. Fits one to two full roles plus a key project on a single page.",
+        "detail": "Font size and line height are tuned to fit a complete project narrative on one page without cramming. When content exceeds one page it breaks cleanly onto a second page rather than shrinking text to an unreadable size.",
+        "best": "Tech, state-owned enterprises, and campus or experienced hiring in China"
+      },
+      {
+        "id": "en-two-page",
+        "name": "English Two-Page",
+        "scene": "Built for multinational companies, overseas roles, and English interview tracks where a two-page resume is standard.",
+        "detail": "Action-verb bullets, consistent tense rules for past and current roles, and abbreviated English month dates. Line lengths and spacing are proportioned for English prose rather than pasted into a Chinese grid.",
+        "best": "Multinational teams, overseas applications, and English-speaking hiring loops"
+      },
+      {
+        "id": "zh-en-bilingual",
+        "name": "Chinese–English Bilingual",
+        "scene": "One profile rendered in both languages in a single export, ready for bilingual hiring pipelines.",
+        "detail": "Both language tracks share the same underlying profile so updating your Chinese bullets never leaves the English version stale. Exports place the Chinese section first and the English section after a clean page break.",
+        "best": "Candidates applying to both domestic and international roles simultaneously"
+      }
+    ],
+    "howToChooseTitle": "How to choose",
+    "choices": [
+      {
+        "label": "Domestic roles only: ",
+        "body": "Pick Chinese One-Page. Most domestic screeners expect a single page and rarely read past page one."
+      },
+      {
+        "label": "International or multinational roles: ",
+        "body": "Pick English Two-Page, and review action verbs and tenses in the English draft rather than translating Chinese word-for-word."
+      },
+      {
+        "label": "Applying to both: ",
+        "body": "Pick Bilingual. Both languages stay synced to one structured profile so neither version falls behind."
+      }
+    ],
+    "faqTitle": "Frequently asked questions",
+    "faq": [
+      {
+        "q": "Are the resume templates free?",
+        "a": "After signing up you can use parsing and optimization in full, and every account includes 1 free download. Subsequent exports require a membership (¥25 / 30 days). The free export includes a small attribution line. Templates themselves are never sold separately."
+      },
+      {
+        "q": "Does switching templates alter my resume content?",
+        "a": "No. Your content is stored once as a structured profile, and the template is a separate presentation layer controlling typography, margins, and page breaks. You can preview all three layouts on the same content before exporting."
+      },
+      {
+        "q": "Can I export a template to Word (.docx)?",
+        "a": "Yes. All three layouts export to PDF, Word (.docx), and HTML. The Word file follows the same pagination rules and remains fully editable in Microsoft Word."
+      },
+      {
+        "q": "Why only three templates instead of dozens?",
+        "a": "Dozens of decorative templates add decision fatigue while recruiters screen for substance, not ornament. Three layouts cover domestic, international, and bilingual hiring — what actually moves the needle is how your experience is written."
+      },
+      {
+        "q": "Will my uploaded resume automatically use these templates?",
+        "a": "Yes, after being parsed into a structured profile. Original fonts, colors, and multi-column layouts are replaced by a clean, consistent template. If you need pixel-identical file conversion without re-typesetting, use a dedicated PDF converter."
+      }
+    ],
+    "closingTitle": "Once the layout fits, content wins the interview",
+    "closingDescription": "A template makes your resume look clean; clear evidence makes a hiring manager book the call. Upload a resume to see what your content is missing.",
+    "closingCta": "Optimize your resume"
+  },
+  "resumeFormat": {
+    "seoTitle": "Resume Format Conversion & Typesetting",
+    "seoDescription": "Convert resume PDF to Word or Word to PDF while editing content and switching layouts. Supports PDF, Word (.docx), images, and plain text across three Chinese & English templates.",
+    "eyebrow": "Format conversion",
+    "title": "Resume Format Conversion & Typesetting",
+    "description": "Convert resume PDF to Word or Word to PDF — and refine content or switch layouts along the way. {productName} treats your resume as an editable career profile rather than a static file.",
+    "supportedFormatsTitle": "Supported formats",
+    "canUploadLabel": "Upload formats",
+    "canExportLabel": "Export formats",
+    "inputFormats": [
+      { "ext": "PDF", "note": "Direct text extraction; scanned or image PDFs use OCR" },
+      { "ext": "Word (.docx)", "note": "Direct extraction of paragraphs, headings, and lists" },
+      { "ext": "Images (JPG / PNG)", "note": "Photographed or screenshotted resumes via OCR" },
+      { "ext": "Plain text (.txt)", "note": "Direct text import" }
+    ],
+    "outputFormats": [
+      { "ext": "PDF", "note": "Primary format for applications; matches the live preview" },
+      { "ext": "Word (.docx)", "note": "Editable in Word and friendly to ATS parsers" },
+      { "ext": "HTML", "note": "Clean web version for online sharing" }
+    ],
+    "formatsFootnote": "PDF to Word, Word to PDF, or image resume to Word all work the same way — upload format and export format are completely independent.",
+    "stepsTitle": "Three steps",
+    "steps": [
+      {
+        "title": "Upload your original file",
+        "body": "PDF, Word, image, or plain text. We parse it into a structured profile where every role and bullet is an editable item."
+      },
+      {
+        "title": "Refine content & pick a layout",
+        "body": "Edit bullets directly or let AI tailor them to a target job description. Choose from three templates that handle font sizing, spacing, and page breaks automatically."
+      },
+      {
+        "title": "Export to PDF or Word",
+        "body": "Export the same profile to any format or template as many times as you need — upload a PDF and export Word, or upload Word and export PDF."
+      }
+    ],
+    "templatesTitle": "Available layouts",
+    "templates": [
+      { "name": "Chinese One-Page", "note": "Standard single-page layout for domestic applications" },
+      { "name": "English Two-Page", "note": "Standard length for multinational and overseas roles" },
+      { "name": "Chinese–English Bilingual", "note": "Both languages in one coordinated export" }
+    ],
+    "templatesFootnote": "Switching templates never alters your text — maintain one profile and export in any layout.",
+    "diffTitle": "How this differs from a plain file converter",
+    "diffP1": "A plain file converter aims for pixel cloning — copying every line and font from a PDF into a Word document without touching a word.",
+    "diffP2": "Our goal is a resume ready to send. We parse your file into a structured profile so you can sharpen the writing, tailor it to a role, and re-typeset it into a clean, consistent template. Original custom fonts or multi-column boxes are replaced by clean pagination that is easy to edit anytime.",
+    "diffHowToChooseLabel": "Which to pick: ",
+    "diffHowToChooseBody": "If you need an exact visual clone without changing a pixel, use a dedicated PDF converter; if you want to improve your resume while switching between PDF and Word, use JobCome.",
+    "faqTitle": "Frequently asked questions",
+    "faq": [
+      {
+        "q": "How do I convert a PDF resume to Word?",
+        "a": "Upload your PDF resume. Once parsed into your profile, optionally edit the content or layout and choose Word (.docx) when exporting."
+      },
+      {
+        "q": "How do I convert a Word resume to PDF?",
+        "a": "Upload your .docx file and choose PDF when exporting. The exported PDF matches the browser preview without local font-shift issues."
+      },
+      {
+        "q": "Will conversion preserve my original visual styling?",
+        "a": "No. Unlike a raw format converter, we re-typeset your content into a unified template for clean spacing and pagination. Original fonts, colors, and columns are not carried over."
+      },
+      {
+        "q": "Can I edit a PDF resume directly?",
+        "a": "Instead of patching text boxes inside a PDF, we parse the PDF into a structured profile that you can edit cleanly and re-export as a fresh PDF or Word file."
+      },
+      {
+        "q": "How do I fix messy formatting on my resume?",
+        "a": "Just pick one of the three built-in templates. Font sizes, line height, margins, and page breaks are handled automatically so you never have to align paragraphs by hand."
+      },
+      {
+        "q": "Is the legacy .doc format supported?",
+        "a": "Legacy binary .doc (Word 2003 and earlier) is not supported directly. Save the file as .docx or PDF in Word first, then upload."
+      }
+    ],
+    "closingTitle": "Try it with your resume",
+    "closingDescription": "Upload a PDF, Word file, or image — parse once, edit freely, switch layouts, and export.",
+    "closingCta": "Optimize your resume"
+  },
+  "legal": {
+    "lastUpdated": "Last updated: {date}",
+    "updatedDate": "November 29, 2026",
+    "draftNotice": "This is a draft pending legal review; clauses marked 'TBD' are not yet final and are non-binding prior to formal adoption.",
+    "privacy": {
+      "title": "Privacy Policy",
+      "description": "How JobCome collects, uses, stores, and protects your personal information.",
+      "s1Title": "1. Who We Are",
+      "s1P1": "This policy is provided by {operatorName} (\"we\" or \"us\"). If you have questions about this policy or wish to exercise your rights, please contact {contactEmail}.",
+      "s2Title": "2. Information We Collect",
+      "s2P1": "Account information: email address, login password (stored only in hashed form), and display name.",
+      "s2P2": "Resume and profile content: work history, education, skills, contact details, and other information you enter or upload. We process this data solely to provide the service.",
+      "s2P3": "Uploaded files and images: resume documents, avatar photos, and chat attachments you upload.",
+      "s2P4": "Usage and transaction records: resume export logs, free download usage, membership activation and redemption records, and operational logs kept to prevent abuse.",
+      "s2P5": "Device and access data: IP address, browser type, and access timestamps used for security and troubleshooting.",
+      "s3Title": "3. How We Use This Information",
+      "s3P1": "To provide resume optimization, AI conversation, and document export services.",
+      "s3P2": "To verify accounts and free download quotas and prevent bulk registration or quota abuse.",
+      "s3P3": "To record membership status and validity periods and handle support or feedback inquiries.",
+      "s3P4": "To maintain system security and improve service quality. We never use your resume content for purposes unrelated to the service.",
+      "s4Title": "4. Third-Party Services",
+      "s4P1": "AI capabilities: To generate optimization suggestions, your resume and conversation inputs are processed by large language model providers (currently Alibaba Cloud Qwen and DeepSeek).",
+      "s4P2": "Advertising: We use Google AdSense on select public pages (Home, About, Guides, Templates, Format conversion, and 404). VIP members never see ads; free accounts see an in-feed ad after every two conversation turns in the resume and coach agents; no ads appear on mock interviews, reports, resume editors, settings, or billing pages. Ad units load only after you grant consent.",
+      "s5Title": "5. Data Storage Location",
+      "s5P1": "Uploaded resume files, avatars, and images are stored in Volcengine Object Storage (Beijing region).",
+      "s5P2": "We apply access controls, encrypted storage, and least-privilege policies to protect stored data.",
+      "s6Title": "6. Cookies and Consent",
+      "s6P1": "Authentication relies on essential session cookies. Advertising cookies are only used if and after you explicitly grant consent.",
+      "s7Title": "7. Data Retention",
+      "s7P1": "We retain your account, profile, and export history while your account remains active. When you delete your account, we delete or anonymize your personal data within a reasonable period, except where retention is required by law (such as transaction records).",
+      "s8Title": "8. Your Rights",
+      "s8P1": "You may access, correct, or delete your personal information, withdraw consent, or close your account at any time by contacting us at the email address above.",
+      "s9Title": "9. Minors",
+      "s9P1": "Our services are not directed to individuals under 14 years of age. If you believe we have collected information from a minor, please contact us for removal.",
+      "s10Title": "10. Changes to This Policy",
+      "s10P1": "We may update this policy from time to time. For material changes, we will post a notice on the site and request renewed consent where required."
+    },
+    "terms": {
+      "title": "Terms of Service",
+      "description": "Terms governing your use of JobCome.",
+      "s1Title": "1. Acceptance of Terms",
+      "s1P1": "These Terms are entered into between you and {operatorName} (\"we\" or \"us\"). By registering an account or using JobCome, you agree to these Terms, our Privacy Policy, and our Membership & Refund Terms.",
+      "s2Title": "2. Services Provided",
+      "s2P1": "JobCome provides resume structuring and optimization, AI-assisted coaching, resume export (PDF, Word, HTML), and related job-search tools. We may update features over time and will give advance notice of material changes.",
+      "s3Title": "3. Accounts",
+      "s3P1": "Please register with a valid email address and keep your credentials secure. Each account is for a single individual; do not create multiple accounts to claim repeated free download quotas.",
+      "s4Title": "4. Your Content",
+      "s4P1": "You are responsible for ensuring the accuracy of content you submit and that you have the right to submit it. You grant us the license necessary to store, process, and display your content to provide the service; this license ends when you delete the content or close your account.",
+      "s5Title": "5. AI-Generated Output",
+      "s5P1": "AI suggestions may contain inaccuracies or omissions. Always verify facts before using them in applications, and do not fabricate or misrepresent work history, results, or credentials.",
+      "s6Title": "6. Paid Services",
+      "s6P1": "Membership pricing, duration, redemption, and refund rules are governed by the Membership & Refund Terms.",
+      "s7Title": "7. Prohibited Conduct",
+      "s7P1": "You may not use the service for unlawful activities, probe or bypass security controls, bulk-register or resell accounts, abuse free quotas, or upload unlawful or infringing material.",
+      "s8Title": "8. Service Changes and Interruptions",
+      "s8P1": "The service may be temporarily unavailable due to maintenance, third-party outages, or force majeure. We work to minimize any disruption.",
+      "s9Title": "9. Disclaimer of Warranties",
+      "s9P1": "JobCome is a preparation tool and does not guarantee interview invitations or job offers. To the extent permitted by law, we are not liable for indirect or consequential damages.",
+      "s10Title": "10. Modification and Termination",
+      "s10P1": "We may update these Terms from time to time. Continued use after an update constitutes acceptance; if you disagree, you may stop using the service and close your account.",
+      "s11Title": "11. Governing Law and Disputes",
+      "s11P1": "These Terms are governed by the laws of the People's Republic of China. Disputes shall first be addressed through friendly consultation, failing which they may be submitted to a court of competent jurisdiction. Contact: {contactEmail}."
+    },
+    "membershipTerms": {
+      "title": "Membership & Refund Terms",
+      "description": "What JobCome monthly membership includes, how redemption codes work, validity periods, and refund rules.",
+      "s1Title": "1. Membership Benefits",
+      "s1P1": "Monthly Membership: CNY 25 for 30 days, including unlimited resume downloads during the active period.",
+      "s1P2": "Free Account: Each account includes one free lifetime resume download. Only completed exports count toward this limit; failed exports do not.",
+      "s2Title": "2. Purchase and Redemption",
+      "s2P1": "Memberships are activated via redemption codes issued by JobCome. Each code is single-use.",
+      "s2P2": "A code takes effect immediately upon redemption and is non-transferable.",
+      "s3Title": "3. Validity Period",
+      "s3P1": "Redeeming a new code while a membership is still active extends your expiration date by 30 days without losing remaining time.",
+      "s3P2": "When a membership expires, VIP benefits end immediately and the account reverts to the free tier.",
+      "s4Title": "4. Refund Policy",
+      "s4P1": "Memberships and redemption codes are digital services. Unredeemed codes are eligible for a refund; once redeemed, codes are non-refundable. If a system outage prevents membership use, a pro-rata refund is available for unused days.",
+      "s4P2": "If a code cannot be redeemed due to a verified system error on our side, we will issue a replacement code, extend your membership, or refund the purchase upon request.",
+      "s4P3": "To request assistance or a refund, contact {contactEmail} with your purchase receipt and redemption code (do not post codes publicly).",
+      "s5Title": "5. Price Adjustments",
+      "s5P1": "Future changes to membership pricing do not affect redemption codes purchased prior to the change."
+    }
+  },
+  "auth": {
+    "shell": {
+      "tagline": "Chart your next career move",
+      "headlineLine1": "Turn your real work history",
+      "headlineLine2": "into a resume hiring teams understand.",
+      "point1Title": "Facts first, confirmed by you",
+      "point1Desc": "We parse your resume into a structured profile that you confirm section by section — the model never invents facts.",
+      "point2Title": "Role-tailored rewrites",
+      "point2Desc": "Three rewrite intensities with transparent diffs so you can inspect every improvement.",
+      "point3Title": "Quality check before export",
+      "point3Desc": "Weak claims are flagged before you export to PDF, Word, or HTML."
+    },
+    "login": {
+      "title": "Sign in",
+      "subtitle": "Continue refining your career profile and tailored resumes.",
+      "noAccount": "Don't have an account?",
+      "registerLink": "Create account",
+      "emailLabel": "Email",
+      "passwordLabel": "Password",
+      "forgotPasswordLink": "Forgot password?",
+      "submitIdle": "Sign in",
+      "submitBusy": "Signing in…",
+      "demoLoginButton": "One-click demo sign-in (dev only, requires local demo@jc.local account)",
+      "errorFallback": "Sign-in failed"
+    },
+    "register": {
+      "title": "Create account",
+      "subtitle": "Upload a resume to get started — no tedious forms to fill out.",
+      "hasAccount": "Already have an account?",
+      "loginLink": "Sign in",
+      "emailLabel": "Email",
+      "displayNameLabel": "Display name",
+      "displayNameHint": "Optional, how we address you in the app.",
+      "passwordLabel": "Password",
+      "passwordHint": "At least 8 characters.",
+      "submitIdle": "Create account",
+      "submitBusy": "Creating account…",
+      "verifyNotice": "We'll send a verification email to this address; email verification is required before exporting a resume.",
+      "errorFallback": "Registration failed"
+    },
+    "forgotPassword": {
+      "title": "Reset password",
+      "subtitle": "Enter your account email and we'll send you a password reset link.",
+      "backToLogin": "Back to sign in",
+      "emailLabel": "Email",
+      "spamHint": "If it doesn't arrive within a few minutes, check your spam folder or try sending again.",
+      "submitIdle": "Send reset email",
+      "submitResend": "Resend email",
+      "submitBusy": "Sending…",
+      "errorFallback": "Could not send reset email. Please try again later."
+    },
+    "resetPassword": {
+      "title": "Set a new password",
+      "backToLogin": "Back to sign in",
+      "missingTokenError": "Invalid link: missing reset token",
+      "invalidLinkNotice": "This reset link is invalid or has expired. Please request a new password reset.",
+      "newPasswordLabel": "New password",
+      "newPasswordHint": "At least 8 characters.",
+      "submitIdle": "Save new password",
+      "submitBusy": "Saving…",
+      "errorFallback": "Password reset failed"
+    },
+    "verifyEmail": {
+      "title": "Verify email",
+      "subtitle": "Verify your email address to unlock resume exports.",
+      "backToWorkbench": "Back to resume workbench",
+      "missingTokenError": "Invalid link: missing verification token. You can also enter the 4-digit code from the email in Account Settings.",
+      "verifying": "Verifying your email…",
+      "redirecting": "Taking you back to the resume workbench…",
+      "goToSettings": "Enter verification code in Account Settings",
+      "errorFallback": "Verification failed"
+    },
+    "changePassword": {
+      "title": "Change password",
+      "loginRequiredSubtitle": "Please sign in to change your password.",
+      "goToLogin": "Sign in",
+      "subtitle": "Your current session stays signed in; other devices will need to sign in again.",
+      "backToSettings": "Back to account settings",
+      "currentPasswordLabel": "Current password",
+      "newPasswordLabel": "New password",
+      "newPasswordHint": "At least 8 characters.",
+      "submitIdle": "Update password",
+      "submitBusy": "Updating…",
+      "errorFallback": "Could not update password"
+    }
   }
 }

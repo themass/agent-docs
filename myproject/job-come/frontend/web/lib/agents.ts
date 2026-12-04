@@ -6,11 +6,18 @@
  */
 export type AgentId = "resume" | "interview" | "apply";
 
+/** Message key under `nav.agents.*` for this agent's display name. The catalog
+ * itself stays locale-neutral: a label belongs to a locale, so the strings move
+ * into messages/{locale}.json and this record carries only the key. */
+export type MessageKey = "resume" | "coach" | "apply";
+
 export type AgentRecord = { href: string; label: string };
 
 export type Agent = {
   id: AgentId;
+  /** Default display name (zh-CN) for callers that do not pass through next-intl. */
   name: string;
+  nameKey: MessageKey;
   promise: string;
   /** The agent's own workbench: where its conversation lives. */
   home: string;
@@ -31,6 +38,7 @@ export const AGENTS: Agent[] = [
     id: "resume",
     roleId: "resume-coach",
     name: "简历顾问",
+    nameKey: "resume",
     promise: "把真实经历整理成招聘方看得懂的简历，并过质检",
     home: "/resume-agent",
     initial: "简",
@@ -41,6 +49,7 @@ export const AGENTS: Agent[] = [
     id: "interview",
     roleId: "coach-mock",
     name: "面试教练",
+    nameKey: "coach",
     promise: "像真实面试官一样追问，给出有依据的修正和参考答案",
     home: "/coach-agent",
     initial: "面",
@@ -55,6 +64,7 @@ export const AGENTS: Agent[] = [
     id: "apply",
     roleId: "apply-pipeline",
     name: "投递经理",
+    nameKey: "apply",
     promise: "针对一个岗位，走完从定制简历到准备材料的流程",
     home: "/apply-agent",
     initial: "投",

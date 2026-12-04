@@ -2,11 +2,13 @@
 
 import { userFacingApiError } from "@/lib/api/user-error";
 
-import Link from "next/link";
+import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
+import { Link } from "@/i18n/navigation";
 import { resendVerification } from "@/lib/api/auth";
 import type { NotificationItem, NotificationPriority } from "@/lib/api/notifications";
+import { formatShortDateTime } from "@/lib/datetime";
 import { useNotifications } from "@/lib/notifications/NotificationProvider";
 
 const PRIORITY_STYLES: Record<NotificationPriority, { dot: string; border: string; bg: string }> = {
@@ -25,16 +27,8 @@ function toneStyle(item: NotificationItem) {
   return PRIORITY_STYLES[item.priority];
 }
 
-function formatTime(iso: string) {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleString("zh-CN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  } catch {
-    return "";
-  }
-}
-
 export function NotificationCenter() {
+  const locale = useLocale();
   const { items, unreadCount, loading, refresh, markRead, dismiss } = useNotifications();
   const [open, setOpen] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -141,7 +135,7 @@ export function NotificationCenter() {
                           <p className={`text-sm font-medium ${!item.read ? "text-ink-900" : "text-ink-700"}`}>
                             {item.title}
                           </p>
-                          <time className="shrink-0 text-micro text-ink-500">{formatTime(item.created_at)}</time>
+                          <time className="shrink-0 text-micro text-ink-500">{formatShortDateTime(item.created_at, locale)}</time>
                         </div>
                         <p className="mt-1 text-xs leading-relaxed text-ink-600">{item.body}</p>
                         <div className="mt-2 flex flex-wrap items-center gap-2">

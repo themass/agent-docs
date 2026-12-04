@@ -1,7 +1,7 @@
-import Link from "next/link";
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
-import { PRODUCT_TAGLINE } from "@/lib/brand";
+import { Link } from "@/i18n/navigation";
 
 type Props = {
   title: string;
@@ -19,6 +19,14 @@ type Props = {
  * sees, and a bare form gives no reason to finish signing up.
  */
 export function AuthShell({ title, subtitle, children, footer }: Props) {
+  const t = useTranslations("auth.shell");
+  const tc = useTranslations("common");
+  const items = [
+    { title: t("point1Title"), desc: t("point1Desc") },
+    { title: t("point2Title"), desc: t("point2Desc") },
+    { title: t("point3Title"), desc: t("point3Desc") },
+  ];
+
   return (
     <div className="flex flex-1 items-center justify-center py-6 sm:py-10">
       <div className="grid w-full max-w-4xl gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-center">
@@ -30,7 +38,7 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-600 text-xs font-bold text-white shadow-brand">
               JC
             </span>
-            舟卡
+            {tc("productName")}
           </Link>
 
           <h1 className="mt-6 text-2xl font-semibold tracking-tight text-ink-900">{title}</h1>
@@ -48,27 +56,14 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
         </div>
 
         <aside className="hidden lg:block">
-          <p className="label-meta">{PRODUCT_TAGLINE}</p>
+          <p className="label-meta">{t("tagline")}</p>
           <h2 className="mt-2 text-2xl font-semibold leading-snug tracking-tight text-ink-900">
-            把你的真实经历，
+            {t("headlineLine1")}
             <br />
-            写成招聘方看得懂的简历。
+            {t("headlineLine2")}
           </h2>
           <ul className="mt-6 space-y-4">
-            {[
-              {
-                title: "档案先对齐事实",
-                desc: "解析简历成结构化档案，由你逐段确认，模型不会替你改事实。",
-              },
-              {
-                title: "按岗位出优化稿",
-                desc: "三档优化强度，每处改动都标出用了哪种强化手段，可逐条回看。",
-              },
-              {
-                title: "导出前先过质检",
-                desc: "站不住的表述会被拦下，通过后再导出 PDF / Word / 网页版。",
-              },
-            ].map((item) => (
+            {items.map((item) => (
               <li key={item.title} className="flex gap-3">
                 <span
                   aria-hidden

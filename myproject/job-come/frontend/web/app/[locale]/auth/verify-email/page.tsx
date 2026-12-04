@@ -1,13 +1,13 @@
 "use client";
 
-import { userFacingApiError } from "@/lib/api/user-error";
-
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { AuthShell } from "@/components/auth/AuthShell";
+import { Link, useRouter } from "@/i18n/navigation";
 import { verifyEmail } from "@/lib/api/auth";
+import { userFacingApiError } from "@/lib/api/user-error";
 import { useAuth } from "@/lib/auth/AuthProvider";
 
 type State = "pending" | "ok" | "failed";
@@ -15,6 +15,8 @@ type State = "pending" | "ok" | "failed";
 function VerifyEmailContent() {
   const params = useSearchParams();
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations("auth.verifyEmail");
   const { refresh } = useAuth();
   const token = params.get("token") ?? "";
   const [state, setState] = useState<State>("pending");
@@ -23,7 +25,7 @@ function VerifyEmailContent() {
   useEffect(() => {
     if (!token) {
       setState("failed");
-      setMessage("链接无效：缺少 token。你也可以在账户设置里输入邮件中的 4 位验证码。");
+      setMessage(t("missingTokenError"));
       return;
     }
     void verifyEmail({ token })
@@ -35,9 +37,9 @@ function VerifyEmailContent() {
       })
       .catch((err) => {
         setState("failed");
-        setMessage(userFacingApiError(err, "验证失败"));
+        setMessage(userFacingApiError(err, t("errorFallback"), locale));
       });
-  }, [token, refresh, router]);
+  }, [token, refresh, router, locale, t]);
 
   if (state === "pending") {
     return (
@@ -46,7 +48,7 @@ function VerifyEmailContent() {
           <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.2" strokeWidth="3" />
           <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
         </svg>
-        <span className="text-sm text-ink-600">正在验证邮箱…</span>
+        <span className="text-sm text-ink-600">{t("verifying")}</span>
       </div>
     );
   }
@@ -60,10 +62,10 @@ function VerifyEmailContent() {
         <span>{message}</span>
       </div>
       {state === "ok" ? (
-        <p className="text-xs text-ink-500">正在带你回到简历工作台…</p>
+        <p className="text-xs text-ink-500">{t("redirecting")}</p>
       ) : (
         <Link href="/settings/account" className="btn btn-md btn-primary w-full">
-          去账户设置输入验证码
+          {t("goToSettings")}
         </Link>
       )}
     </div>
@@ -71,13 +73,14 @@ function VerifyEmailContent() {
 }
 
 export default function VerifyEmailPage() {
+  const t = useTranslations("auth.verifyEmail");
   return (
     <AuthShell
-      title="邮箱验证"
-      subtitle="验证通过后即可导出简历。"
+      title={t("title")}
+      subtitle={t("subtitle")}
       footer={
         <Link href="/resume-agent" className="font-medium text-brand-700 hover:text-brand-800">
-          返回简历工作台
+          {t("backToWorkbench")}
         </Link>
       }
     >

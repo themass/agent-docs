@@ -23,14 +23,14 @@ const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 
 describe("root layout payload", () => {
   test("the feedback launcher is deferred, never imported eagerly", () => {
-    const layout = read("app/layout.tsx");
+    const layout = read("app/[locale]/layout.tsx");
     // Direct import is what caused the regression; the deferred wrapper is the contract.
     expect(layout).not.toMatch(/from\s+["']@\/components\/feedback\/FeedbackLauncher["']/);
     expect(layout).toContain("DeferredFeedbackLauncher");
   });
 
   test("there is exactly one feedback launcher on the page", () => {
-    const layout = read("app/layout.tsx");
+    const layout = read("app/[locale]/layout.tsx");
     const mounts = layout.match(/<DeferredFeedbackLauncher\s*\/>/g) ?? [];
     expect(mounts).toHaveLength(1);
   });
@@ -45,7 +45,7 @@ describe("root layout payload", () => {
   });
 
   test("the first template image is prioritized and the rest stay lazy", () => {
-    const page = read("app/resume-template/page.tsx");
+    const page = read("app/[locale]/resume-template/page.tsx");
     // That image is the LCP element; measured LCP went 3.4s -> 3.0s with priority, and
     // the three images total 130KB, so leaving the others lazy keeps them off the
     // critical path rather than competing with it.

@@ -1,18 +1,19 @@
 "use client";
 
-import { userFacingApiError } from "@/lib/api/user-error";
-
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { AuthField } from "@/components/auth/AuthField";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { Link, useRouter } from "@/i18n/navigation";
 import { changePassword } from "@/lib/api/auth";
+import { userFacingApiError } from "@/lib/api/user-error";
 import { useAuth } from "@/lib/auth/AuthProvider";
 
 export default function ChangePasswordPage() {
   const router = useRouter();
+  const locale = useLocale();
+  const t = useTranslations("auth.changePassword");
   const { context } = useAuth();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -33,7 +34,7 @@ export default function ChangePasswordPage() {
       setMsg(res.message);
       setTimeout(() => router.push("/settings/account"), 1500);
     } catch (err) {
-      setError(userFacingApiError(err, "修改失败"));
+      setError(userFacingApiError(err, t("errorFallback"), locale));
     } finally {
       setBusy(false);
     }
@@ -41,9 +42,9 @@ export default function ChangePasswordPage() {
 
   if (context?.actor !== "user") {
     return (
-      <AuthShell title="修改密码" subtitle="这个页面需要先登录。">
+      <AuthShell title={t("title")} subtitle={t("loginRequiredSubtitle")}>
         <Link href="/auth/login" className="btn btn-md btn-primary w-full">
-          去登录
+          {t("goToLogin")}
         </Link>
       </AuthShell>
     );
@@ -51,20 +52,20 @@ export default function ChangePasswordPage() {
 
   return (
     <AuthShell
-      title="修改密码"
-      subtitle="修改后当前设备仍保持登录，其他设备需要重新登录。"
+      title={t("title")}
+      subtitle={t("subtitle")}
       footer={
         <Link
           href="/settings/account"
           className="font-medium text-brand-700 hover:text-brand-800"
         >
-          返回账户设置
+          {t("backToSettings")}
         </Link>
       }
     >
       <form onSubmit={onSubmit} className="space-y-4">
         <AuthField
-          label="当前密码"
+          label={t("currentPasswordLabel")}
           type="password"
           required
           autoComplete="current-password"
@@ -72,8 +73,8 @@ export default function ChangePasswordPage() {
           onChange={(e) => setCurrent(e.target.value)}
         />
         <AuthField
-          label="新密码"
-          hint="至少 8 位。"
+          label={t("newPasswordLabel")}
+          hint={t("newPasswordHint")}
           type="password"
           required
           minLength={8}
@@ -94,7 +95,7 @@ export default function ChangePasswordPage() {
         ) : null}
 
         <button type="submit" disabled={busy} className="btn btn-md btn-primary-emphasis w-full">
-          {busy ? "提交中…" : "确认修改"}
+          {busy ? t("submitBusy") : t("submitIdle")}
         </button>
       </form>
     </AuthShell>

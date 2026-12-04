@@ -1,25 +1,32 @@
-import Link from "next/link";
+import { useTranslations } from "next-intl";
 
-import { PRODUCT_NAME } from "@/lib/brand";
+import { Link } from "@/i18n/navigation";
 import { CONTACT_EMAIL, OPERATOR_NAME } from "@/lib/legal";
 
+/**
+ * Server component: the footer's copy is fully static, so it loads messages
+ * server-side and ships no client bundle. Uses locale-aware `Link` so links
+ * keep the current locale prefix (`/en/...` on English pages, unprefixed on zh-CN).
+ */
 export function SiteFooter() {
+  const t = useTranslations("footer");
+  const tc = useTranslations("common");
   return (
     <footer className="mt-6 shrink-0 border-t border-surface-border bg-surface px-4 py-4 text-xs text-ink-500">
       <div className="mx-auto flex max-w-shell flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p>
-          © {new Date().getFullYear()} {PRODUCT_NAME} · {OPERATOR_NAME}
+          © {new Date().getFullYear()} {tc("productName")} · {OPERATOR_NAME}
         </p>
-        <nav className="flex flex-wrap gap-x-4 gap-y-1" aria-label="资源">
-          <Link href="/guides" className="hover:text-ink-900">简历指南</Link>
-          <Link href="/resume-format" className="hover:text-ink-900">格式转换</Link>
-          <Link href="/resume-template" className="hover:text-ink-900">简历模板</Link>
+        <nav className="flex flex-wrap gap-x-4 gap-y-1" aria-label={t("resources")}>
+          <Link href="/guides" className="hover:text-ink-900">{t("guides")}</Link>
+          <Link href="/resume-format" className="hover:text-ink-900">{t("resumeFormat")}</Link>
+          <Link href="/resume-template" className="hover:text-ink-900">{t("resumeTemplate")}</Link>
         </nav>
-        <nav className="flex flex-wrap gap-x-4 gap-y-1" aria-label="法律信息">
-          <Link href="/privacy" className="hover:text-ink-900">隐私政策</Link>
-          <Link href="/terms" className="hover:text-ink-900">用户协议</Link>
-          <Link href="/membership-terms" className="hover:text-ink-900">会员与退款</Link>
-          <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-ink-900">联系我们</a>
+        <nav className="flex flex-wrap gap-x-4 gap-y-1" aria-label={t("legal")}>
+          <Link href="/privacy" className="hover:text-ink-900">{t("privacy")}</Link>
+          <Link href="/terms" className="hover:text-ink-900">{t("terms")}</Link>
+          <Link href="/membership-terms" className="hover:text-ink-900">{t("membershipTerms")}</Link>
+          <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-ink-900">{t("contact")}</a>
         </nav>
       </div>
     </footer>

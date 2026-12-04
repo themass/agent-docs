@@ -15,10 +15,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
     lastModified,
     changeFrequency: entry.changeFrequency,
     priority: entry.priority,
+    alternates: {
+      languages: {
+        "zh-CN": `${SITE_URL}${entry.path}`,
+        en: `${SITE_URL}/en${entry.path === "/" ? "" : entry.path}`,
+      },
+    },
   }));
   // The index page outranks its own articles (it is the cluster hub), and articles sit
   // below the product pages because a guide converts less directly — its job is the
-  // visitor who has not decided on a tool yet.
+  // visitor who has not decided on a tool yet. Guides stay Chinese-only (ADR-013).
   entries.push({
     url: `${SITE_URL}/guides`,
     lastModified,
