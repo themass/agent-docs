@@ -71,11 +71,11 @@
     "home": "Volver al inicio"
   },
   "home": {
-    "seoTitle": "Optimizador de currículum con IA gratis · Revisión, reescritura adaptada al puesto y entrevistas simuladas",
-    "seoDescription": "Sube tu currículum para un diagnóstico con IA y una reescritura específica para el puesto: añade resultados medibles, alinea las palabras clave de la oferta y haz entrevistas simuladas con evaluación. Empieza gratis con 1 descarga y 1 entrevista simulada al mes.",
+    "seoTitle": "Optimizador de currículum con AI gratis · Revisión, reescritura adaptada al puesto y entrevistas simuladas",
+    "seoDescription": "Sube tu currículum para un diagnóstico con AI y una reescritura específica para el puesto: añade resultados medibles, alinea las palabras clave de la JD y haz entrevistas simuladas con evaluación. Empieza gratis con 1 descarga y 1 entrevista simulada al mes.",
     "heroEyebrow": "JobCome · 舟卡",
     "heroTitle": "Convierte tu currículum en la versión que este puesto quiere entrevistar",
-    "heroDescription": "Sube tu currículum. La IA detecta qué hace que te descarten, reorganiza tu historia en torno al puesto objetivo y hace una entrevista simulada contigo. No es un rellenador de plantillas: te ayuda a explicar lo que realmente construiste.",
+    "heroDescription": "Sube tu currículum. La AI detecta qué hace que te descarten, reorganiza tu historia en torno al puesto objetivo y hace una entrevista simulada contigo. No es un rellenador de plantillas: te ayuda a explicar lo que realmente construiste.",
     "heroCta": "Sube tu currículum para empezar",
     "howItWorksTitle": "Cómo funciona",
     "steps": [
@@ -114,7 +114,7 @@
       },
       {
         "name": "Coincidencia con la descripción del puesto",
-        "body": "Analiza una oferta, evalúa cómo encaja con tu perfil y señala las lagunas: si te faltan palabras clave, un tipo concreto de experiencia o experiencia que tienes pero olvidaste escribir.",
+        "body": "Analiza una JD, evalúa cómo encaja con tu perfil y señala las lagunas: si te faltan palabras clave, un tipo concreto de experiencia o experiencia que tienes pero olvidaste escribir.",
         "href": "/jobs",
         "linkText": "Explorar la coincidencia de puestos"
       },
@@ -142,7 +142,7 @@
     "pricingTitle": "Precios",
     "pricingFreeTier": "Cuenta gratuita",
     "pricingFreePrice": "¥0",
-    "pricingFreeItem1": "Incluye análisis del currículum, perfil estructurado, edición conversacional y coincidencia con ofertas",
+    "pricingFreeItem1": "Incluye análisis del currículum, perfil estructurado, edición conversacional y coincidencia de JD",
     "pricingFreeItem2": "{downloads} descarga de currículum gratis por cuenta",
     "pricingFreeItem3": "{runs} entrevista simulada gratis al mes",
     "pricingFreeItem4": "Cada edición del perfil requiere tu confirmación expresa",
@@ -157,12 +157,12 @@
     "faqTitle": "Preguntas frecuentes",
     "faq": [
       {
-        "q": "¿La IA inventará experiencias o métricas en mi currículum?",
+        "q": "¿La AI inventará experiencias o métricas en mi currículum?",
         "a": "Nunca. Las reescrituras solo parten de hechos que has confirmado. Cuando falta una métrica, inserta un marcador «métrica pendiente» con una indicación en lugar de inventar una cifra plausible. Nada se escribe en tu perfil sin tu confirmación."
       },
       {
         "q": "¿Cuál es la diferencia entre la cuenta gratuita y la membresía?",
-        "a": "Todas las funciones principales —análisis, reescritura, coincidencia con ofertas y entrevistas simuladas— funcionan en el plan gratuito. Solo hay tres diferencias: las cuentas gratuitas tienen 1 descarga gratis, los archivos exportados llevan una pequeña línea de atribución al pie y las entrevistas simuladas se limitan a 1 al mes."
+        "a": "Todas las funciones principales —análisis, reescritura, coincidencia de JD y entrevistas simuladas— funcionan en el plan gratuito. Solo hay tres diferencias: las cuentas gratuitas tienen 1 descarga gratis, los archivos exportados llevan una pequeña línea de atribución al pie y las entrevistas simuladas se limitan a 1 al mes."
       },
       {
         "q": "¿En qué se diferencia de un creador de plantillas de currículum?",
@@ -323,7 +323,7 @@
       },
       {
         "title": "Mejora el contenido y elige un diseño",
-        "body": "Edita las viñetas directamente o deja que la IA las adapte a una descripción de puesto objetivo. Elige entre tres plantillas que gestionan automáticamente el tamaño de fuente, el espaciado y los saltos de página."
+        "body": "Edita las viñetas directamente o deja que la AI las adapte a una descripción de puesto objetivo. Elige entre tres plantillas que gestionan automáticamente el tamaño de fuente, el espaciado y los saltos de página."
       },
       {
         "title": "Exporta a PDF o Word",
@@ -398,12 +398,12 @@
       "s2P4": "Registros de uso y transacciones: historiales de exportación de currículums, uso de descargas gratuitas, registros de activación y canje de membresías y registros operativos conservados para prevenir abusos.",
       "s2P5": "Datos del dispositivo y de acceso: dirección IP, tipo de navegador y marcas de tiempo de acceso utilizadas para seguridad y resolución de problemas.",
       "s3Title": "3. Cómo usamos esta información",
-      "s3P1": "Para prestar servicios de optimización de currículums, conversación con IA y exportación de documentos.",
+      "s3P1": "Para prestar servicios de optimización de currículums, conversación con AI y exportación de documentos.",
       "s3P2": "Para verificar cuentas y cuotas de descargas gratuitas y prevenir el registro masivo o el abuso de cuotas.",
       "s3P3": "Para registrar el estado y los periodos de validez de la membresía y gestionar consultas de soporte o comentarios.",
       "s3P4": "Para mantener la seguridad del sistema y mejorar la calidad del servicio. Nunca usamos el contenido de tu currículum para fines ajenos al servicio.",
       "s4Title": "4. Servicios de terceros",
-      "s4P1": "Funciones de IA: para generar sugerencias de optimización, tus entradas de currículum y conversación son procesadas por proveedores de modelos de lenguaje de gran tamaño (actualmente Alibaba Cloud Qwen y DeepSeek).",
+      "s4P1": "Funciones de AI: para generar sugerencias de optimización, tus entradas de currículum y conversación son procesadas por proveedores de modelos de lenguaje de gran tamaño (actualmente Alibaba Cloud Qwen y DeepSeek).",
       "s4P2": "Publicidad: usamos Google AdSense en algunas páginas públicas (Inicio, Acerca de, Guías, Plantillas, Conversión de formato y 404). Los miembros VIP nunca ven anuncios; las cuentas gratuitas ven un anuncio dentro del contenido después de cada dos turnos de conversación en los agentes de currículum y de coach; no aparecen anuncios en entrevistas simuladas, informes, editores de currículum, configuración ni páginas de facturación. Las unidades publicitarias solo se cargan después de que otorgues tu consentimiento.",
       "s5Title": "5. Ubicación de almacenamiento de datos",
       "s5P1": "Los archivos de currículum, avatares e imágenes subidos se almacenan en Volcengine Object Storage (región de Pekín).",
@@ -425,13 +425,13 @@
       "s1Title": "1. Aceptación de las condiciones",
       "s1P1": "Estas condiciones se celebran entre tú y {operatorName} («nosotros»). Al registrar una cuenta o usar JobCome, aceptas estas condiciones, nuestra Política de privacidad y nuestras Condiciones de membresía y reembolsos.",
       "s2Title": "2. Servicios prestados",
-      "s2P1": "JobCome ofrece estructuración y optimización de currículums, coaching asistido por IA, exportación de currículums (PDF, Word, HTML) y herramientas relacionadas de búsqueda de empleo. Podemos actualizar las funciones con el tiempo y avisaremos con antelación de los cambios importantes.",
+      "s2P1": "JobCome ofrece estructuración y optimización de currículums, coaching asistido por AI, exportación de currículums (PDF, Word, HTML) y herramientas relacionadas de búsqueda de empleo. Podemos actualizar las funciones con el tiempo y avisaremos con antelación de los cambios importantes.",
       "s3Title": "3. Cuentas",
       "s3P1": "Regístrate con una dirección de correo válida y mantén tus credenciales seguras. Cada cuenta es para una sola persona; no crees varias cuentas para reclamar cuotas de descargas gratuitas repetidas.",
       "s4Title": "4. Tu contenido",
       "s4P1": "Eres responsable de garantizar la exactitud del contenido que envías y de tener derecho a enviarlo. Nos concedes la licencia necesaria para almacenar, procesar y mostrar tu contenido con el fin de prestar el servicio; esta licencia termina cuando eliminas el contenido o cierras tu cuenta.",
-      "s5Title": "5. Resultado generado por IA",
-      "s5P1": "Las sugerencias de IA pueden contener inexactitudes u omisiones. Verifica siempre los hechos antes de usarlos en candidaturas y no inventes ni tergiverses tu trayectoria, resultados o credenciales.",
+      "s5Title": "5. Resultado generado por AI",
+      "s5P1": "Las sugerencias de AI pueden contener inexactitudes u omisiones. Verifica siempre los hechos antes de usarlos en candidaturas y no inventes ni tergiverses tu trayectoria, resultados o credenciales.",
       "s6Title": "6. Servicios de pago",
       "s6P1": "Los precios, la duración, el canje y las normas de reembolso de la membresía se rigen por las Condiciones de membresía y reembolsos.",
       "s7Title": "7. Conducta prohibida",
@@ -646,7 +646,7 @@
           "body": "Esperando {seconds} s. Tu mensaje está a salvo y empezará automáticamente cuando sea tu turno; no hace falta actualizar."
         },
         "composer": {
-          "placeholderDefault": "Describe lo que necesitas o pega una oferta…",
+          "placeholderDefault": "Describe lo que necesitas o pega una JD…",
           "placeholderBusy": "Intro para poner en cola · Ctrl+Intro para dirigir",
           "placeholderListening": "Escuchando…",
           "dropOverlay": "Suelta para añadir imágenes o archivos",
@@ -735,7 +735,7 @@
         },
         "thread": {
           "emptyTitle": "JobCome",
-          "emptyHint": "Describe la experiencia que quieres mejorar, pega una oferta o adjunta una captura",
+          "emptyHint": "Describe la experiencia que quieres mejorar, pega una JD o adjunta una captura",
           "retryLabel": "Reenviar este mensaje",
           "thinkingLabel": "JobCome está pensando",
           "toolsRunning": "Llamando a {count} herramientas…",
@@ -828,7 +828,7 @@
         "applied": "Aplicado",
         "interviewing": "En entrevistas",
         "rejected": "Rechazado",
-        "offer": "Oferta"
+        "offer": "Offer"
       },
       "recommendation": {
         "go": "Adelante",
@@ -847,7 +847,7 @@
       "loadError": "No se pudo cargar",
       "updateError": "No se pudo actualizar",
       "emptyTitle": "Tu embudo está vacío",
-      "emptyDescription": "Pega una oferta en la página de puestos objetivo y puntúa la coincidencia; aparecerá en la columna «Evaluado».",
+      "emptyDescription": "Pega una JD en la página de puestos objetivo y puntúa la coincidencia; aparecerá en la columna «Evaluado».",
       "addFirstJob": "Añade tu primer puesto",
       "columnEmpty": "Vacío",
       "unscored": "Sin puntuación",
@@ -1000,8 +1000,8 @@
       "allJobs": "Todos los puestos",
       "jobCount": "{count} puestos",
       "noJobs": "Aún no hay puestos",
-      "noJobsDescription": "Analiza una oferta en la página de puestos objetivo y aparecerá aquí.",
-      "addJd": "Añadir una oferta",
+      "noJobsDescription": "Analiza una JD en la página de puestos objetivo y aparecerá aquí.",
+      "addJd": "Añadir una JD",
       "warmupSegment": "Práctica",
       "targetSegment": "Objetivo",
       "applyLink": "Candidatura específica",
@@ -1254,14 +1254,14 @@
         "entrevista simulada",
         "banco de preguntas de entrevista",
         "coaching de entrevistas",
-        "entrevista con IA",
+        "entrevista con AI",
         "entrevista de trabajo",
         "entrevista conductual"
       ],
       "loading": "Cargando…",
       "title": "Coach de entrevistas",
       "subtitleJob": "Simula, registra preguntas y practica desde el banco para este puesto",
-      "subtitleGeneral": "Practica sin una oferta; elige un puesto para hacer una simulación específica",
+      "subtitleGeneral": "Practica sin una JD; elige un puesto para hacer una simulación específica",
       "thinking": "El entrevistador se está preparando…",
       "placeholder": "Responde al entrevistador o di «siguiente pregunta»…",
       "endedNotice": "La entrevista ha terminado. El informe lo genera un revisor independiente y suele tardar uno o dos minutos.",
@@ -1303,9 +1303,9 @@
       "jobLabel": "Puesto (obligatorio)",
       "selectJob": "Selecciona un puesto",
       "noJobsPrefix": "Aún no hay puestos guardados. ",
-      "goPasteJd": "Pega una oferta",
+      "goPasteJd": "Pega una JD",
       "noJobsSuffix": " y vuelve aquí para seleccionarlo.",
-      "jobHint": "Las preguntas y la revisión siguen esta oferta y tu perfil de currículum activo actualmente.",
+      "jobHint": "Las preguntas y la revisión siguen esta JD y tu perfil de currículum activo actualmente.",
       "levelLabel": "Nivel de la entrevista",
       "levelGroupAria": "Nivel de la entrevista",
       "recommended": "Recomendado",
@@ -1319,7 +1319,7 @@
       "roundActive": "Ronda en curso",
       "startRound": "Empezar esta ronda",
       "endRound": "Finalizar esta ronda",
-      "selectJobFirst": "Selecciona un puesto (o pega una oferta) para empezar.",
+      "selectJobFirst": "Selecciona un puesto (o pega una JD) para empezar.",
       "selectLevelFirst": "Selecciona primero un nivel de entrevista.",
       "archivedNotice": "Esta ronda está archivada. Revísala en el banco de preguntas o empieza otra ronda.",
       "sectionQuestions": "Preguntas de esta ronda",
@@ -1391,9 +1391,9 @@
     },
     "jobs": {
       "seoTitle": "Encaje con el puesto",
-      "seoDescription": "Pega un enlace o una descripción de puesto, analiza la oferta y evalúa cómo encaja con tu perfil como base para candidaturas específicas y la elevación del currículum.",
+      "seoDescription": "Pega un enlace o una descripción de puesto, analiza la JD y evalúa cómo encaja con tu perfil como base para candidaturas específicas y la elevación del currículum.",
       "seoKeywords": [
-        "coincidencia con ofertas",
+        "coincidencia de JD",
         "análisis de puestos",
         "encaje con el puesto",
         "descripción del puesto",
@@ -1415,7 +1415,7 @@
       "profileEmptyDescription": "La coincidencia de puestos necesita un perfil confirmado; sin él no hay una base factual con la que comparar.",
       "goUpload": "Sube tu currículum",
       "addJobTitle": "Añadir un puesto",
-      "addJobDescription": "Ambos métodos dan el mismo resultado: la oferta se analiza en un formato estructurado y se puntúa de inmediato.",
+      "addJobDescription": "Ambos métodos dan el mismo resultado: la JD se analiza en un formato estructurado y se puntúa de inmediato.",
       "modeUrl": "Enlace del puesto",
       "modeText": "Pegar texto",
       "urlAria": "Enlace del puesto",
@@ -1424,7 +1424,7 @@
       "dynamicRead": "Leer la página pública de forma dinámica",
       "dynamicReadNote": " (sin iniciar sesión, sin enviar nada, GET de solo lectura)",
       "parsing": "Analizando y comparando…",
-      "submitUrl": "Obtener la oferta y puntuar el encaje",
+      "submitUrl": "Obtener la JD y puntuar el encaje",
       "submitText": "Analizar el texto y puntuar el encaje",
       "urlIncomplete": "Introduce el enlace completo",
       "textTooShort": "Al menos 20 caracteres",
@@ -1466,20 +1466,20 @@
         "unspecified": "Importancia sin confirmar"
       },
       "basis": {
-        "jd_explicit": "Explícito en la oferta",
-        "jd_structure": "Según la estructura de la oferta",
+        "jd_explicit": "Explícito en la JD",
+        "jd_structure": "Según la estructura de la JD",
         "estimated": "Estimación del modelo, no un requisito estricto"
       }
     },
     "apply": {
       "seoTitle": "Candidatura específica",
-      "seoDescription": "Organiza la oferta de un puesto objetivo, compárala con tu perfil y genera materiales de candidatura específicos. JobCome te ayuda a pulir la carta de presentación y los puntos clave para una candidatura más enfocada.",
+      "seoDescription": "Organiza la JD de un puesto objetivo, compárala con tu perfil y genera materiales de candidatura específicos. JobCome te ayuda a pulir la carta de presentación y los puntos clave para una candidatura más enfocada.",
       "seoKeywords": [
         "candidatura específica",
         "carta de presentación",
         "candidatura de empleo",
         "currículum específico",
-        "oferta de empleo",
+        "JD",
         "JobCome"
       ],
       "loading": "Cargando…",
@@ -1490,13 +1490,13 @@
       "pipelineTitle": "Qué hace este flujo",
       "steps": [
         "Lee tu perfil para confirmar la base factual",
-        "Analiza o vincula la oferta de este puesto",
+        "Analiza o vincula la JD de este puesto",
         "Calcula la brecha y sugiere reescrituras específicas para el puesto",
         "Escribe en tu perfil solo después de que confirmes",
         "Ejecuta controles de calidad en el servidor antes de exportar"
       ],
       "noJobTitle": "Aún no hay ningún puesto vinculado",
-      "noJobDescription": "Guarda primero una oferta en la página de puestos objetivo y entra desde allí para que el agente pueda adaptar el borrador a los requisitos reales.",
+      "noJobDescription": "Guarda primero una JD en la página de puestos objetivo y entra desde allí para que el agente pueda adaptar el borrador a los requisitos reales.",
       "goAddJob": "Añadir un puesto",
       "boundary": "Límites",
       "boundaries": [
@@ -1507,10 +1507,10 @@
     },
     "resumeAgent": {
       "seoTitle": "Optimización de currículum",
-      "seoDescription": "Sube un currículum en PDF, Word o imagen y deja que la IA lo convierta en un perfil editable. Revisa la redacción, rehace el diseño y exporta a PDF o Word con un clic, con conversión de PDF a Word, de Word a PDF y ajustes de formato.",
+      "seoDescription": "Sube un currículum en PDF, Word o imagen y deja que la AI lo convierta en un perfil editable. Revisa la redacción, rehace el diseño y exporta a PDF o Word con un clic, con conversión de PDF a Word, de Word a PDF y ajustes de formato.",
       "seoKeywords": [
         "optimización de currículum",
-        "reescritura de currículum con IA",
+        "reescritura de currículum con AI",
         "exportación de currículum",
         "análisis de currículum",
         "currículum de empleo",
@@ -1542,7 +1542,7 @@
       "refreshError": "Los cambios se confirmaron, pero no se pudo actualizar el currículum. Actualiza la página e inténtalo de nuevo.",
       "saveFirst": "Guarda los cambios del perfil que aparecen arriba antes de pasar al siguiente paso.",
       "uploadHint": "Después de subirlo, revisa y edita a la izquierda; una vez confirmado, se desbloquea la vista previa de optimización y {product} ayuda a revisar a la derecha.",
-      "srTitle": "{product} JobCome: optimización, análisis y exportación de currículums con IA",
+      "srTitle": "{product} JobCome: optimización, análisis y exportación de currículums con AI",
       "title": "Asesor de currículum",
       "placeholder": "p. ej., haz más concreta la sección de Huawei; divide las tareas de Docker en tres viñetas",
       "buildByChatOpener": "Todavía no tengo un currículum y quiero crearlo desde cero. Hazme una pregunta cada vez, empezando por en qué consistía mi trabajo más reciente y cuál era su alcance, y luego profundiza en resultados y cifras concretas.",
@@ -2043,7 +2043,7 @@
         },
         "jd_aligned": {
           "label": "Alinear con el puesto",
-          "hint": "Usa la redacción de la oferta objetivo para lo mismo, sin añadir habilidades."
+          "hint": "Usa la redacción de la JD objetivo para lo mismo, sin añadir habilidades."
         },
         "tightened": {
           "label": "Ajustar la redacción",

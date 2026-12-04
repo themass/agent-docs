@@ -71,11 +71,11 @@
     "home": "Zurück zur Startseite"
   },
   "home": {
-    "seoTitle": "Kostenloser KI-Lebenslauf-Optimierer · Lebenslauf-Check, stellenbezogene Umformulierung & Probeinterviews",
-    "seoDescription": "Lade deinen Lebenslauf für eine KI-Diagnose und eine stellenbezogene Überarbeitung hoch: messbare Ergebnisse ergänzen, auf JD-Schlüsselwörter abstimmen und Probeinterviews mit Feedback führen. Kostenlos starten mit 1 kostenlosen Download und 1 kostenlosen Probeinterview pro Monat.",
+    "seoTitle": "Kostenloser AI-Lebenslauf-Optimierer · Lebenslauf-Check, stellenbezogene Umformulierung & Probeinterviews",
+    "seoDescription": "Lade deinen Lebenslauf für eine AI-Diagnose und eine stellenbezogene Überarbeitung hoch: messbare Ergebnisse ergänzen, auf JD-Schlüsselwörter abstimmen und Probeinterviews mit Feedback führen. Kostenlos starten mit 1 kostenlosen Download und 1 kostenlosen Probeinterview pro Monat.",
     "heroEyebrow": "JobCome · 舟卡",
     "heroTitle": "Mach aus deinem Lebenslauf die Version, die diese Stelle im Interview sehen will",
-    "heroDescription": "Lade deinen Lebenslauf hoch. Die KI zeigt, was ihn herausfiltern lässt, ordnet deine Geschichte auf die Zielstelle hin neu und führt mit dir ein Probeinterview. Kein Vorlagen-Ausfüller – sie hilft dir, das zu formulieren, was du tatsächlich gebaut hast.",
+    "heroDescription": "Lade deinen Lebenslauf hoch. Die AI zeigt, was ihn herausfiltern lässt, ordnet deine Geschichte auf die Zielstelle hin neu und führt mit dir ein Probeinterview. Kein Vorlagen-Ausfüller – sie hilft dir, das zu formulieren, was du tatsächlich gebaut hast.",
     "heroCta": "Lebenslauf hochladen und starten",
     "howItWorksTitle": "So funktioniert es",
     "steps": [
@@ -157,7 +157,7 @@
     "faqTitle": "Häufig gestellte Fragen",
     "faq": [
       {
-        "q": "Erfindet die KI Erfahrungen oder Kennzahlen in meinem Lebenslauf?",
+        "q": "Erfindet die AI Erfahrungen oder Kennzahlen in meinem Lebenslauf?",
         "a": "Niemals. Umformulierungen stützen sich nur auf Fakten, die du bestätigt hast. Fehlt eine Kennzahl, wird ein Platzhalter „Kennzahl auszufüllen“ mit Hinweis eingefügt, statt eine plausible Zahl zu erfinden. Nichts wird ohne deine Bestätigung in dein Profil geschrieben."
       },
       {
@@ -323,7 +323,7 @@
       },
       {
         "title": "Inhalt verfeinern & Layout wählen",
-        "body": "Bearbeite Stichpunkte direkt oder lass die KI sie auf eine Zielstellenbeschreibung zuschneiden. Wähle aus drei Vorlagen, die Schriftgröße, Abstände und Seitenumbrüche automatisch handhaben."
+        "body": "Bearbeite Stichpunkte direkt oder lass die AI sie auf eine Zielstellenbeschreibung zuschneiden. Wähle aus drei Vorlagen, die Schriftgröße, Abstände und Seitenumbrüche automatisch handhaben."
       },
       {
         "title": "Nach PDF oder Word exportieren",
@@ -398,12 +398,12 @@
       "s2P4": "Nutzungs- und Transaktionsprotokolle: Protokolle zu Lebenslauf-Exporten, kostenlosen Downloads, Aktivierung und Einlösung von Mitgliedschaften sowie Betriebsprotokolle zur Missbrauchsprävention.",
       "s2P5": "Geräte- und Zugriffsdaten: IP-Adresse, Browsertyp und Zugriffszeitpunkte, die für Sicherheit und Fehlerbehebung verwendet werden.",
       "s3Title": "3. Wie wir diese Informationen verwenden",
-      "s3P1": "Zur Bereitstellung von Lebenslauf-Optimierung, KI-Gesprächen und Dokumentexport.",
+      "s3P1": "Zur Bereitstellung von Lebenslauf-Optimierung, AI-Gesprächen und Dokumentexport.",
       "s3P2": "Zur Überprüfung von Konten und kostenlosen Download-Kontingenten und zur Verhinderung von Massenregistrierungen oder Kontingentmissbrauch.",
       "s3P3": "Zur Erfassung des Mitgliedschaftsstatus und der Gültigkeitszeiträume sowie zur Bearbeitung von Support- oder Feedback-Anfragen.",
       "s3P4": "Zur Aufrechterhaltung der Systemsicherheit und Verbesserung der Servicequalität. Wir verwenden deine Lebenslaufinhalte niemals für Zwecke, die nicht mit dem Dienst zusammenhängen.",
       "s4Title": "4. Dienste Dritter",
-      "s4P1": "KI-Funktionen: Zur Erzeugung von Optimierungsvorschlägen werden dein Lebenslauf und deine Gesprächseingaben von Anbietern großer Sprachmodelle verarbeitet (derzeit Alibaba Cloud Qwen und DeepSeek).",
+      "s4P1": "AI-Funktionen: Zur Erzeugung von Optimierungsvorschlägen werden dein Lebenslauf und deine Gesprächseingaben von Anbietern großer Sprachmodelle verarbeitet (derzeit Alibaba Cloud Qwen und DeepSeek).",
       "s4P2": "Werbung: Wir verwenden Google AdSense auf ausgewählten öffentlichen Seiten (Startseite, Über uns, Ratgeber, Vorlagen, Formatkonvertierung und 404). VIP-Mitglieder sehen nie Werbung; kostenlose Konten sehen nach jeweils zwei Gesprächsrunden in den Lebenslauf- und Coach-Agenten eine In-Feed-Anzeige; auf Probeinterviews, Berichten, Lebenslauf-Editoren, Einstellungen oder Abrechnungsseiten erscheint keine Werbung. Anzeigenblöcke werden erst nach deiner Einwilligung geladen.",
       "s5Title": "5. Speicherort der Daten",
       "s5P1": "Hochgeladene Lebenslaufdateien, Profilbilder und Bilder werden in Volcengine Object Storage (Region Peking) gespeichert.",
@@ -425,13 +425,13 @@
       "s1Title": "1. Annahme der Bedingungen",
       "s1P1": "Diese Bedingungen gelten zwischen dir und {operatorName} („wir“ oder „uns“). Mit der Registrierung eines Kontos oder der Nutzung von JobCome stimmst du diesen Bedingungen, unserer Datenschutzerklärung und unseren Bedingungen für Mitgliedschaft & Erstattung zu.",
       "s2Title": "2. Bereitgestellte Dienste",
-      "s2P1": "JobCome bietet Strukturierung und Optimierung von Lebensläufen, KI-gestütztes Coaching, Lebenslauf-Export (PDF, Word, HTML) und verwandte Werkzeuge für die Jobsuche. Wir können Funktionen im Laufe der Zeit aktualisieren und wesentliche Änderungen im Voraus ankündigen.",
+      "s2P1": "JobCome bietet Strukturierung und Optimierung von Lebensläufen, AI-gestütztes Coaching, Lebenslauf-Export (PDF, Word, HTML) und verwandte Werkzeuge für die Jobsuche. Wir können Funktionen im Laufe der Zeit aktualisieren und wesentliche Änderungen im Voraus ankündigen.",
       "s3Title": "3. Konten",
       "s3P1": "Bitte registriere dich mit einer gültigen E-Mail-Adresse und halte deine Zugangsdaten sicher. Jedes Konto ist für eine einzelne Person bestimmt; erstelle keine mehreren Konten, um wiederholt kostenlose Download-Kontingente zu beanspruchen.",
       "s4Title": "4. Deine Inhalte",
       "s4P1": "Du bist dafür verantwortlich, dass die von dir eingereichten Inhalte korrekt sind und du berechtigt bist, sie einzureichen. Du räumst uns die Lizenz ein, die erforderlich ist, um deine Inhalte zur Bereitstellung des Dienstes zu speichern, zu verarbeiten und anzuzeigen; diese Lizenz endet, wenn du die Inhalte löschst oder dein Konto schließt.",
-      "s5Title": "5. KI-generierte Ausgaben",
-      "s5P1": "KI-Vorschläge können Ungenauigkeiten oder Auslassungen enthalten. Überprüfe Fakten stets, bevor du sie in Bewerbungen verwendest, und erfinde oder verfälsche keine Berufserfahrung, Ergebnisse oder Qualifikationen.",
+      "s5Title": "5. AI-generierte Ausgaben",
+      "s5P1": "AI-Vorschläge können Ungenauigkeiten oder Auslassungen enthalten. Überprüfe Fakten stets, bevor du sie in Bewerbungen verwendest, und erfinde oder verfälsche keine Berufserfahrung, Ergebnisse oder Qualifikationen.",
       "s6Title": "6. Kostenpflichtige Dienste",
       "s6P1": "Preise, Laufzeit, Einlösung und Rückerstattungsregeln der Mitgliedschaft richten sich nach den Bedingungen für Mitgliedschaft & Erstattung.",
       "s7Title": "7. Verbotenes Verhalten",
@@ -828,7 +828,7 @@
         "applied": "Beworben",
         "interviewing": "Im Gespräch",
         "rejected": "Abgelehnt",
-        "offer": "Angebot"
+        "offer": "Offer"
       },
       "recommendation": {
         "go": "Zugreifen",
@@ -1254,7 +1254,7 @@
         "Probeinterview",
         "Interview-Fragenbank",
         "Interview-Coaching",
-        "KI-Interview",
+        "AI-Interview",
         "Jobinterview",
         "verhaltensbasiertes Interview"
       ],
@@ -1507,10 +1507,10 @@
     },
     "resumeAgent": {
       "seoTitle": "Lebenslauf-Optimierung",
-      "seoDescription": "Lade einen PDF-, Word- oder Bild-Lebenslauf hoch und lass ihn von KI in ein bearbeitbares Profil parsen. Formulierungen überarbeiten, Layout neu gestalten und mit einem Klick nach PDF oder Word exportieren, inklusive PDF-zu-Word, Word-zu-PDF und Formatanpassungen.",
+      "seoDescription": "Lade einen PDF-, Word- oder Bild-Lebenslauf hoch und lass ihn von AI in ein bearbeitbares Profil parsen. Formulierungen überarbeiten, Layout neu gestalten und mit einem Klick nach PDF oder Word exportieren, inklusive PDF-zu-Word, Word-zu-PDF und Formatanpassungen.",
       "seoKeywords": [
         "Lebenslauf-Optimierung",
-        "KI-Lebenslauf-Umformulierung",
+        "AI-Lebenslauf-Umformulierung",
         "Lebenslauf-Export",
         "Lebenslauf-Parsing",
         "Bewerbungslebenslauf",
@@ -1542,7 +1542,7 @@
       "refreshError": "Änderungen wurden bestätigt, aber das Aktualisieren des Lebenslaufs ist fehlgeschlagen. Lade die Seite neu und versuche es erneut.",
       "saveFirst": "Speichere die oben angezeigten Profiländerungen, bevor du zum nächsten Schritt gehst.",
       "uploadHint": "Prüfe und bearbeite nach dem Hochladen links; sobald bestätigt, wird die Optimierungsvorschau freigeschaltet und {product} hilft rechts beim Überarbeiten.",
-      "srTitle": "{product} JobCome — KI-Lebenslauf-Optimierung, Parsing und Export",
+      "srTitle": "{product} JobCome — AI-Lebenslauf-Optimierung, Parsing und Export",
       "title": "Lebenslauf-Berater",
       "placeholder": "z. B. Den Huawei-Abschnitt konkreter machen; die Docker-Aufgaben in drei Stichpunkte aufteilen",
       "buildByChatOpener": "Ich habe noch keinen Lebenslauf und möchte einen von Grund auf erstellen. Bitte stelle mir jeweils eine Frage, beginnend damit, was meine letzte Stelle umfasste und wie groß ihr Umfang war, und gehe dann auf konkrete Ergebnisse und Zahlen ein.",
