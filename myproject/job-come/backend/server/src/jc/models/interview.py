@@ -127,6 +127,13 @@ class MockSession(Base, TimestampMixin):
     report_claimed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     #: A short reason for the user, never an exception message or a traceback.
     report_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    #: Canonical reply language for this session (see `jc.agent.reply_locale`).
+    #: Persisted at creation so the reviewer and any later turn do not depend on
+    #: an optional coverage key. Defaults to zh-CN for sessions created before
+    #: the column existed and for callers that do not send a locale.
+    reply_locale: Mapped[str] = mapped_column(
+        String(16), default="zh-CN", server_default="zh-CN", nullable=False
+    )
 
     profile: Mapped[Profile] = relationship(back_populates="mock_sessions")
 

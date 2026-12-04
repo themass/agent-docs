@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from agentkit.web.auth import UserActor
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jc.api.deps import get_db, require_user
@@ -11,7 +11,9 @@ from jc.schemas.notification import (
     NotificationDismissRequest,
     NotificationListResponse,
     NotificationReadRequest,
+    PushTokenRegisterRequest,
 )
+from jc.services import push_service
 from jc.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -45,3 +47,35 @@ async def dismiss_notifications(
     svc: NotificationService = Depends(get_notification_service),
 ) -> NotificationListResponse:
     return await svc.dismiss(actor=actor, body=body)
+
+
+@router.post(
+    "/push-tokens",
+    status_code=204,
+    summary="注册设备推送 token",
+    description="按 token 幂等：同一设备重新注册会更新归属与 last_seen_at，不会新增一行。",
+)
+async def register_push_token(
+    body: PushTokenRegisterRequest,
+    actor: UserActor = Depends(require_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    await push_service.register_token(
+        db, user_id=actor.user_id, token=body.token, platform=body.platform
+    )
+    return Response(status_code=204)
+
+
+@router.delete(
+    "/push-tokens/{token}",
+    status_code=204,
+    summary="注销设备推送 token",
+    description="只能注销当前账号自己的 token；不属于该账号时同样返回 204，不泄露 token 归属。",
+)
+async def revoke_push_token(
+    token: str,
+    actor: UserActor = Depends(require_user),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    await push_service.revoke_token(db, user_id=actor.user_id, token=token)
+    return Response(status_code=204)

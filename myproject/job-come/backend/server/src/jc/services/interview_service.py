@@ -284,6 +284,7 @@ class InterviewService:
             started_at=now,
             completed_at=None,
             deerflow_thread_id=None,
+            reply_locale=body.reply_locale,
         )
         await supersede_active_sessions(self._db, body.profile_id)
         await self._store.create_mock_session(session)

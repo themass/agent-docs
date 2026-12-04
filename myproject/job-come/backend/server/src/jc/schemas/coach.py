@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from jc.agent.reply_locale import SUPPORTED_REPLY_LOCALES, normalize_reply_locale
 
 
 class QuestionSummary(BaseModel):
@@ -117,6 +119,18 @@ class MockSessionCreateRequest(BaseModel):
     #: How deep the questions go (SPEC-MOCK-INTERVIEW-V2 §3.5). Left out, it is the level
     #: recommended from the profile; with no recommendation either, creation is refused.
     level: Literal["junior", "mid", "senior", "expert"] | None = None
+    #: Language the interviewer replies in. Normalized to the canonical tag and
+    #: stored on the session so the reviewer uses the same language even after
+    #: the in-memory turn context is gone.
+    reply_locale: str = Field(
+        default="zh-CN",
+        description=f"{' | '.join(SUPPORTED_REPLY_LOCALES)}；面试官回复语言",
+    )
+
+    @field_validator("reply_locale", mode="before")
+    @classmethod
+    def _normalize_reply_locale(cls, value: object) -> str:
+        return normalize_reply_locale(value if isinstance(value, str) else None)
 
 
 class LevelOption(BaseModel):

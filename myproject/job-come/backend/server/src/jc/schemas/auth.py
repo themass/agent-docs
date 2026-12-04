@@ -124,5 +124,13 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=128, description="新密码，至少 8 位")
 
 
+class DeleteAccountRequest(BaseModel):
+    password: str = Field(
+        min_length=1,
+        max_length=128,
+        description="当前密码；用于确认这是账号本人的删除请求",
+    )
+
+
 class MessageResponse(BaseModel):
     message: str

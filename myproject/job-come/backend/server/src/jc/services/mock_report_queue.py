@@ -174,6 +174,21 @@ async def generate_report(session_id: str) -> bool:
             )
         )
         await db.commit()
+        if stored:
+            # After the report is committed, so a delivered push never points at
+            # a report that is not readable yet. Best-effort by construction:
+            # `send_push` swallows every failure and returns 0. The copy follows
+            # the session's reply locale, the same language the report uses.
+            from jc.services.push_service import mock_report_ready_copy, send_push
+
+            title, body = mock_report_ready_copy(session.reply_locale)
+            await send_push(
+                db,
+                user_ids=[user_id],
+                title=title,
+                body=body,
+                data={"type": "mock_report_ready", "mock_session_id": session_id},
+            )
         return stored
 
 

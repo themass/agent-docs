@@ -59,3 +59,13 @@ class NotificationReadRequest(BaseModel):
 
 class NotificationDismissRequest(BaseModel):
     notification_ids: list[str] = Field(min_length=1)
+
+
+class PushTokenRegisterRequest(BaseModel):
+    token: str = Field(
+        min_length=1,
+        max_length=255,
+        description="Expo push token（ExponentPushToken[...] / ExpoPushToken[...]）",
+    )
+    platform: Literal["android", "ios"] = Field(description="设备平台")
+

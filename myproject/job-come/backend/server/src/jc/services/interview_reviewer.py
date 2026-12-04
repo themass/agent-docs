@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from jc.agent.reply_locale import normalize_reply_locale
+from jc.agent.reply_locale import DEFAULT_REPLY_LOCALE, normalize_reply_locale
 from jc.agent.subtask import run_subtask
 from jc.models.enums import MockSessionStatus
 from jc.models.interview import MockSession
@@ -50,7 +50,21 @@ async def review_session(
 
     from jc.coach.role_family import family_of_session
 
-    session_locale = reply_locale or (session.coverage or {}).get("reply_locale")
+    # The column is the session's own choice. A value equal to the schema
+    # default is indistinguishable from "this row predates the column" (the
+    # migration backfilled every old row to zh-CN), so for those rows the
+    # coverage key — written by turns before the column existed — is the only
+    # place the actual language survives. A deliberate non-default column value
+    # always wins. When only the default is known, no instruction is added: the
+    # reviewer already replies in zh-CN, and the old path sent nothing.
+    persisted_locale = session.reply_locale
+    coverage_locale = (session.coverage or {}).get("reply_locale")
+    if reply_locale:
+        session_locale = reply_locale
+    elif persisted_locale and persisted_locale != DEFAULT_REPLY_LOCALE:
+        session_locale = persisted_locale
+    else:
+        session_locale = coverage_locale
     extra: dict[str, str | None] = {
         "mock_session_id": mock_session_id,
         "role_family": await family_of_session(db, session),

@@ -22,6 +22,7 @@ from jc.schemas.auth import (
     AuthContextResponse,
     AuthSuccessResponse,
     ChangePasswordRequest,
+    DeleteAccountRequest,
     ForgotPasswordRequest,
     LoginRequest,
     MessageResponse,
@@ -272,6 +273,29 @@ async def resolve_merge(
         active_profile_id=claim.active_profile_id,
         merge_conflict=None,
     )
+
+
+@router.delete(
+    "/account",
+    status_code=204,
+    summary="注销账号",
+    description=(
+        "需登录并用当前密码确认。硬删除账号及其档案、面试、导出记录和推送 token；"
+        "会员账本与审计行保留但脱敏。管理员账号不支持自助注销。删除后该账号的会话立即失效。"
+    ),
+)
+async def delete_account(
+    body: DeleteAccountRequest,
+    actor: UserActor = Depends(require_user),
+    auth: AuthService = Depends(get_auth_service),
+) -> Response:
+    await auth.delete_account(actor.user_id, body.password)
+    # The cookie must be cleared on the Response that is actually returned:
+    # headers set on an injected `Response` are dropped when the handler
+    # returns a different Response instance.
+    out = Response(status_code=204)
+    clear_session_cookie(out)
+    return out
 
 
 def register_exception_handlers(app) -> None:

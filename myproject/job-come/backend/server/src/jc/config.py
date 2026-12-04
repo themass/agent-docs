@@ -265,6 +265,11 @@ class Settings(BaseSettings):
     jc_debug_context_usage: bool = Field(False, alias="JC_DEBUG_CONTEXT_USAGE")
     jc_admin_enabled: bool = Field(False, alias="JC_ADMIN_ENABLED")
     jc_admin_token: str = Field("", alias="JC_ADMIN_TOKEN")
+    #: Expo push delivery. Off by default: the in-app inbox is the complete
+    #: product, and a developer box or test must never reach Expo. Turning this
+    #: on only adds a best-effort notification path; failures are logged and
+    #: dropped, never surfaced to the API caller.
+    jc_expo_push_enabled: bool = Field(False, alias="JC_EXPO_PUSH_ENABLED")
 
     # Object storage — Volcengine TOS (S3-compatible)
     jc_s3_provider: str = Field("volcengine_tos", alias="JC_S3_PROVIDER")

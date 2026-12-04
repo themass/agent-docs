@@ -32,6 +32,7 @@ from jc.models.membership import (
 from jc.models.profile import Profile, ProfileSource
 from jc.models.profile_patch_confirm import ProfilePatchConfirm
 from jc.models.profile_snapshot import ProfileSnapshot
+from jc.models.push_token import PushToken
 from jc.models.resume import ExportJob, ResumeDraft
 from jc.models.user import User, UserMeta
 
@@ -60,6 +61,7 @@ __all__ = [
     "ProfilePatchConfirm",
     "ProfileSnapshot",
     "ProfileSource",
+    "PushToken",
     "RedeemCode",
     "ResumeDraft",
     "User",
