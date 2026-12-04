@@ -2,7 +2,7 @@
 
 import { userFacingApiError } from "@/lib/api/user-error";
 
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { Link } from "@/i18n/navigation";
@@ -29,6 +29,7 @@ function toneStyle(item: NotificationItem) {
 
 export function NotificationCenter() {
   const locale = useLocale();
+  const t = useTranslations("workbench.notifications");
   const { items, unreadCount, loading, refresh, markRead, dismiss } = useNotifications();
   const [open, setOpen] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export function NotificationCenter() {
         const res = await resendVerification();
         setActionMsg(res.message);
       } catch (err) {
-        setActionMsg(userFacingApiError(err, "发送失败"));
+        setActionMsg(userFacingApiError(err, t("sendFailed"), locale));
       }
       return;
     }
@@ -66,7 +67,7 @@ export function NotificationCenter() {
     <div className="relative" ref={panelRef}>
       <button
         type="button"
-        aria-label="消息通知"
+        aria-label={t("aria")}
         onClick={() => {
           setOpen((v) => !v);
           if (!open) void refresh();
@@ -92,9 +93,9 @@ export function NotificationCenter() {
         <div className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,380px)] animate-scale-in overflow-hidden rounded-xl border border-surface-border bg-surface shadow-pop">
           <div className="flex items-center justify-between border-b border-surface-border px-4 py-3">
             <div>
-              <p className="text-sm font-semibold text-ink-900">消息中心</p>
+              <p className="text-sm font-semibold text-ink-900">{t("title")}</p>
               <p className="text-xs text-ink-500">
-                {unreadCount > 0 ? `${unreadCount} 条未读` : "暂无未读"}
+                {unreadCount > 0 ? t("unread", { count: unreadCount }) : t("noUnread")}
               </p>
             </div>
             {items.some((i) => !i.read) ? (
@@ -103,17 +104,17 @@ export function NotificationCenter() {
                 onClick={() => void markRead(items.filter((i) => !i.read).map((i) => i.id))}
                 className="btn btn-sm btn-ghost text-brand-700 hover:bg-brand-50 hover:text-brand-800"
               >
-                全部已读
+                {t("markAllRead")}
               </button>
             ) : null}
           </div>
 
           <div className="max-h-[min(60vh,420px)] overflow-y-auto">
             {loading && !items.length ? (
-              <p className="px-4 py-8 text-center text-sm text-ink-500">加载中…</p>
+              <p className="px-4 py-8 text-center text-sm text-ink-500">{t("loading")}</p>
             ) : null}
             {!loading && !items.length ? (
-              <p className="px-4 py-10 text-center text-sm text-ink-500">暂无消息</p>
+              <p className="px-4 py-10 text-center text-sm text-ink-500">{t("empty")}</p>
             ) : null}
             <ul className="divide-y divide-surface-border">
               {items.map((item) => {
@@ -162,7 +163,7 @@ export function NotificationCenter() {
                               onClick={() => void dismiss([item.id])}
                               className="btn btn-sm btn-ghost text-xs"
                             >
-                              关闭
+                              {t("close")}
                             </button>
                           ) : null}
                         </div>

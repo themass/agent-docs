@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const nextIntl = require('./next-intl-mock.cjs');
 const draftExports = load('../lib/profile-draft.ts', () => {throw new Error('unexpected import')});
 function load(file, dependency) {
   const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, file), 'utf8'), {
@@ -28,6 +29,7 @@ function setupHook(api) {
   global.window={...listeners,confirm:()=>false}; global.document={...listeners};
   const {useProfileDraft} = load('../lib/hooks/useProfileDraft.ts', name => {
     if(name==='react')return react;
+    if(name==='next-intl')return nextIntl;
     if(name==='@/lib/api/profile')return {updateProfile:api};
     if(name==='@/lib/profile-draft')return draftExports;
     if(name==='@/lib/api/user-error')return {userFacingApiError:e=>e.message};
@@ -66,6 +68,7 @@ function workflow(beforeContinue) {
   const calls=[];
   const {ResumeWorkflowActions}=load('../components/resume/ResumeWorkflowActions.tsx',name=>{
     if(name==='react')return {useState:v=>[v,()=>{}]};
+    if(name==='next-intl')return nextIntl;
     if(name==='react/jsx-runtime')return require(name);
     if(name==='@/lib/api/profile')return {confirmProfile:async()=>calls.push('confirm'),getProfile:async()=>profile()};
     if(name==='@/lib/api/user-error')return {userFacingApiError:e=>e.message};

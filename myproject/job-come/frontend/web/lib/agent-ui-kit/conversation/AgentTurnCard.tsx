@@ -59,12 +59,13 @@ function formatPatchValue(value: unknown): string {
 function parsePatchValue(
   original: unknown,
   text: string,
+  invalidJson: string,
 ): { ok: true; value: unknown } | { ok: false; error: string } {
   if (typeof original === "string") return { ok: true, value: text };
   try {
     return { ok: true, value: JSON.parse(text) };
   } catch {
-    return { ok: false, error: "不是合法的 JSON，字符串记得加引号。" };
+    return { ok: false, error: invalidJson };
   }
 }
 
@@ -247,7 +248,7 @@ function ConfirmCard({
     const errors: Record<string, string> = {};
     for (const [path, original] of patchEntries) {
       if (!(path in drafts) || drafts[path] === formatPatchValue(original)) continue;
-      const parsed = parsePatchValue(original, drafts[path]);
+      const parsed = parsePatchValue(original, drafts[path], labels.invalidJsonError);
       if (parsed.ok) edited[path] = parsed.value;
       else errors[path] = parsed.error;
     }
@@ -298,7 +299,7 @@ function ConfirmCard({
                     value={draftFor(path, value)}
                     onChange={(e) => handleDraftChange(path, e.target.value)}
                     disabled={saving}
-                    aria-label={`编辑 ${path}`}
+                    aria-label={labels.editFieldAria(path)}
                   />
                   {draftErrors[path] ? (
                     <p className="mt-0.5 text-micro text-danger-600">{draftErrors[path]}</p>
@@ -316,7 +317,7 @@ function ConfirmCard({
           {prominent ? (
             <p className="mt-2 text-xs leading-relaxed text-warn-800">
               {editable && patchEntries.length > 0
-                ? "可以直接改上面的文字再确认，舟卡只会按你确认的内容保存。"
+                ? labels.confirmEditableHint
                 : labels.confirmPendingHint}
             </p>
           ) : null}

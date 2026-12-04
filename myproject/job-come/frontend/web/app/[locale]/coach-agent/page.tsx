@@ -1,8 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Suspense, useCallback, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 
 import { AgentWorkbench } from "@/components/agent/AgentWorkbench";
 import { CoachFlywheel } from "@/components/coach/CoachFlywheel";
@@ -14,6 +16,7 @@ import { forgetStoredChat } from "@/lib/agent-chat-store";
 
 function CoachAgentInner() {
   const { context, loading } = useAuth();
+  const t = useTranslations("workbench.coach");
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -52,18 +55,16 @@ function CoachAgentInner() {
     router.replace(query ? `${pathname}?${query}` : pathname);
   }
 
-  const subtitle = jobId
-    ? "对着当前岗位模拟、记题、抽库再练"
-    : "无 JD 也可练手；选择岗位后可进行目标岗模拟";
+  const subtitle = jobId ? t("subtitleJob") : t("subtitleGeneral");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-3">
       <EmailVerificationBanner />
-      {loading ? <p className="text-sm text-ink-500">加载中…</p> : null}
+      {loading ? <p className="text-sm text-ink-500">{t("loading")}</p> : null}
       <AgentWorkbench
         key={chatEpoch}
         pageKey={`coach-agent-${jobId ?? "general"}`}
-        title="面试教练"
+        title={t("title")}
         subtitle={subtitle}
         profileId={profileId}
         jobId={jobId}
@@ -75,10 +76,10 @@ function CoachAgentInner() {
           intent,
         }}
         roleId="coach-mock"
-        thinkingLabel="面试官正在准备…"
+        thinkingLabel={t("thinking")}
         autoStart={autoStart}
         disabled={context?.actor !== "user"}
-        placeholder="回答面试官问题，或说「下一题」…"
+        placeholder={t("placeholder")}
         conversationTop={(agent) =>
           mockSessionId ? (
             <MockBar
@@ -93,9 +94,9 @@ function CoachAgentInner() {
           endedId ? (
             <div className="notice notice-success text-sm">
               <span>
-                面试结束了，报告由独立评审生成，通常需要一两分钟。
+                {t("endedNotice")}
                 <Link href={`/mock-reports/${endedId}`} className="ml-1 font-medium underline">
-                  查看报告
+                  {t("viewReport")}
                 </Link>
               </span>
             </div>
@@ -116,7 +117,7 @@ function CoachAgentInner() {
             // A new interview gets a new chat: the old chat's thread still holds the last interview.
             forgetStoredChat(window.localStorage, `coach-agent-${jobId ?? "general"}`, profileId);
             setChatEpoch((n) => n + 1);
-            setAutoStart({ id: started.id, message: "你好，我准备好了，可以开始面试了。" });
+            setAutoStart({ id: started.id, message: t("autoStartMessage") });
           }}
           onFinished={handleEnded}
           progress={reader.progress}
@@ -129,8 +130,9 @@ function CoachAgentInner() {
 }
 
 export default function CoachAgentPage() {
+  const t = useTranslations("workbench.coach");
   return (
-    <Suspense fallback={<p className="text-sm text-ink-500">加载中…</p>}>
+    <Suspense fallback={<p className="text-sm text-ink-500">{t("loading")}</p>}>
       <CoachAgentInner />
     </Suspense>
   );

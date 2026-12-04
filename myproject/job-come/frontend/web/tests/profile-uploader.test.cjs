@@ -5,6 +5,7 @@ const path = require('node:path');
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
+const nextIntl = require('./next-intl-mock.cjs');
 function load(file, mocks = {}) {
   const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, file), 'utf8'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -15,6 +16,7 @@ function load(file, mocks = {}) {
 }
 const parse = load('../lib/profile-parse.ts');
 const { ProfileUploader } = load('../components/profile/ProfileUploader.tsx', {
+  'next-intl': nextIntl,
   '@/lib/api/user-error': { userFacingApiError: String },
   '@/lib/api/profile': {},
   '@/lib/brand': { ZHOUKA_NAME: '舟卡' },
@@ -61,6 +63,7 @@ for (const [label, mode] of [['和舟卡聊着写', 'chat'], ['按问题填写',
     const handed = [];
     let calls = 0;
     const { ProfileUploader: Interactive } = load('../components/profile/ProfileUploader.tsx', {
+      'next-intl': nextIntl,
       react: { ...React, useState: value => [value, () => {}], useCallback: callback => callback },
       '@/lib/api/user-error': { userFacingApiError: String },
       '@/lib/api/profile': { createProfile: async () => { calls++; return created; } },

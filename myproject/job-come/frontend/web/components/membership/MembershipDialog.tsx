@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { getMembership, type Membership } from "@/lib/api/membership";
@@ -20,6 +21,7 @@ export function MembershipDialog({
   onClose: () => void;
   onMembershipChanged?: (membership: Membership) => void;
 }) {
+  const t = useTranslations("workbench.membership");
   const [membership, setMembership] = useState<Membership | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -32,7 +34,7 @@ export function MembershipDialog({
         if (!cancelled) setMembership(next);
       })
       .catch((err) => {
-        if (!cancelled) setLoadError(userFacingApiError(err, "暂时没能读取会员信息。"));
+        if (!cancelled) setLoadError(userFacingApiError(err, t("loadError")));
       });
     return () => {
       cancelled = true;
@@ -51,7 +53,7 @@ export function MembershipDialog({
   if (!open) return null;
 
   const purchaseUrl = membership?.purchase_url ?? null;
-  const title = reason === "quota_exhausted" ? "免费下载次数已用完" : "开通会员";
+  const title = reason === "quota_exhausted" ? t("dialogQuotaTitle") : t("dialogUpgradeTitle");
 
   return (
     <div
@@ -70,23 +72,23 @@ export function MembershipDialog({
         <h2 className="text-base font-semibold text-ink-900">{title}</h2>
         <p className="mt-2 text-sm leading-relaxed text-ink-600">
           {reason === "quota_exhausted"
-            ? "每个账号可以免费下载一次简历，这次的机会已经用掉了。"
-            : "会员期间下载简历不限次数。"}
+            ? t("dialogQuotaDescription")
+            : t("dialogUpgradeDescription")}
         </p>
 
         <div className="mt-4 rounded-xl bg-brand-50/50 p-4 ring-1 ring-inset ring-brand-200">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-sm font-semibold text-ink-900">月会员</span>
+            <span className="text-sm font-semibold text-ink-900">{t("monthlyMember")}</span>
             <span className="text-lg font-semibold text-ink-900">
               ¥{membership?.monthly_price_cny ?? 25}
               <span className="ml-1 text-xs font-normal text-ink-500">
-                / {membership?.monthly_days ?? 30} 天
+                {t("perDays", { days: membership?.monthly_days ?? 30 })}
               </span>
             </span>
           </div>
           <ol className="mt-3 space-y-2 text-xs leading-relaxed text-ink-600">
-            <li>1. 在咸鱼购买兑换码。</li>
-            <li>2. 回到这里输入兑换码，即时开通。</li>
+            <li>{t("buyStep1")}</li>
+            <li>{t("buyStep2")}</li>
           </ol>
           {loadError ? (
             <p className="notice notice-warn mt-3 text-xs" role="alert">{loadError}</p>
@@ -97,11 +99,11 @@ export function MembershipDialog({
               rel="noopener noreferrer"
               className="btn btn-sm btn-primary mt-3 w-full justify-center"
             >
-              去咸鱼购买兑换码
+              {t("buyCode")}
               <span aria-hidden>↗</span>
             </a>
           ) : (
-            <p className="mt-3 text-xs text-ink-500">购买入口暂未开放，请稍后再来。</p>
+            <p className="mt-3 text-xs text-ink-500">{t("buyUnavailable")}</p>
           )}
         </div>
 
@@ -117,7 +119,7 @@ export function MembershipDialog({
 
         <div className="mt-4 flex justify-end">
           <button type="button" onClick={onClose} className="btn btn-sm btn-ghost">
-            稍后再说
+            {t("later")}
           </button>
         </div>
       </div>

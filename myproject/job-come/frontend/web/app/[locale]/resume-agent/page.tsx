@@ -1,8 +1,9 @@
 "use client";
 
-import { userFacingApiError } from "@/lib/api/user-error";
-
+import { useTranslations } from "next-intl";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { userFacingApiError } from "@/lib/api/user-error";
 import { useSearchParams } from "next/navigation";
 
 import { AgentWorkbench } from "@/components/agent/AgentWorkbench";
@@ -26,23 +27,21 @@ import {
 } from "@/lib/resume-workflow";
 import type { AgentUiContext, AgentUiFocus } from "@/lib/ui-context";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { ZHOUKA_NAME } from "@/lib/brand";
 
 /**
  * The first turn when a user starts from nothing and chose to talk rather than fill in
  * a form. Written as the user's own request so the agent's interview skill picks it up
  * the same way it would a typed one — and so the transcript reads correctly on replay.
  */
-const BUILD_BY_CHAT_OPENER =
-  "我手上没有简历，想从零开始建一份。请一次问我一个问题，" +
-  "先问我最近这份工作做什么、负责多大范围，再逐步往下挖具体成果和数字。";
-
 function ResumeAgentInner() {
   const { context, loading, refresh } = useAuth();
+  const t = useTranslations("workbench.resumeAgent");
+  const productName = useTranslations("common")("productName");
+  const buildByChatOpener = t("buildByChatOpener");
   const searchParams = useSearchParams();
   const jobId = searchParams.get("job_id");
   const [profile, setProfile] = useState<Profile | null>(null);
-  const editor = useProfileDraft(profile, setProfile);
+  const editor = useProfileDraft(profile, setProfile, t);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasElevatePreview, setHasElevatePreview] = useState(false);
   const [hasExported, setHasExported] = useState(false);
@@ -87,7 +86,7 @@ function ResumeAgentInner() {
         if (active) setProfile(data);
       })
       .catch((err) => {
-        if (active) setLoadError(userFacingApiError(err, "加载失败"));
+        if (active) setLoadError(userFacingApiError(err, t("loadError")));
       });
     return () => {
       active = false;
@@ -130,7 +129,7 @@ function ResumeAgentInner() {
         setGenerateTick((t) => t + 1);
       })
       .catch((err) => {
-        setLoadError(userFacingApiError(err, "修改已确认，但刷新简历失败，请刷新页面重试。"));
+        setLoadError(userFacingApiError(err, t("refreshError")));
       });
   }, [profileId]);
 
@@ -149,14 +148,14 @@ function ResumeAgentInner() {
         hasExported,
         currentStep: isConfirmed ? studioStep : "review",
         uploadComplete,
-      }),
-    [profile, hasElevatePreview, hasExported, isConfirmed, studioStep, uploadComplete],
+      }, t),
+    [profile, hasElevatePreview, hasExported, isConfirmed, studioStep, uploadComplete, t],
   );
 
   const handleStepClick = useCallback(
     (stepId: WorkflowStep["id"]) => {
       if (stepId !== "review" && (editor.dirty || editor.busy)) {
-        setLoadError("请先保存顶部提示的档案修改，再进入下一步。");
+        setLoadError(t("saveFirst"));
         return;
       }
       if (stepId === "review") setStudioStep("review");
@@ -164,7 +163,7 @@ function ResumeAgentInner() {
       // Mirrors `computeWorkflowSteps`: step 4 needs a draft to work on.
       if (stepId === "export" && isConfirmed && hasElevatePreview) setStudioStep("export");
     },
-    [isConfirmed, hasElevatePreview, editor.dirty, editor.busy],
+    [isConfirmed, hasElevatePreview, editor.dirty, editor.busy, t],
   );
 
   const workflowStep = isProfileParseInFlight(profile) || !isConfirmed ? "review" : studioStep;
@@ -195,11 +194,11 @@ function ResumeAgentInner() {
           setExportCtx(null);
           setStudioStep("review");
           setStartInInterview(mode === "interview");
-          setAgentAutoStart(mode === "chat" ? { id: p.id, message: BUILD_BY_CHAT_OPENER } : null);
+          setAgentAutoStart(mode === "chat" ? { id: p.id, message: buildByChatOpener } : null);
         }}
       />
       <p className="mt-6 text-center text-sm text-ink-500">
-        上传后左侧编辑核对，确认后解锁优化预览；右侧{ZHOUKA_NAME}协助改稿。
+        {t("uploadHint", { product: productName })}
       </p>
     </div>
   ) : (
@@ -233,11 +232,11 @@ function ResumeAgentInner() {
 
   return (
     <>
-      <h1 className="sr-only">舟卡 JobCome — AI 简历优化、解析与导出</h1>
+      <h1 className="sr-only">{t("srTitle", { product: productName })}</h1>
       <MergeConflictBanner />
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 [min-height:calc(100dvh-var(--header-h)-1.25rem)]">
-        {loading ? <p className="shrink-0 text-sm text-ink-500">加载登录态…</p> : null}
+        {loading ? <p className="shrink-0 text-sm text-ink-500">{t("loadingAuth")}</p> : null}
         {loadError ? (
           <p className="shrink-0 rounded-lg bg-danger-50 px-4 py-2 text-sm text-danger-700">{loadError}</p>
         ) : null}
@@ -247,12 +246,12 @@ function ResumeAgentInner() {
         <AgentWorkbench
           layout="split"
           pageKey="resume-agent"
-          title="简历顾问"
+          title={t("title")}
           profileId={profileId}
           jobId={jobId}
           roleId="resume-coach"
           disabled={!isUser}
-          placeholder="例如：华为那段写具体一点；把 Docker 职责拆成三条"
+          placeholder={t("placeholder")}
           headerExtra={
             <WorkflowHeader
               steps={steps}
@@ -276,8 +275,8 @@ function ResumeAgentInner() {
                 uploadComplete ? (
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     <div className="flex items-center gap-2">
-                      <span role="status" className="max-w-48 text-xs text-ink-600">{editor.busy ? "保存中…" : editor.draft?.conflict ? "版本冲突，编辑已保留" : editor.message ?? (editor.dirty ? "有未保存的修改" : "档案已保存")}</span>
-                      <button type="button" className="btn btn-sm btn-primary" disabled={editor.busy || !editor.dirty || Boolean(editor.draft?.conflict)} onClick={() => void editor.save()}>保存修改</button>
+                      <span role="status" className="max-w-48 text-xs text-ink-600">{editor.busy ? t("saving") : editor.draft?.conflict ? t("conflictKept") : editor.message ?? (editor.dirty ? t("unsaved") : t("saved"))}</span>
+                      <button type="button" className="btn btn-sm btn-primary" disabled={editor.busy || !editor.dirty || Boolean(editor.draft?.conflict)} onClick={() => void editor.save()}>{t("saveChanges")}</button>
                     </div>
                   <ResumeWorkflowActions
                     beforeContinue={editor.save}
@@ -310,8 +309,9 @@ function ResumeAgentInner() {
 }
 
 export default function ResumeAgentPage() {
+  const t = useTranslations("workbench.resumeAgent");
   return (
-    <Suspense fallback={<p className="text-sm text-ink-500">加载中…</p>}>
+    <Suspense fallback={<p className="text-sm text-ink-500">{t("loading")}</p>}>
       <ResumeAgentInner />
     </Suspense>
   );

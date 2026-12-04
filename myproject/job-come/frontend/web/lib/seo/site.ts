@@ -2,9 +2,6 @@ import type { Metadata } from "next";
 
 import {
   brandForLocale,
-  DOCUMENT_DESCRIPTION,
-  DOCUMENT_TITLE,
-  PRODUCT_NAME,
   PRODUCT_NAME_EN,
   ZHOUKA_NAME,
 } from "@/lib/brand";
@@ -137,7 +134,8 @@ export function pageMetadata(input: PageSeoInput): Metadata {
   const url = localeUrl(input.path, locale);
   const zhUrl = localeUrl(input.path, "zh-CN");
   const enUrl = localeUrl(input.path, "en");
-  const keywords = input.keywords ?? [...SITE_KEYWORDS_ZH, ...SITE_KEYWORDS_EN];
+  const keywords =
+    input.keywords ?? (locale === "en" ? SITE_KEYWORDS_EN : SITE_KEYWORDS_ZH);
   return {
     title: input.title,
     description: input.description,
@@ -202,7 +200,32 @@ export function faqJsonLd(items: ReadonlyArray<{ q: string; a: string }>) {
   };
 }
 
-export function rootJsonLd() {
+const FEATURE_LIST_ZH = [
+  "上传 PDF / Word / 图片简历并解析为结构化档案",
+  "AI 改写简历表述，按岗位重新组织内容",
+  "调整简历排版格式，一键导出 PDF 或 Word",
+  "简历 PDF 转 Word、Word 转 PDF 格式转换",
+  "岗位 JD 匹配与模拟面试",
+];
+
+const FEATURE_LIST_EN = [
+  "Upload a PDF, Word, or image resume and parse it into a structured profile",
+  "AI rewrites resume wording and reorganizes content for a target role",
+  "Adjust resume layout and export to PDF or Word in one click",
+  "Convert resumes between PDF and Word",
+  "Match target job descriptions and run mock interviews",
+];
+
+/**
+ * Site-wide structured data. Rendered on every page, so the copy must follow the
+ * page locale — a Chinese Organization description on `/en` is exactly the kind
+ * of invisible leak structured-data readers pick up.
+ */
+export function rootJsonLd(locale: string = "zh-CN") {
+  const brand = brandForLocale(locale);
+  const isEn = locale === "en";
+  const description = brand.description;
+  const features = isEn ? FEATURE_LIST_EN : FEATURE_LIST_ZH;
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -210,38 +233,32 @@ export function rootJsonLd() {
         "@type": "WebSite",
         "@id": `${SITE_URL}/#website`,
         url: SITE_URL,
-        name: DOCUMENT_TITLE,
-        description: DOCUMENT_DESCRIPTION,
-        inLanguage: "zh-CN",
+        name: brand.documentTitle,
+        description,
+        inLanguage: locale,
         publisher: { "@id": `${SITE_URL}/#organization` },
       },
       {
         "@type": "Organization",
         "@id": `${SITE_URL}/#organization`,
-        name: PRODUCT_NAME,
+        name: brand.productName,
         alternateName: [PRODUCT_NAME_EN, ZHOUKA_NAME],
         url: SITE_URL,
-        description: DOCUMENT_DESCRIPTION,
+        description,
       },
       {
         "@type": "SoftwareApplication",
-        name: PRODUCT_NAME,
+        name: brand.productName,
         alternateName: PRODUCT_NAME_EN,
         applicationCategory: "BusinessApplication",
         operatingSystem: "Web",
         offers: { "@type": "Offer", price: "0", priceCurrency: "CNY" },
-        description: DOCUMENT_DESCRIPTION,
+        description,
         // Structured data is read where `keywords` is not, so the file-format capability
         // is stated as a feature rather than left to the meta tag. Each line matches
         // something the backend actually does — the reader list in `document_extractor`
         // and the writer list in `resume_render_engine`.
-        featureList: [
-          "上传 PDF / Word / 图片简历并解析为结构化档案",
-          "AI 改写简历表述，按岗位重新组织内容",
-          "调整简历排版格式，一键导出 PDF 或 Word",
-          "简历 PDF 转 Word、Word 转 PDF 格式转换",
-          "岗位 JD 匹配与模拟面试",
-        ],
+        featureList: features,
         inLanguage: ["zh-CN", "en-US"],
       },
     ],

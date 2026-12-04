@@ -132,7 +132,7 @@ export function AgentComposer({
       if (file.type.startsWith("image/")) {
         const dataUrl = await readFileAsDataUrl(file);
         const bytes = dataUrlBytes(dataUrl);
-        const tooBig = attachmentSizeError(file.name, bytes, staged);
+        const tooBig = attachmentSizeError(file.name, bytes, staged, { tooLarge: labels.attachmentTooLarge, totalTooLarge: labels.attachmentTotalTooLarge });
         if (tooBig) {
           setAttachError(tooBig);
           continue;
@@ -228,7 +228,7 @@ export function AgentComposer({
     setInterim("");
     if (clip) {
       const bytes = dataUrlBytes(clip.dataUrl);
-      const tooBig = attachmentSizeError(labels.voiceClipSizeLabel, bytes, attachedBytesRef.current);
+      const tooBig = attachmentSizeError(labels.voiceClipSizeLabel, bytes, attachedBytesRef.current, { tooLarge: labels.attachmentTooLarge, totalTooLarge: labels.attachmentTotalTooLarge });
       if (tooBig) {
         // The transcript is already in the input box, so dropping the clip loses the
         // evidence copy but not what the user said.
@@ -301,7 +301,7 @@ export function AgentComposer({
         if (chunk.trim()) resetSilenceTimer();
       },
       onError: (code) => {
-        const msg = speechErrorMessage(code);
+        const msg = speechErrorMessage(code, { permissionDenied: labels.speechPermissionDenied, noMic: labels.speechNoMic, network: labels.speechNetwork, failed: labels.speechFailed });
         if (msg) setSpeechError(msg);
         if (code !== "no-speech" && code !== "aborted") {
           void finishListen();
@@ -339,7 +339,7 @@ export function AgentComposer({
 
   function onCameraUse(dataUrl: string) {
     const bytes = dataUrlBytes(dataUrl);
-    const tooBig = attachmentSizeError(labels.cameraShotSizeLabel, bytes, attachedBytesRef.current);
+    const tooBig = attachmentSizeError(labels.cameraShotSizeLabel, bytes, attachedBytesRef.current, { tooLarge: labels.attachmentTooLarge, totalTooLarge: labels.attachmentTotalTooLarge });
     if (tooBig) {
       setAttachError(tooBig);
       setCameraOpen(false);
@@ -438,6 +438,9 @@ export function AgentComposer({
           dragHint={labels.voiceOrbDragHint}
           cancelLabel={labels.voiceOrbCancel}
           finishLabel={labels.voiceOrbFinish}
+          dialogAria={labels.voiceOrbDialogAria}
+          dragTitle={labels.voiceOrbDragTitle}
+          listeningLabel={labels.voiceOrbListening}
         />
       ) : null}
 

@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
+import { Link } from "@/i18n/navigation";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { FeedbackStatusBadge } from "@/components/feedback/FeedbackStatusBadge";
@@ -20,19 +21,12 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 import { userFacingApiError } from "@/lib/api/user-error";
 import { formatDateTime } from "@/lib/datetime";
 
-const CATEGORY_OPTIONS: { value: FeedbackCategory; label: string }[] = [
-  { value: "bug", label: "问题反馈" },
-  { value: "feature", label: "功能建议" },
-  { value: "question", label: "使用咨询" },
-  { value: "other", label: "其他" },
+const CATEGORY_OPTIONS: { value: FeedbackCategory; labelKey: string }[] = [
+  { value: "bug", labelKey: "bug" },
+  { value: "feature", labelKey: "feature" },
+  { value: "question", labelKey: "question" },
+  { value: "other", labelKey: "other" },
 ];
-
-const CATEGORY_LABEL: Record<FeedbackCategory, string> = {
-  bug: "问题反馈",
-  feature: "功能建议",
-  question: "使用咨询",
-  other: "其他",
-};
 
 // Small per-category glyph so the list reads as a triaged inbox rather than
 // a flat list of identical rows — the same reason the admin side color-codes
@@ -56,6 +50,7 @@ function CategoryGlyph({ category }: { category: FeedbackCategory }) {
 }
 
 function EmptyThreadIllustration() {
+  const t = useTranslations("workbench.feedback");
   return (
     <div className="m-auto flex max-w-xs flex-col items-center gap-2 px-6 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-ink-100 text-ink-400">
@@ -63,13 +58,15 @@ function EmptyThreadIllustration() {
           <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h8M8 14h5M21 12c0 4.97-4.03 9-9 9a8.96 8.96 0 01-4.52-1.22L3 21l1.3-3.9A8.96 8.96 0 013 12c0-4.97 4.03-9 9-9s9 4.03 9 9z" />
         </svg>
       </span>
-      <p className="text-sm text-ink-500">选择左侧一条反馈查看对话，或新建一条反馈。</p>
+      <p className="text-sm text-ink-500">{t("pickThread")}</p>
     </div>
   );
 }
 
 export default function FeedbackPage() {
   const { context, loading: authLoading } = useAuth();
+  const t = useTranslations("workbench.feedback");
+  const locale = useLocale();
   const [threads, setThreads] = useState<FeedbackThreadItem[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -97,7 +94,7 @@ export default function FeedbackPage() {
       const res = await listFeedback();
       setThreads(res.threads);
     } catch (e) {
-      setListError(userFacingApiError(e, "加载反馈列表失败"));
+      setListError(userFacingApiError(e, t("listError"), locale));
     } finally {
       setListLoading(false);
     }
@@ -116,7 +113,7 @@ export default function FeedbackPage() {
     setDetailError(null);
     void getFeedback(selectedId)
       .then(setDetail)
-      .catch((e) => setDetailError(userFacingApiError(e, "加载反馈详情失败")))
+      .catch((e) => setDetailError(userFacingApiError(e, t("detailError"), locale)))
       .finally(() => setDetailLoading(false));
   }, [selectedId]);
 
@@ -134,7 +131,7 @@ export default function FeedbackPage() {
       await refreshList();
       setSelectedId(created.id);
     } catch (e) {
-      setSubmitError(userFacingApiError(e, "提交反馈失败"));
+      setSubmitError(userFacingApiError(e, t("submitError"), locale));
     } finally {
       setSubmitting(false);
     }
@@ -151,22 +148,22 @@ export default function FeedbackPage() {
       setReplyBody("");
       await refreshList();
     } catch (e) {
-      setReplyError(userFacingApiError(e, "发送留言失败"));
+      setReplyError(userFacingApiError(e, t("replyError"), locale));
     } finally {
       setReplying(false);
     }
   }
 
-  if (authLoading) return <p className="text-sm text-ink-500">加载中…</p>;
+  if (authLoading) return <p className="text-sm text-ink-500">{t("loading")}</p>;
   if (context?.actor !== "user") {
     return (
       <div className="card bg-sheen mx-auto max-w-md px-6 py-10 text-center">
         <p className="text-sm text-ink-600">
-          请先{" "}
+          {t("loginPrefix")}{" "}
           <Link className="font-medium text-brand-700 hover:text-brand-800" href="/auth/login">
-            登录
+            {t("loginLink")}
           </Link>{" "}
-          后提交或查看反馈。
+          {t("loginSuffix")}
         </p>
       </div>
     );
@@ -175,9 +172,9 @@ export default function FeedbackPage() {
   return (
     <div className="mx-auto flex max-w-5xl flex-1 flex-col gap-4">
       <PageHeader
-        eyebrow="反馈"
-        title="用户反馈"
-        description="遇到 bug、有功能想法，或者单纯想吐槽，都可以在这里告诉我们，我们会在这条对话里直接回复你。"
+        eyebrow={t("eyebrow")}
+        title={t("title")}
+        description={t("description")}
         actions={
           <button
             type="button"
@@ -185,13 +182,13 @@ export default function FeedbackPage() {
             onClick={() => setComposerOpen((v) => !v)}
           >
             {composerOpen ? (
-              "取消"
+              t("cancel")
             ) : (
               <>
                 <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
                 </svg>
-                新建反馈
+                {t("newFeedback")}
               </>
             )}
           </button>
@@ -204,7 +201,7 @@ export default function FeedbackPage() {
             <input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="一句话描述问题或建议"
+              placeholder={t("titlePlaceholder")}
               maxLength={255}
               className="field"
               required
@@ -215,7 +212,7 @@ export default function FeedbackPage() {
             >
               {CATEGORY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
-                  {opt.label}
+                  {t(`categories.${opt.labelKey}`)}
                 </option>
               ))}
             </Select>
@@ -223,7 +220,7 @@ export default function FeedbackPage() {
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="详细说说发生了什么，或者你希望怎么改进"
+            placeholder={t("bodyPlaceholder")}
             rows={4}
             maxLength={8000}
             className="field resize-none"
@@ -235,9 +232,9 @@ export default function FeedbackPage() {
             </p>
           ) : null}
           <div className="flex items-center justify-between gap-2">
-            <p className="text-micro text-ink-400">提交后会立即出现在左侧列表里，可以继续追加说明。</p>
+            <p className="text-micro text-ink-400">{t("composerHint")}</p>
             <button type="submit" disabled={submitting} className="btn btn-sm btn-primary">
-              {submitting ? "提交中…" : "提交反馈"}
+              {submitting ? t("submitting") : t("submit")}
             </button>
           </div>
         </form>
@@ -264,30 +261,30 @@ export default function FeedbackPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h8M8 14h5M21 12c0 4.97-4.03 9-9 9a8.96 8.96 0 01-4.52-1.22L3 21l1.3-3.9A8.96 8.96 0 013 12c0-4.97 4.03-9 9-9s9 4.03 9 9z" />
                 </svg>
               </span>
-              <p className="text-sm text-ink-500">还没有提交过反馈。</p>
-              <p className="text-micro text-ink-400">点击「新建反馈」告诉我们你遇到的问题。</p>
+              <p className="text-sm text-ink-500">{t("emptyList")}</p>
+              <p className="text-micro text-ink-400">{t("emptyListHint")}</p>
             </div>
           ) : null}
           <ul>
-            {threads.map((t) => (
-              <li key={t.id}>
+            {threads.map((thread) => (
+              <li key={thread.id}>
                 <button
                   type="button"
-                  onClick={() => setSelectedId(t.id)}
+                  onClick={() => setSelectedId(thread.id)}
                   className={`flex w-full items-start gap-2.5 border-b border-surface-border px-3 py-3 text-left transition hover:bg-ink-50 ${
-                    selectedId === t.id ? "bg-brand-50" : ""
+                    selectedId === thread.id ? "bg-brand-50" : ""
                   }`}
                 >
-                  <CategoryGlyph category={t.category} />
+                  <CategoryGlyph category={thread.category} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm font-medium text-ink-900">{t.title}</p>
-                      <FeedbackStatusBadge status={t.status} />
+                      <p className="truncate text-sm font-medium text-ink-900">{thread.title}</p>
+                      <FeedbackStatusBadge status={thread.status} />
                     </div>
                     <p className="mt-0.5 text-micro text-ink-500">
-                      {CATEGORY_LABEL[t.category]} · {t.message_count} 条留言
+                      {t("messageCount", { category: t(`categories.${thread.category}`), count: thread.message_count })}
                     </p>
-                    <p className="mt-0.5 text-micro text-ink-400">{formatDateTime(t.last_message_at)}</p>
+                    <p className="mt-0.5 text-micro text-ink-400">{formatDateTime(thread.last_message_at)}</p>
                   </div>
                 </button>
               </li>
@@ -309,7 +306,7 @@ export default function FeedbackPage() {
                 <div className="min-w-0">
                   <h2 className="truncate text-sm font-semibold text-ink-900">{detail?.title ?? ""}</h2>
                   {detail ? (
-                    <p className="text-micro text-ink-500">{CATEGORY_LABEL[detail.category]}</p>
+                    <p className="text-micro text-ink-500">{t(`categories.${detail.category}`)}</p>
                   ) : null}
                 </div>
                 {detail ? <FeedbackStatusBadge status={detail.status} /> : null}
@@ -341,12 +338,12 @@ export default function FeedbackPage() {
                     <input
                       value={replyBody}
                       onChange={(e) => setReplyBody(e.target.value)}
-                      placeholder="继续补充说明…"
+                      placeholder={t("replyPlaceholder")}
                       className="field flex-1"
                       maxLength={8000}
                     />
                     <button type="submit" disabled={replying || !replyBody.trim()} className="btn btn-sm btn-secondary">
-                      {replying ? "发送中…" : "发送"}
+                      {replying ? t("replying") : t("send")}
                     </button>
                   </div>
                 </form>

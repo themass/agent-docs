@@ -1,24 +1,21 @@
 "use client";
 
-import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+
+import { Link } from "@/i18n/navigation";
 
 import { AgentWorkbench } from "@/components/agent/AgentWorkbench";
 import { EmailVerificationBanner } from "@/components/auth/EmailVerificationBanner";
 import { IconArrowRight, IconCheck } from "@/components/ui/Icon";
 import { useAuth } from "@/lib/auth/AuthProvider";
 
-const STEPS = [
-  "读你的档案，确认事实基础",
-  "解析或绑定这个岗位的 JD",
-  "算差距，给出按岗改写建议",
-  "你确认后才写回档案",
-  "导出前过一遍服务端质检",
-];
-
 function ApplyAgentInner() {
   const { context, loading } = useAuth();
+  const t = useTranslations("workbench.apply");
+  const steps = t.raw("steps") as string[];
+  const boundaries = t.raw("boundaries") as string[];
   const searchParams = useSearchParams();
   const profileId = context?.active_profile_id ?? null;
   const jobId = searchParams.get("job_id");
@@ -26,25 +23,23 @@ function ApplyAgentInner() {
   return (
     <div className="flex min-h-0 flex-1 flex-col space-y-3">
       <EmailVerificationBanner />
-      {loading ? <p className="text-sm text-ink-500">加载中…</p> : null}
+      {loading ? <p className="text-sm text-ink-500">{t("loading")}</p> : null}
 
       <AgentWorkbench
         pageKey={`apply-agent-${jobId ?? "general"}`}
-        title="投递经理"
-        subtitle={
-          jobId ? "对着这个岗位走完整申请流程" : "从定向岗位页进入可自动绑定岗位"
-        }
+        title={t("title")}
+        subtitle={jobId ? t("subtitleJob") : t("subtitleGeneral")}
         profileId={profileId}
         jobId={jobId}
         roleId="apply-pipeline"
         disabled={context?.actor !== "user"}
-        placeholder="例如：帮我对这个岗位走完整申请流程并导出 PDF"
+        placeholder={t("placeholder")}
       >
         <div className="space-y-4">
           <section className="card card-pad">
-            <h2 className="text-sm font-semibold text-ink-900">这条流水线会做什么</h2>
+            <h2 className="text-sm font-semibold text-ink-900">{t("pipelineTitle")}</h2>
             <ol className="mt-3 space-y-2">
-              {STEPS.map((step, i) => (
+              {steps.map((step, i) => (
                 <li key={step} className="flex gap-2.5 text-sm text-ink-700">
                   <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-50 text-micro font-semibold tabular-nums text-brand-700 ring-1 ring-inset ring-brand-100">
                     {i + 1}
@@ -57,25 +52,19 @@ function ApplyAgentInner() {
 
           {!jobId ? (
             <section className="card-sunken bg-sheen card-pad">
-              <p className="text-sm font-medium text-ink-800">还没绑定岗位</p>
-              <p className="mt-1 text-sm leading-relaxed text-ink-600">
-                先在定向岗位页保存一份 JD，再从那里进来，Agent 才能对着具体要求改稿。
-              </p>
+              <p className="text-sm font-medium text-ink-800">{t("noJobTitle")}</p>
+              <p className="mt-1 text-sm leading-relaxed text-ink-600">{t("noJobDescription")}</p>
               <Link href="/jobs" className="btn btn-sm btn-primary mt-3">
-                去添加岗位
+                {t("goAddJob")}
                 <IconArrowRight className="h-3.5 w-3.5" />
               </Link>
             </section>
           ) : null}
 
           <section className="card-sunken card-pad">
-            <p className="label-meta">边界</p>
+            <p className="label-meta">{t("boundary")}</p>
             <ul className="mt-2 space-y-1.5">
-              {[
-                "写档案前一定会弹确认卡片，模型不能自己落库",
-                "导出走服务端质检，没过会说明原因",
-                "不代投、不外发，所有动作都由你触发",
-              ].map((item) => (
+              {boundaries.map((item) => (
                 <li key={item} className="flex gap-2 text-sm text-ink-600">
                   <IconCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success-600" />
                   <span>{item}</span>
@@ -90,8 +79,9 @@ function ApplyAgentInner() {
 }
 
 export default function ApplyAgentPage() {
+  const t = useTranslations("workbench.apply");
   return (
-    <Suspense fallback={<p className="text-sm text-ink-500">加载中…</p>}>
+    <Suspense fallback={<p className="text-sm text-ink-500">{t("loading")}</p>}>
       <ApplyAgentInner />
     </Suspense>
   );

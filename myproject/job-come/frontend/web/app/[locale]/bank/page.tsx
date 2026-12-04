@@ -1,8 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+
+import { Link } from "@/i18n/navigation";
 
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -21,6 +23,7 @@ function scoreBadge(score: number): string {
 
 function BankInner() {
   const { context } = useAuth();
+  const t = useTranslations("workbench.bank");
   const searchParams = useSearchParams();
   const profileId = context?.active_profile_id;
   const jobId = searchParams.get("job_id");
@@ -37,20 +40,20 @@ function BankInner() {
         setItems(res.questions);
         setError(null);
       })
-      .catch((err) => setError(userFacingApiError(err, "加载失败")))
+      .catch((err) => setError(userFacingApiError(err, t("loadError"))))
       .finally(() => setLoading(false));
   }, [profileId, query, jobId]);
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-section">
       <PageHeader
-        eyebrow="准备"
-        title="面试题库"
-        description="每一道练过的题都留在这里，连带你当时的答法和评分。复盘时看的是自己的提升曲线，不是别人的标准答案。"
+        eyebrow={t("eyebrow")}
+        title={t("title")}
+        description={t("description")}
         actions={
           jobId ? (
             <Link href="/bank" className="btn btn-sm btn-secondary">
-              查看全部题目
+              {t("viewAll")}
             </Link>
           ) : null
         }
@@ -59,18 +62,18 @@ function BankInner() {
       {jobId ? (
         <p className="notice notice-info">
           <IconBookmark className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>当前只看这个岗位相关的题目。</span>
+          <span>{t("jobFilter")}</span>
         </p>
       ) : null}
 
       {!profileId ? (
         <EmptyState
           icon={<IconSpark />}
-          title="先建好你的档案"
-          description="题库挂在档案上，这样评分才能结合你的真实经历。"
+          title={t("profileEmptyTitle")}
+          description={t("profileEmptyDescription")}
           action={
             <Link href="/resume-agent" className="btn btn-md btn-primary">
-              去上传简历
+              {t("goUpload")}
               <IconArrowRight className="h-4 w-4" />
             </Link>
           }
@@ -91,10 +94,10 @@ function BankInner() {
             </svg>
             <input
               className="field pl-9"
-              placeholder="搜索题目或公司"
+              placeholder={t("searchPlaceholder")}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="搜索题库"
+              aria-label={t("searchAria")}
             />
           </div>
 
@@ -116,24 +119,24 @@ function BankInner() {
           ) : items.length === 0 ? (
             <EmptyState
               icon={<IconBookmark />}
-              title={query ? "没有匹配的题目" : "题库还是空的"}
+              title={query ? t("noMatchTitle") : t("emptyTitle")}
               description={
                 query
-                  ? "换个关键词，或清空搜索看全部。"
-                  : "去面试辅导页开一轮模拟，或者把真实面试里被问到的题补记进来。"
+                  ? t("noMatchDescription")
+                  : t("emptyDescription")
               }
               action={
                 query ? (
                   <button type="button" className="btn btn-sm btn-secondary" onClick={() => setQuery("")}>
-                    清空搜索
+                    {t("clearSearch")}
                   </button>
                 ) : (
                   <>
                     <Link href="/coach-agent" className="btn btn-sm btn-primary">
-                      去模拟面
+                      {t("goMock")}
                     </Link>
                     <Link href="/interviews" className="btn btn-sm btn-secondary">
-                      补记真面题目
+                      {t("recordReal")}
                     </Link>
                   </>
                 )
@@ -157,18 +160,18 @@ function BankInner() {
                       }).toString()}`}
                       className="btn btn-sm btn-secondary shrink-0"
                     >
-                      用这题再练
+                      {t("practiceAgain")}
                     </Link>
                   </div>
                   <p className="mt-2 flex flex-wrap items-center gap-1.5">
                     {q.company ? <span className="badge badge-neutral">{q.company}</span> : null}
                     <span className="badge badge-brand">
-                      {questionTypeLabel(q.question_type)}
+                      {questionTypeLabel(q.question_type, t)}
                     </span>
-                    <span className="text-micro text-ink-500">练习 {q.attempt_count} 次</span>
+                    <span className="text-micro text-ink-500">{t("practiced", { count: q.attempt_count })}</span>
                     {q.best_score != null ? (
                       <span className={`${scoreBadge(q.best_score)} tabular-nums`}>
-                        最佳 {q.best_score}/10
+                        {t("bestScore", { score: q.best_score })}
                       </span>
                     ) : null}
                   </p>
@@ -183,8 +186,9 @@ function BankInner() {
 }
 
 export default function BankPage() {
+  const t = useTranslations("workbench.bank");
   return (
-    <Suspense fallback={<p className="text-sm text-ink-500">加载中…</p>}>
+    <Suspense fallback={<p className="text-sm text-ink-500">{t("loading")}</p>}>
       <BankInner />
     </Suspense>
   );

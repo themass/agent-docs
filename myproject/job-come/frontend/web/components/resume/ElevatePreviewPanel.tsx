@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
+
 import { userFacingApiError, userFacingElevateError } from "@/lib/api/user-error";
 import { excerpt } from "@/lib/excerpt";
 
@@ -7,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { advancePreviewProgress, type PreviewProgress } from "@/lib/preview-progress";
 import { getElevatePreview, listResumeTracks, localizeProfile, type ElevatePreview, type ResumeTrack, type TrackState } from "@/lib/api/resume";
-import { LEVEL_GUIDE, summarizeTechniques } from "@/lib/elevation-techniques";
+import { summarizeTechniques } from "@/lib/elevation-techniques";
 import type { AgentUiFocus } from "@/lib/ui-context";
 
 import { BlueprintPanel } from "./BlueprintPanel";
@@ -80,11 +82,7 @@ export type ElevationLevel = "conservative" | "standard" | "elevated";
 
 const LEVELS: ElevationLevel[] = ["conservative", "standard", "elevated"];
 
-const TRACKS = [
-  { id: "zh-CN" as const, label: "中文简历" },
-  { id: "en-US" as const, label: "英文简历" },
-  { id: "zh-en" as const, label: "双语对照" },
-];
+const TRACKS: ResumeTrack[] = ["zh-CN", "en-US", "zh-en"];
 
 export function ElevatePreviewPanel({
   profileId,
@@ -106,6 +104,10 @@ export function ElevatePreviewPanel({
   level: controlledLevel,
   onLevelChange,
 }: Props) {
+  const t = useTranslations("workbench.resume.panel");
+  const tLevels = useTranslations("workbench.resume.levels");
+  const tTechniques = useTranslations("workbench.resume.techniques");
+  const uiLocale = useLocale();
   const [internalLevel, setInternalLevel] = useState<ElevationLevel>("standard");
   // Controlled when the caller passes `level` (sticky toolbar owns the choice);
   // falls back to local state so existing callers that do not pass it keep working.
@@ -214,7 +216,7 @@ export function ElevatePreviewPanel({
       });
       void refreshTracks(request);
     } catch (err) {
-      if (request === requestRef.current) setError(userFacingElevateError(err));
+      if (request === requestRef.current) setError(userFacingElevateError(err, uiLocale));
     } finally {
       window.clearTimeout(timeoutId);
       if (request === requestRef.current) {
@@ -260,9 +262,9 @@ export function ElevatePreviewPanel({
 
   const lengthWarning = diag
     ? diag.estimated_pages < 0.6
-      ? "偏薄：回到左侧待补充项，把成果写进要点比留白更能说明你做过什么。"
+      ? t("thinWarning")
       : diag.estimated_pages > 2.2
-        ? "偏长：招聘方首轮通常只扫第一页，把最强的经历和要点排到最前面。"
+        ? t("longWarning")
         : null
     : null;
 
@@ -276,7 +278,7 @@ export function ElevatePreviewPanel({
         role="status"
       >
         <p className="text-xs leading-relaxed">
-          档案已更新，当前预览仍基于旧版本。请点「重新生成」以同步最新确认内容。
+          {t("profileOutdated")}
         </p>
         <button
           type="button"
@@ -284,7 +286,7 @@ export function ElevatePreviewPanel({
           disabled={previewGenerating}
           className="btn btn-sm btn-secondary shrink-0"
         >
-          重新生成
+          {t("regenerate")}
         </button>
       </div>
     ) : null}
@@ -299,7 +301,7 @@ export function ElevatePreviewPanel({
           aria-pressed={view === tab}
           className={`segment-item px-3 py-1.5 ${view === tab ? "segment-item-active" : ""}`}
         >
-          {tab === "structured" ? "结构化要点" : tab === "preview" ? "HTML 预览" : "变更对比"}
+          {t(`tabs.${tab}`)}
         </button>
       ))}
     </div>
@@ -307,7 +309,7 @@ export function ElevatePreviewPanel({
     {error && !previewGenerating ? (
       <div className="notice notice-danger flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" role="alert">
         <div className="min-w-0 text-left">
-          <p className="text-sm font-medium">预览没有生成成功</p>
+          <p className="text-sm font-medium">{t("previewFailed")}</p>
           <p className="mt-1 text-xs leading-relaxed opacity-90">{error}</p>
         </div>
         <button
@@ -315,7 +317,7 @@ export function ElevatePreviewPanel({
           onClick={() => void loadPreview({ force: true })}
           className="btn btn-sm btn-secondary shrink-0"
         >
-          重新生成
+          {t("regenerate")}
         </button>
       </div>
     ) : null}
@@ -356,7 +358,7 @@ export function ElevatePreviewPanel({
       <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-sunken shadow-card">
         <div className="flex items-center justify-between gap-2 border-b border-surface-border bg-surface/80 px-3.5 py-2 backdrop-blur">
           <span className="text-xs text-ink-500">
-            A4 版式预览，导出的 PDF / 网页版与此一致
+            {t("a4Note")}
           </span>
           {onGoToExport ? (
             <button
@@ -364,7 +366,7 @@ export function ElevatePreviewPanel({
               onClick={onGoToExport}
               className="btn btn-sm btn-ghost text-brand-700 hover:text-brand-800"
             >
-              去导出 →
+              {t("goToExport")}
             </button>
           ) : null}
         </div>
@@ -377,9 +379,9 @@ export function ElevatePreviewPanel({
     ) : (
       <div className="card-sunken bg-sheen flex flex-col items-center justify-center gap-3 py-20 text-center">
         <div>
-          <p className="text-sm font-medium text-ink-800">还没有优化稿</p>
+          <p className="text-sm font-medium text-ink-800">{t("noDraftTitle")}</p>
           <p className="mt-1 text-xs text-ink-500">
-            先在上方选好语言轨与优化强度，然后点顶部「生成预览」。
+            {t("noDraftHint")}
           </p>
         </div>
       </div>
@@ -412,29 +414,29 @@ export function ElevatePreviewPanel({
       {/* Controls: language track + elevation level, grouped in one panel. */}
       <div className="shrink-0 card card-pad">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="label-meta">语言轨</span>
+          <span className="label-meta">{t("languageTrack")}</span>
           <div className="segment">
             {TRACKS.map((opt) => {
-              const state = tracks?.[opt.id];
-              const blocked = opt.id === "zh-en" && state?.status === "blocked";
+              const state = tracks?.[opt];
+              const blocked = opt === "zh-en" && state?.status === "blocked";
               const pending = state?.status === "pending" || state?.status === "stale";
-              const active = locale === opt.id;
+              const active = locale === opt;
               return (
                 <button
-                  key={opt.id}
+                  key={opt}
                   type="button"
                   disabled={blocked}
-                  onClick={() => setLocale(opt.id)}
+                  onClick={() => setLocale(opt)}
                   aria-pressed={active}
                   className={`segment-item ${active ? "segment-item-active" : ""}`}
-                  title={blocked ? "请先生成中文稿和英文稿" : undefined}
+                  title={blocked ? t("trackBlockedTitle") : undefined}
                 >
-                  {opt.label}
+                  {t(`tracks.${opt}`)}
                   {pending ? (
-                    <span className="ml-1 text-ink-500">生成中</span>
+                    <span className="ml-1 text-ink-500">{t("generating")}</span>
                   ) : null}
                   {blocked ? (
-                    <span className="ml-1 text-ink-500">未就绪</span>
+                    <span className="ml-1 text-ink-500">{t("notReady")}</span>
                   ) : null}
                 </button>
               );
@@ -447,18 +449,18 @@ export function ElevatePreviewPanel({
               setLocalizeBusy(true);
               void localizeProfile(profileId)
                 .then(() => loadPreview({ force: true }))
-                .catch((err) => setError(userFacingApiError(err, "重译失败")))
+                .catch((err) => setError(userFacingApiError(err, t("retranslateFailed"), uiLocale)))
                 .finally(() => setLocalizeBusy(false));
             }}
             className="btn btn-sm btn-ghost"
           >
-            {localizeBusy ? "重译中…" : "重新生成译文"}
+            {localizeBusy ? t("retranslateBusy") : t("retranslate")}
           </button>
         </div>
 
         <div className="mt-4 border-t border-surface-border pt-4">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="label-meta">优化强度</span>
+            <span className="label-meta">{t("strength")}</span>
             <div className="segment">
               {LEVELS.map((id) => {
                 const active = level === id;
@@ -470,16 +472,16 @@ export function ElevatePreviewPanel({
                     aria-pressed={active}
                     className={`segment-item ${active ? "segment-item-active" : ""}`}
                   >
-                    {LEVEL_GUIDE[id].label}
+                    {tLevels(`${id}.label`)}
                   </button>
                 );
               })}
             </div>
           </div>
           <div className="card-sunken mt-3 p-3">
-            <p className="text-sm font-medium text-ink-900">{LEVEL_GUIDE[level].summary}</p>
+            <p className="text-sm font-medium text-ink-900">{tLevels(`${level}.summary`)}</p>
             <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-600">
-              {LEVEL_GUIDE[level].detail}
+              {tLevels(`${level}.detail`)}
             </p>
             <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-ink-500">
               <svg
@@ -490,7 +492,7 @@ export function ElevatePreviewPanel({
               >
                 <path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 2.75a.9.9 0 1 1 0 1.8.9.9 0 0 1 0-1.8ZM7.2 7.2h1.6v4.4H7.2V7.2Z" />
               </svg>
-              三档控制的是措辞离原文多远，任何一档都不会替你编造没发生过的事实。
+              {t("levelNote")}
             </p>
           </div>
         </div>
@@ -524,12 +526,12 @@ export function ElevatePreviewPanel({
           <div className="min-w-0">
             <p className="text-xs font-medium">
               {coverage.projects_missing
-                ? "项目经历整节没有写进来"
-                : `有 ${coverage.dropped.length} 段经历没写进这份简历`}
+                ? t("coverageMissingProjects")
+                : t("coverageDroppedTitle", { count: coverage.dropped.length })}
             </p>
             {coverage.projects_missing ? (
               <p className="mt-1 text-xs leading-relaxed opacity-90">
-                这通常是生成异常，不是取舍。重新生成一次即可。
+                {t("coverageProjectsHint")}
               </p>
             ) : (
               <>
@@ -543,12 +545,11 @@ export function ElevatePreviewPanel({
                 </ul>
                 {coverage.dropped.length > 3 ? (
                   <p className="mt-1 text-micro opacity-75">
-                    另有 {coverage.dropped.length - 3} 段未列出
+                    {t("coverageMore", { count: coverage.dropped.length - 3 })}
                   </p>
                 ) : null}
                 <p className="mt-1.5 text-xs leading-relaxed opacity-90">
-                  如果其中有你想让面试官看到的内容，重新生成一次，或在档案里把它排到更前面；
-                  如果它和别的要点说的是同一件事，可以不用管。
+                  {t("coverageHint")}
                 </p>
               </>
             )}
@@ -559,7 +560,7 @@ export function ElevatePreviewPanel({
             disabled={previewGenerating}
             className="btn btn-sm btn-secondary shrink-0"
           >
-            {previewGenerating ? "生成中…" : "重新生成"}
+            {previewGenerating ? t("generating") : t("regenerate")}
           </button>
         </div>
       ) : null}
@@ -579,20 +580,20 @@ export function ElevatePreviewPanel({
       {techniqueSummary.length ? (
         <div className="shrink-0 card card-pad">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-sm font-semibold text-ink-900">本稿用到的强化手段</h3>
+            <h3 className="text-sm font-semibold text-ink-900">{t("techniquesTitle")}</h3>
             <button
               type="button"
               onClick={() => setView("changes")}
               className="btn btn-sm btn-ghost text-brand-700 hover:text-brand-800"
             >
-              逐条查看改动 →
+              {t("viewChanges")}
             </button>
           </div>
           <ul className="mt-2.5 flex flex-wrap gap-1.5">
-            {techniqueSummary.map((t) => (
-              <li key={t.id} title={t.hint} className="badge badge-brand">
-                {t.label}
-                <span className="text-brand-600/70">{t.count} 处</span>
+            {techniqueSummary.map((tech) => (
+              <li key={tech.id} title={tTechniques(`${tech.id}.hint`)} className="badge badge-brand">
+                {tTechniques(`${tech.id}.label`)}
+                <span className="text-brand-600/70">{t("techniqueCount", { count: tech.count })}</span>
               </li>
             ))}
           </ul>
@@ -604,7 +605,7 @@ export function ElevatePreviewPanel({
                 lengthWarning ? "text-warn-900" : "text-ink-500"
               }`}
             >
-              估算篇幅约 {diag.estimated_pages} 页 · {diag.bullet_count} 条要点
+              {t("lengthLine", { pages: diag.estimated_pages, bullets: diag.bullet_count })}
               {lengthWarning ? ` · ${lengthWarning}` : ""}
             </p>
           ) : null}
@@ -616,9 +617,9 @@ export function ElevatePreviewPanel({
         <div className="shrink-0 card bg-sheen card-pad">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-ink-900">内容满意了？</p>
+              <p className="text-sm font-semibold text-ink-900">{t("satisfiedTitle")}</p>
               <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-500">
-                内容检查已在本页自动进行。下一步复用检查结果，选择 PDF / Word / 网页版下载。
+                {t("satisfiedHint")}
               </p>
             </div>
             <button
@@ -627,18 +628,18 @@ export function ElevatePreviewPanel({
               disabled={!preview}
               className="btn btn-md btn-primary-emphasis"
             >
-              内容定稿，去导出
+              {t("finalize")}
             </button>
           </div>
           {!preview ? (
-            <p className="mt-2.5 text-xs text-ink-500">先生成一份优化稿才能进入导出。</p>
+            <p className="mt-2.5 text-xs text-ink-500">{t("needPreview")}</p>
           ) : null}
         </div>
       ) : null}
 
       {error && locale !== "zh-CN" ? (
         <p className="max-w-prose text-xs leading-relaxed text-ink-500">
-          英文稿由写作模型按英文重写（有译文会先套用）。失败不影响已生成的中文稿，顶部导出仍用上次成功预览。
+          {t("englishNote")}
         </p>
       ) : null}
       </div>

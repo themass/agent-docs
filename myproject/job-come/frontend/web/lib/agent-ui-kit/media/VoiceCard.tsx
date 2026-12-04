@@ -1,7 +1,6 @@
 "use client";
 
 import { CompactAudioPlayer } from "./CompactAudioPlayer";
-import { formatClipDuration } from "../format";
 import type { AgentAudioPlayerLabels, AgentVoiceCardLabels } from "../types";
 
 /**
@@ -40,7 +39,7 @@ export function VoiceCard({
 }) {
   const said = transcript?.trim() ?? "";
   if (!src && !said) return null;
-  const length = formatClipDuration(durationMs);
+  const length = labels.formatDuration(durationMs);
 
   if (bubble) {
     return (

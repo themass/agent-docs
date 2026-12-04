@@ -53,6 +53,7 @@ test('profile version changes invalidate the result even for the same draft ID',
 // transpiled, with its own `@/` imports resolved from the same tree. Anything else must be passed
 // in `overrides`, so a new dependency fails loudly here instead of silently changing a test.
 const WEB_ROOT = path.join(__dirname, '..');
+const nextIntl = require('./next-intl-mock.cjs');
 const loaded = new Map();
 function resolveAppFile(name) {
   const base = path.join(WEB_ROOT, name.slice(2));
@@ -70,6 +71,7 @@ function loadAppModule(file, overrides = {}) {
   }).outputText;
   new Function('exports', 'require', code)(mod.exports, (name) => {
     if (name in overrides) return overrides[name];
+    if (name === 'next-intl') return nextIntl;
     if (name === 'react' || name === 'react/jsx-runtime') return require(name);
     if (name.startsWith('@/')) {
       const target = resolveAppFile(name);

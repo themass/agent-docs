@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { Link } from "@/i18n/navigation";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconArrowRight, IconCheck, IconSpark, IconTarget } from "@/components/ui/Icon";
@@ -16,6 +17,8 @@ const UNLOCK = { interviews: 3, mocks: 5 };
 
 export default function CampaignPage() {
   const { context } = useAuth();
+  const t = useTranslations("workbench.campaign");
+  const locale = useLocale();
   const profileId = context?.active_profile_id ?? null;
   const [stats, setStats] = useState<CampaignStats | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -30,7 +33,7 @@ export default function CampaignPage() {
     setError(null);
     const timer = window.setTimeout(() => {
       if (cancelled) return;
-      setError("加载超时，请刷新重试");
+      setError(t("loadTimeout"));
       setLoadingStats(false);
     }, 12_000);
     void Promise.all([getCampaignStats(profileId), listJobs(profileId)])
@@ -44,7 +47,7 @@ export default function CampaignPage() {
       .catch((err) => {
         if (cancelled) return;
         window.clearTimeout(timer);
-        setError(userFacingApiError(err, "加载失败"));
+        setError(userFacingApiError(err, t("loadError"), locale));
         setStats(null);
         setJobs([]);
         setLoadingStats(false);
@@ -63,7 +66,7 @@ export default function CampaignPage() {
       const next = await tagCampaignJob(profileId, jobId, tag);
       setStats(next);
     } catch (err) {
-      setError(userFacingApiError(err, "标记失败"));
+      setError(userFacingApiError(err, t("tagError"), locale));
     } finally {
       setBusy(false);
     }
@@ -78,19 +81,19 @@ export default function CampaignPage() {
   return (
     <div className="space-y-section">
       <PageHeader
-        eyebrow="复盘"
-        title="战役看板"
-        description="一轮主动跳槽的节奏：先在练手岗上把答法打磨顺，再把精力压到真正想去的目标岗。"
+        eyebrow={t("eyebrow")}
+        title={t("title")}
+        description={t("description")}
       />
 
       {!profileId ? (
         <EmptyState
           icon={<IconSpark />}
-          title="先建好你的档案"
-          description="看板上的进度都挂在某一份档案上。"
+          title={t("profileTitle")}
+          description={t("profileDescription")}
           action={
             <Link href="/resume-agent" className="btn btn-md btn-primary">
-              去上传简历
+              {t("goUpload")}
               <IconArrowRight className="h-4 w-4" />
             </Link>
           }
@@ -109,18 +112,18 @@ export default function CampaignPage() {
           {error}
         </p>
       ) : !stats ? (
-        <EmptyState compact title="暂无看板数据" />
+        <EmptyState compact title={t("noData")} />
       ) : (
         <>
           <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatTile
-              label="当前阶段"
-              value={unlocked ? "目标岗" : "练手期"}
+              label={t("phaseLabel")}
+              value={unlocked ? t("phaseTarget") : t("phaseWarmup")}
               tone={unlocked ? "success" : "brand"}
-              hint={unlocked ? "可以主攻了" : "先把节奏练顺"}
+              hint={unlocked ? t("phaseTargetHint") : t("phaseWarmupHint")}
             />
             <StatTile
-              label="真面归档"
+              label={t("realInterviewsLabel")}
               value={
                 <>
                   {real}
@@ -129,7 +132,7 @@ export default function CampaignPage() {
               }
             />
             <StatTile
-              label="模拟面"
+              label={t("mockSessionsLabel")}
               value={
                 <>
                   {mocks}
@@ -137,75 +140,75 @@ export default function CampaignPage() {
                 </>
               }
             />
-            <StatTile label="题库沉淀" value={bank} hint="道已记录的题目" />
+            <StatTile label={t("bankLabel")} value={bank} hint={t("bankHint")} />
           </section>
 
           {unlocked ? (
             <p className="notice notice-success">
               <IconCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>已进入目标岗阶段。现在可以把岗位分到「练手」和「目标」两桶里分配精力。</span>
+              <span>{t("unlockedNotice")}</span>
             </p>
           ) : (
             <section className="card card-pad">
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
                 <div>
-                  <p className="text-sm font-medium text-ink-900">解锁目标岗阶段</p>
+                  <p className="text-sm font-medium text-ink-900">{t("unlockTitle")}</p>
                   <p className="mt-0.5 text-xs text-ink-500">
-                    真面归档 ≥ {UNLOCK.interviews} 且模拟面 ≥ {UNLOCK.mocks}
+                    {t("unlockCondition", { interviews: UNLOCK.interviews, mocks: UNLOCK.mocks })}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Link href="/coach-agent" className="btn btn-sm btn-primary">
-                    去模拟面
+                    {t("goMock")}
                   </Link>
                   <Link href="/interviews" className="btn btn-sm btn-secondary">
-                    归档真面
+                    {t("archiveReal")}
                   </Link>
                 </div>
               </div>
               <div className="mt-4 space-y-3">
-                <UnlockBar label="真面归档" value={real} total={UNLOCK.interviews} />
-                <UnlockBar label="模拟面" value={mocks} total={UNLOCK.mocks} />
+                <UnlockBar label={t("realInterviewsLabel")} value={real} total={UNLOCK.interviews} />
+                <UnlockBar label={t("mockSessionsLabel")} value={mocks} total={UNLOCK.mocks} />
               </div>
             </section>
           )}
 
           <section className="grid gap-4 lg:grid-cols-2">
             <JobBucket
-              title="练手岗"
-              hint="用来打磨答法，压力小、容错高"
+              title={t("warmupBucketTitle")}
+              hint={t("warmupBucketHint")}
               ids={stats.warmup_job_ids}
               jobMap={jobMap}
               busy={busy}
-              moveLabel="移到目标岗"
+              moveLabel={t("moveToTarget")}
               onMove={(id) => void onTag(id, "target")}
             />
             <JobBucket
-              title="目标岗"
-              hint="真正想去的地方，值得单独准备"
+              title={t("targetBucketTitle")}
+              hint={t("targetBucketHint")}
               accent
               ids={stats.target_job_ids}
               jobMap={jobMap}
               busy={busy}
-              moveLabel="移到练手岗"
+              moveLabel={t("moveToWarmup")}
               onMove={(id) => void onTag(id, "warmup")}
             />
           </section>
 
           <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-sm font-semibold text-ink-800">全部岗位</h2>
-              {jobs.length ? <span className="text-xs text-ink-500">{jobs.length} 个</span> : null}
+              <h2 className="text-sm font-semibold text-ink-800">{t("allJobs")}</h2>
+              {jobs.length ? <span className="text-xs text-ink-500">{t("jobCount", { count: jobs.length })}</span> : null}
             </div>
             {jobs.length === 0 ? (
               <EmptyState
                 compact
                 icon={<IconTarget />}
-                title="还没有岗位"
-                description="先去定向岗位页解析一份 JD，它就会出现在这里。"
+                title={t("noJobs")}
+                description={t("noJobsDescription")}
                 action={
                   <Link href="/jobs" className="btn btn-sm btn-primary">
-                    去添加 JD
+                    {t("addJd")}
                   </Link>
                 }
               />
@@ -229,7 +232,7 @@ export default function CampaignPage() {
                           className={`segment-item ${inWarmup ? "segment-item-active" : ""}`}
                           onClick={() => void onTag(job.id, "warmup")}
                         >
-                          练手
+                          {t("warmupSegment")}
                         </button>
                         <button
                           type="button"
@@ -237,14 +240,14 @@ export default function CampaignPage() {
                           className={`segment-item ${inTarget ? "segment-item-active" : ""}`}
                           onClick={() => void onTag(job.id, "target")}
                         >
-                          目标
+                          {t("targetSegment")}
                         </button>
                       </div>
                       <Link
                         href={`/apply-agent?job_id=${encodeURIComponent(job.id)}`}
                         className="btn btn-sm btn-ghost shrink-0"
                       >
-                        定向申请
+                        {t("applyLink")}
                         <IconArrowRight className="h-3.5 w-3.5" />
                       </Link>
                     </li>
@@ -305,6 +308,7 @@ function JobBucket({
   onMove: (id: string) => void;
   accent?: boolean;
 }) {
+  const t = useTranslations("workbench.campaign");
   return (
     <div className="card overflow-hidden">
       <div
@@ -340,7 +344,7 @@ function JobBucket({
           );
         })}
         {ids.length === 0 ? (
-          <li className="px-4 py-6 text-center text-xs text-ink-500">暂无</li>
+          <li className="px-4 py-6 text-center text-xs text-ink-500">{t("none")}</li>
         ) : null}
       </ul>
     </div>

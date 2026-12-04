@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { MembershipDialog } from "@/components/membership/MembershipDialog";
@@ -28,45 +29,14 @@ type Props = {
 
 type FormatCard = {
   id: ExportFormat;
-  label: string;
-  tagline: string;
-  detail: string;
   primary?: boolean;
 };
 
 const FORMATS: FormatCard[] = [
-  {
-    id: "pdf",
-    label: "PDF",
-    tagline: "投递首选",
-    detail: "排版固定，任何设备打开都一致。绝大多数招聘系统接受。",
-    primary: true,
-  },
-  {
-    id: "docx",
-    label: "Word",
-    tagline: "需要改动时用",
-    detail: "可继续编辑。部分猎头和内推人会要求 Word 版本。",
-  },
-  {
-    id: "html",
-    label: "网页版",
-    tagline: "在线分享",
-    detail: "单个 HTML 文件，可直接发送或挂到个人主页，手机上也好读。",
-  },
+  { id: "pdf", primary: true },
+  { id: "docx" },
+  { id: "html" },
 ];
-
-const TRACK_LABEL: Record<ResumeTrack, string> = {
-  "zh-CN": "中文简历",
-  "en-US": "英文简历",
-  "zh-en": "中英对照",
-};
-
-const LEVEL_LABEL: Record<Props["elevationLevel"], string> = {
-  conservative: "保守",
-  standard: "标准",
-  elevated: "强化",
-};
 
 type DoneFile = { format: ExportFormat; url: string };
 
@@ -84,6 +54,8 @@ export function ResumeExportStep({
   onExported,
   onBackToElevate,
 }: Props) {
+  const t = useTranslations("workbench.resume.export");
+  const intlLocale = useLocale();
   const { review, reviewBusy, reviewError, acknowledged, skipped, skipReview, setAcknowledged } = quality;
   const [busyFormat, setBusyFormat] = useState<ExportFormat | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -99,6 +71,8 @@ export function ResumeExportStep({
     if (canExport) void refreshMembership();
   }, [canExport]);
 
+  const formatLabel = (format: ExportFormat) => t(`formats.${format}.label`);
+
   async function refreshMembership() {
     try {
       setMembership(await getMembership());
@@ -110,8 +84,8 @@ export function ResumeExportStep({
   async function runExport(format: ExportFormat) {
     // The free download is a single lifetime allowance: make the user choose before it is spent.
     if (membership?.free_download_available && membership.tier !== "admin") {
-      const formatName = format === "pdf" ? "PDF" : format === "docx" ? "Word" : "网页版";
-      if (!window.confirm(`这会用掉你唯一一次免费下载机会（终身一次）。\n\n生成${formatName}并成功下载后计入；之后下载需要开通会员。\n\n确定现在下载吗？`)) {
+      const formatName = formatLabel(format);
+      if (!window.confirm(t("confirmFreeDownload", { format: formatName }))) {
         return;
       }
     }
@@ -130,17 +104,17 @@ export function ResumeExportStep({
           ...prev.filter((f) => f.format !== format),
         ]);
         onExported?.();
-        setDownloadNotice(`${format === "pdf" ? "PDF" : format === "docx" ? "Word" : "网页版"}已生成，文件在下方可以下载。`);
+        setDownloadNotice(t("generatedNotice", { format: formatLabel(format) }));
         void refreshMembership();
       } else {
-        setExportError(job.error_message ?? `导出未完成（状态：${job.status}）`);
+        setExportError(job.error_message ?? t("exportIncomplete", { status: job.status }));
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === "download_quota_exhausted") {
         setQuotaDialogOpen(true);
         void refreshMembership();
       } else {
-        setExportError(userFacingExportError(err));
+        setExportError(userFacingExportError(err, intlLocale));
       }
     } finally {
       setBusyFormat(null);
@@ -150,9 +124,9 @@ export function ResumeExportStep({
   if (!canExport) {
     return (
       <div className="card bg-sheen px-6 py-12 text-center">
-        <p className="text-base font-semibold text-ink-900">登录后可导出简历</p>
+        <p className="text-base font-semibold text-ink-900">{t("loginTitle")}</p>
         <p className="mx-auto mt-1.5 max-w-prose text-sm leading-relaxed text-ink-500">
-          导出需要账号，以便保存你的简历版本和下载记录。
+          {t("loginBody")}
         </p>
       </div>
     );
@@ -161,12 +135,12 @@ export function ResumeExportStep({
   if (!draftId) {
     return (
       <div className="card bg-sheen px-6 py-12 text-center">
-        <p className="text-base font-semibold text-ink-900">还没有可导出的简历</p>
+        <p className="text-base font-semibold text-ink-900">{t("noDraftTitle")}</p>
         <p className="mx-auto mt-1.5 max-w-prose text-sm leading-relaxed text-ink-500">
-          请先回到「优化预览」生成一份优化稿。
+          {t("noDraftBody")}
         </p>
         <button type="button" onClick={onBackToElevate} className="btn btn-md btn-primary mt-5">
-          返回优化预览
+          {t("backToElevate")}
         </button>
       </div>
     );
@@ -192,33 +166,39 @@ export function ResumeExportStep({
   const settled = !reviewBusy || review != null || reviewError != null || skipped;
   const downloadable = settled && !needsAck;
 
+  const reviewSummary = reviewBusy
+    ? t("reviewRunning")
+    : clean
+      ? t("reviewClean")
+      : unavailable || skipped
+        ? t("reviewIncomplete")
+        : errors.length
+          ? t("reviewPending", { count: errors.length })
+          : t("reviewNotRun");
+
   return (
     <div className="space-y-3">
       {/* What exactly is about to leave the building. */}
       <section className="card card-pad">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold text-ink-900">即将导出</h2>
+            <h2 className="text-sm font-semibold text-ink-900">{t("upcoming")}</h2>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="badge badge-neutral">{TRACK_LABEL[locale]}</span>
-              <span className="badge badge-brand">{LEVEL_LABEL[elevationLevel]}档优化稿</span>
+              <span className="badge badge-neutral">{t(`tracks.${locale}`)}</span>
+              <span className="badge badge-brand">
+                {t("levelBadge", { level: t(`levels.${elevationLevel}`) })}
+              </span>
             </div>
           </div>
           <button type="button" onClick={onBackToElevate} className="btn btn-sm btn-secondary">
-            修改内容
+            {t("editContent")}
           </button>
         </div>
       </section>
 
       <section className="card card-pad" aria-live="polite">
-        <h2 className="text-sm font-semibold text-ink-900">优化页内容检查结果</h2>
-        <p className="mt-2 text-xs leading-relaxed text-ink-600">
-          {reviewBusy ? "优化页启动的检查仍在进行，无需重复检查。" :
-            clean ? "已完成内容检查，直接选择格式下载。" :
-            unavailable || skipped ? "内容检查未完成，不代表检查通过；仍可下载。" :
-            errors.length ? `有 ${errors.length} 处内容待确认，可查看下面的问题后继续下载。` :
-            "尚未完成内容检查，可返回优化页查看或直接下载。"}
-        </p>
+        <h2 className="text-sm font-semibold text-ink-900">{t("reviewTitle")}</h2>
+        <p className="mt-2 text-xs leading-relaxed text-ink-600">{reviewSummary}</p>
         {reviewBusy && !review ? (
           <ExportReviewProgress
             progress={quality.reviewProgress}
@@ -239,9 +219,9 @@ export function ResumeExportStep({
           </ul>
         ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={onBackToElevate} className="btn btn-sm btn-secondary">查看优化与检查详情</button>
-          {reviewBusy ? <button type="button" onClick={skipReview} className="btn btn-sm btn-ghost">停止等待，直接下载</button> : null}
-          {needsAck ? <button type="button" onClick={() => setAcknowledged(true)} className="btn btn-sm btn-ghost">我已了解，继续下载</button> : null}
+          <button type="button" onClick={onBackToElevate} className="btn btn-sm btn-secondary">{t("viewDetails")}</button>
+          {reviewBusy ? <button type="button" onClick={skipReview} className="btn btn-sm btn-ghost">{t("stopWaiting")}</button> : null}
+          {needsAck ? <button type="button" onClick={() => setAcknowledged(true)} className="btn btn-sm btn-ghost">{t("ackDownload")}</button> : null}
         </div>
       </section>
 
@@ -252,13 +232,13 @@ export function ResumeExportStep({
       ) : null}
       <section className={`card card-pad transition ${downloadable ? "" : "opacity-60"}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink-900">选择格式下载</h2>
+          <h2 className="text-sm font-semibold text-ink-900">{t("chooseFormat")}</h2>
           {needsAck ? (
-            <span className="badge badge-warn">先看一下上面的 {errors.length} 处问题</span>
+            <span className="badge badge-warn">{t("ackHint", { count: errors.length })}</span>
           ) : !settled ? (
-            <span className="badge badge-neutral">质检进行中，可跳过等待</span>
+            <span className="badge badge-neutral">{t("reviewInProgress")}</span>
           ) : (
-            <span className="text-xs text-ink-500">三种格式内容完全一致</span>
+            <span className="text-xs text-ink-500">{t("formatsSame")}</span>
           )}
         </div>
 
@@ -278,15 +258,15 @@ export function ResumeExportStep({
                 }`}
               >
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-base font-semibold text-ink-900">{fmt.label}</span>
-                  <span className="label-meta">{fmt.tagline}</span>
+                  <span className="text-base font-semibold text-ink-900">{t(`formats.${fmt.id}.label`)}</span>
+                  <span className="label-meta">{t(`formats.${fmt.id}.tagline`)}</span>
                 </div>
                 <p className="mt-1.5 min-h-[3rem] text-xs leading-relaxed text-ink-600">
-                  {fmt.detail}
+                  {t(`formats.${fmt.id}.detail`)}
                 </p>
                 {done ? (
                   <a href={done.url} className="btn btn-sm btn-success mt-2.5">
-                    下载 {fmt.label}
+                    {t("download", { format: t(`formats.${fmt.id}.label`) })}
                     <span aria-hidden>↓</span>
                   </a>
                 ) : (
@@ -302,10 +282,10 @@ export function ResumeExportStep({
                           <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="3" />
                           <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
                         </svg>
-                        生成中…
+                        {t("generating")}
                       </>
                     ) : (
-                      `生成 ${fmt.label}`
+                      t("generate", { format: t(`formats.${fmt.id}.label`) })
                     )}
                   </button>
                 )}
@@ -327,7 +307,7 @@ export function ResumeExportStep({
 
         {files.length > 0 ? (
           <p className="mt-3.5 text-xs text-ink-500">
-            已生成 {files.length} 个文件。重新优化内容后需要再次导出才会更新。
+            {t("filesDone", { count: files.length })}
           </p>
         ) : null}
       </section>
@@ -349,27 +329,29 @@ function DownloadQuotaNotice({
   membership: Membership;
   onUpgrade: () => void;
 }) {
+  const t = useTranslations("workbench.resume.export");
+  const locale = useLocale();
   if (membership.tier === "admin") return null;
   if (membership.tier === "vip") {
     return (
       <p className="text-xs text-ink-600">
-        会员有效期至 {formatDateTime(membership.vip_expires_at)}，下载不限次数。
+        {t("vipExpiry", { date: formatDateTime(membership.vip_expires_at, locale) })}
       </p>
     );
   }
   if (membership.free_download_available) {
     return (
       <div className="notice notice-info mb-3 text-sm" role="status">
-        <p className="font-semibold">你有 1 次免费下载机会（终身一次）</p>
-        <p className="mt-1 text-xs">下载成功后计入，之后需要开通会员才能继续下载。开通会员后不限次数。</p>
+        <p className="font-semibold">{t("freeTitle")}</p>
+        <p className="mt-1 text-xs">{t("freeBody")}</p>
       </div>
     );
   }
   return (
     <div className="notice notice-warn flex flex-wrap items-center justify-between gap-2 text-xs" role="status">
-      <span>免费下载次数已用完。开通会员后可以不限次数下载。</span>
+      <span>{t("exhausted")}</span>
       <button type="button" onClick={onUpgrade} className="btn btn-sm btn-primary">
-        开通会员
+        {t("upgrade")}
       </button>
     </div>
   );

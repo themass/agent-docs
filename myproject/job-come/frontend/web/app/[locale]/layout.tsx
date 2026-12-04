@@ -34,7 +34,7 @@ export async function generateMetadata({
       template: brand.documentTitleTemplate,
     },
     description: brand.description,
-    keywords: [...SITE_KEYWORDS_ZH, ...SITE_KEYWORDS_EN],
+    keywords: locale === "en" ? [...SITE_KEYWORDS_EN] : [...SITE_KEYWORDS_ZH],
     applicationName: brand.productName,
     alternates: {
       canonical: url,
@@ -92,7 +92,7 @@ export default async function LocaleLayout({
       <body className="flex h-full min-h-screen flex-col bg-surface-sunken font-sans antialiased">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(rootJsonLd()) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(rootJsonLd(locale)) }}
         />
         <AnalyticsScript />
         <NextIntlClientProvider>

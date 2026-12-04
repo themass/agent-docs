@@ -1,7 +1,8 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { AgentMark } from "@/components/agent/AgentMark";
-import { ZHOUKA_NAME } from "@/lib/brand";
 
 type Props = {
   onExpand: () => void;
@@ -23,6 +24,8 @@ type Props = {
  * This component only draws the closed state.
  */
 export function AgentRailHandle({ onExpand, busy = false, unread = 0, hint = true }: Props) {
+  const t = useTranslations("workbench.agent.rail");
+  const productName = useTranslations("common")("productName");
   // The cue is for first-time discovery. Once there is something to come back to -- a
   // run in flight or a reply waiting -- the state itself is the reason to click, and an
   // idle animation next to it would compete with the badge that carries real news.
@@ -32,13 +35,13 @@ export function AgentRailHandle({ onExpand, busy = false, unread = 0, hint = tru
     <button
       type="button"
       onClick={onExpand}
-      title={`展开${ZHOUKA_NAME}`}
+      title={t("expand", { name: productName })}
       aria-label={
         busy
-          ? `展开${ZHOUKA_NAME}（正在处理）`
+          ? t("expandBusy", { name: productName })
           : unread > 0
-            ? `展开${ZHOUKA_NAME}（${unread} 条新回复）`
-            : `展开${ZHOUKA_NAME}，让它帮你改这份简历`
+            ? t("expandUnread", { name: productName, count: unread })
+            : t("expandHint", { name: productName })
       }
       className="agent-rail-collapsed group flex h-full flex-col items-center gap-3 border-l border-surface-border bg-surface py-3 transition hover:bg-brand-50/60 focus-visible:bg-brand-50/60 focus-visible:outline-none"
     >
@@ -64,7 +67,7 @@ export function AgentRailHandle({ onExpand, busy = false, unread = 0, hint = tru
           busy || unread > 0 ? "text-brand-700" : "text-ink-500 group-hover:text-brand-700"
         }`}
       >
-        {busy ? "正在处理…" : unread > 0 ? "有新回复" : `点这里让${ZHOUKA_NAME}帮你改`}
+        {busy ? t("processing") : unread > 0 ? t("hasNewReply") : t("hint", { name: productName })}
       </span>
 
       {/* Affordance, not decoration: a chevron is what tells the user this opens. */}

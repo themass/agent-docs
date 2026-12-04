@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { userFacingApiError } from "@/lib/api/user-error";
 
 import { useState } from "react";
@@ -12,6 +13,7 @@ type Props = {
 };
 
 export function ReopenProfileButton({ profile, onReopened }: Props) {
+  const t = useTranslations("workbench.profile.reopen");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,18 +31,18 @@ export function ReopenProfileButton({ profile, onReopened }: Props) {
             const next = await reopenProfile(profile.id);
             onReopened(next);
           } catch (err) {
-            setError(userFacingApiError(err, "退回失败"));
+            setError(userFacingApiError(err, t("failed")));
           } finally {
             setBusy(false);
           }
         }}
         className="btn btn-sm btn-secondary shrink-0"
-        title="退回后可继续编辑档案"
+        title={t("title")}
       >
-        {busy ? "处理中…" : (
+        {busy ? t("working") : (
           <>
-            <span className="sm:hidden">退回</span>
-            <span className="hidden sm:inline">退回修改</span>
+            <span className="sm:hidden">{t("buttonShort")}</span>
+            <span className="hidden sm:inline">{t("buttonLong")}</span>
           </>
         )}
       </button>

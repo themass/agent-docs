@@ -33,6 +33,9 @@ type Props = {
   dragHint: string;
   cancelLabel: string;
   finishLabel: string;
+  dialogAria: string;
+  dragTitle: string;
+  listeningLabel: string;
 };
 
 export function VoiceCaptureOrb({
@@ -45,6 +48,9 @@ export function VoiceCaptureOrb({
   dragHint,
   cancelLabel,
   finishLabel,
+  dialogAria,
+  dragTitle,
+  listeningLabel,
 }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ originX: number; originY: number; startX: number; startY: number } | null>(null);
@@ -116,7 +122,7 @@ export function VoiceCaptureOrb({
         style={{ left: offset.x, top: offset.y }}
         role="dialog"
         aria-modal="true"
-        aria-label="语音输入"
+        aria-label={dialogAria}
       >
         <div
           className="flex w-full cursor-grab touch-none items-center justify-center py-0.5 active:cursor-grabbing"
@@ -124,7 +130,7 @@ export function VoiceCaptureOrb({
           onPointerMove={onDragMove}
           onPointerUp={onDragEnd}
           onPointerCancel={onDragEnd}
-          title="拖动面板"
+          title={dragTitle}
         >
           <svg className="size-4 text-ink-400/70" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
             <circle cx="5" cy="7" r="1.5" />
@@ -141,7 +147,7 @@ export function VoiceCaptureOrb({
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-400 opacity-60" />
             <span className="relative inline-flex size-2 rounded-full bg-brand-500" />
           </span>
-          <span className="text-xs font-medium tracking-wide text-brand-700">正在聆听</span>
+          <span className="text-xs font-medium tracking-wide text-brand-700">{listeningLabel}</span>
         </div>
 
         <div className="relative flex h-[200px] w-full items-center justify-center overflow-visible">

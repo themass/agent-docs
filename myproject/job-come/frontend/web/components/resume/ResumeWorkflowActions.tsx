@@ -1,12 +1,12 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { userFacingApiError } from "@/lib/api/user-error";
 
 import { useState } from "react";
 
 import { confirmProfile, getProfile, type Profile } from "@/lib/api/profile";
 import type { ElevationLevel } from "@/components/resume/ElevatePreviewPanel";
-import { LEVEL_GUIDE } from "@/lib/elevation-techniques";
 import { isProfileParseBlocking } from "@/lib/profile-parse";
 import type { StudioStep } from "@/lib/resume-workflow";
 
@@ -47,6 +47,7 @@ export function ResumeWorkflowActions({
   level,
   onLevelChange,
 }: Props) {
+  const t = useTranslations("workbench.resume.actions");
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
@@ -58,7 +59,7 @@ export function ResumeWorkflowActions({
     setConfirmError(null);
     try {
       if (beforeContinue && !(await beforeContinue())) {
-        setConfirmError("修改尚未保存，请先处理保存提示。未确认档案。");
+        setConfirmError(t("saveFirst"));
         return;
       }
       await confirmProfile(profile.id);
@@ -66,7 +67,7 @@ export function ResumeWorkflowActions({
       onProfileChange(next);
       onStepChange("elevate");
     } catch (err) {
-      setConfirmError(userFacingApiError(err, "确认失败"));
+      setConfirmError(userFacingApiError(err, t("confirmFailed")));
     } finally {
       setConfirmBusy(false);
     }
@@ -84,7 +85,7 @@ export function ResumeWorkflowActions({
           disabled={confirmBusy}
           className="btn btn-sm btn-primary"
         >
-          {confirmBusy ? "确认中…" : "确认档案"}
+          {confirmBusy ? t("confirming") : t("confirmProfile")}
         </button>
       </div>
     );
@@ -96,7 +97,7 @@ export function ResumeWorkflowActions({
     return (
       <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
         {level && onLevelChange ? (
-          <div className="segment shrink-0" title="优化强度：决定措辞离原文多远">
+          <div className="segment shrink-0" title={t("levelTitle")}>
             {LEVELS.map((id) => {
               const active = level === id;
               return (
@@ -106,9 +107,9 @@ export function ResumeWorkflowActions({
                   onClick={() => onLevelChange(id)}
                   aria-pressed={active}
                   className={`segment-item ${active ? "segment-item-active" : ""}`}
-                  title={LEVEL_GUIDE[id].summary}
+                  title={t(`levels.${id}.summary`)}
                 >
-                  {LEVEL_GUIDE[id].label}
+                  {t(`levels.${id}.label`)}
                 </button>
               );
             })}
@@ -120,17 +121,17 @@ export function ResumeWorkflowActions({
           disabled={elevateBusy}
           className="btn btn-sm btn-secondary"
         >
-          {elevateBusy ? "生成中…" : hasElevatePreview ? "重新生成" : "生成预览"}
+          {elevateBusy ? t("generating") : hasElevatePreview ? t("regenerate") : t("generatePreview")}
         </button>
         <button
           type="button"
           onClick={() => onStepChange("export")}
           disabled={!hasElevatePreview || elevateBusy}
           className="btn btn-sm btn-primary shrink-0"
-          title={hasElevatePreview ? undefined : "先生成一份优化稿"}
+          title={hasElevatePreview ? undefined : t("generateFirst")}
         >
-          <span className="sm:hidden">导出</span>
-          <span className="hidden sm:inline">下一步：导出</span>
+          <span className="sm:hidden">{t("exportShort")}</span>
+          <span className="hidden sm:inline">{t("nextExport")}</span>
         </button>
       </div>
     );
@@ -146,7 +147,7 @@ export function ResumeWorkflowActions({
           onClick={async () => { if (!beforeContinue || await beforeContinue()) onStepChange("elevate"); }}
           className="btn btn-sm btn-secondary"
         >
-          返回修改内容
+          {t("backToContent")}
         </button>
       </div>
     );
@@ -159,7 +160,7 @@ export function ResumeWorkflowActions({
         onClick={async () => { if (!beforeContinue || await beforeContinue()) onStepChange("elevate"); }}
         className="btn btn-sm btn-primary"
       >
-        进入优化预览
+        {t("enterPreview")}
       </button>
     );
   }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
+
 import { sessionListTitle } from "@/lib/agent-session-display";
 import type { AgentSessionListItem } from "@/lib/api/agent";
 import { Select } from "@/components/ui/Select";
@@ -12,6 +14,8 @@ type Props = {
 };
 
 export function AgentSessionPicker({ sessions, activeId, onSelect, onNew }: Props) {
+  const t = useTranslations("workbench.agent.sessionPicker");
+  const locale = useLocale();
   if (sessions.length === 0) {
     return (
       <button
@@ -19,7 +23,7 @@ export function AgentSessionPicker({ sessions, activeId, onSelect, onNew }: Prop
         onClick={onNew}
         className="btn btn-sm btn-ghost text-micro"
       >
-        新会话
+        {t("newSession")}
       </button>
     );
   }
@@ -35,15 +39,15 @@ export function AgentSessionPicker({ sessions, activeId, onSelect, onNew }: Prop
           if (v) onSelect(v);
         }}
       >
-        <option value="" disabled>历史会话</option>
+        <option value="" disabled>{t("historySessions")}</option>
         {sessions.map((s) => (
           <option key={s.id} value={s.id}>
-            {sessionListTitle(s)}
+            {sessionListTitle(s, locale)}
           </option>
         ))}
       </Select>
       <button type="button" onClick={onNew} className="btn btn-sm btn-ghost shrink-0 text-micro">
-        新建
+        {t("new")}
       </button>
     </div>
   );

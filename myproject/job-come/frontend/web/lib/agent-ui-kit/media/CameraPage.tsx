@@ -156,7 +156,7 @@ export function CameraPage({
       // reporting a fake failure over whatever the newer call is doing.
       if (token !== startTokenRef.current) return;
       setPhase("blocked");
-      setError(mediaErrorMessage(err));
+      setError(mediaErrorMessage(err, labels));
       setReady(false);
     } finally {
       if (token === startTokenRef.current) setBusy(false);
@@ -199,8 +199,8 @@ export function CameraPage({
       setShot(dataUrl);
       setPhase("review");
       release();
-    } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : labels.captureFailed);
+    } catch {
+      setError(labels.captureFailed);
     }
   }
 

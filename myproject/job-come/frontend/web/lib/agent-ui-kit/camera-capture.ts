@@ -4,17 +4,19 @@ export function hasGetUserMedia(): boolean {
   return typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
 }
 
-export function mediaErrorMessage(err: unknown): string {
+import type { AgentCameraLabels } from "./types";
+
+export function mediaErrorMessage(err: unknown, labels?: AgentCameraLabels): string {
   const name =
     err && typeof err === "object" && "name" in err ? String((err as { name: string }).name) : "";
   if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-    return "没有摄像头权限，请在浏览器站点设置中允许摄像头。";
+    return labels?.permissionDenied ?? "没有摄像头权限，请在浏览器站点设置中允许摄像头。";
   }
-  if (name === "NotFoundError" || name === "DevicesNotFoundError") return "没有找到摄像头";
-  if (name === "NotReadableError" || name === "TrackStartError") return "摄像头被其他程序占用";
-  if (name === "OverconstrainedError") return "这台摄像头不支持当前设置";
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") return labels?.notFound ?? "没有找到摄像头";
+  if (name === "NotReadableError" || name === "TrackStartError") return labels?.inUse ?? "摄像头被其他程序占用";
+  if (name === "OverconstrainedError") return labels?.unsupportedSettings ?? "这台摄像头不支持当前设置";
   if (err instanceof Error && err.message) return err.message;
-  return "无法打开摄像头";
+  return labels?.blockedFallback ?? "无法打开摄像头";
 }
 
 export function shouldMirrorPreview(facing: CameraFacing): boolean {

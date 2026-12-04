@@ -211,12 +211,14 @@ export const PHOTO_FILE_ACCEPT = ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,ima
 /** Generous: this is the *source* file, pre-crop, straight off a phone camera. */
 export const MAX_SOURCE_PHOTO_BYTES = 20 * 1024 * 1024;
 
-export function photoFileError(file: File): string | null {
+type Translator = (key: string) => string;
+
+export function photoFileError(file: File, t?: Translator): string | null {
   if (!ACCEPTED_PHOTO_TYPES.includes(file.type as (typeof ACCEPTED_PHOTO_TYPES)[number])) {
-    return "只支持 JPG、PNG 和 WebP 格式的照片。";
+    return t ? t("fileTypeError") : "只支持 JPG、PNG 和 WebP 格式的照片。";
   }
   if (file.size > MAX_SOURCE_PHOTO_BYTES) {
-    return "照片太大了，请先压缩后再上传（上限 20MB）。";
+    return t ? t("fileSizeError") : "照片太大了，请先压缩后再上传（上限 20MB）。";
   }
   return null;
 }

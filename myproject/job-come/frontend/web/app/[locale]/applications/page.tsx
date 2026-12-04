@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { Link } from "@/i18n/navigation";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconArrowRight, IconInbox, IconSpark } from "@/components/ui/Icon";
@@ -20,20 +21,14 @@ import { useAuth } from "@/lib/auth/AuthProvider";
  * Column accent is a 2px top rule rather than a filled header: six filled
  * headers side by side turn the board into a colour chart and drown the cards.
  */
-const COLUMNS: { id: ApplicationStatus; label: string; accent: string }[] = [
-  { id: "evaluated", label: "已评估", accent: "bg-ink-300" },
-  { id: "skipped", label: "不投", accent: "bg-ink-200" },
-  { id: "applied", label: "已投", accent: "bg-brand-400" },
-  { id: "interviewing", label: "面试中", accent: "bg-brand-600" },
-  { id: "rejected", label: "未通过", accent: "bg-danger-200" },
-  { id: "offer", label: "Offer", accent: "bg-success-600" },
+const COLUMNS: { id: ApplicationStatus; labelKey: string; accent: string }[] = [
+  { id: "evaluated", labelKey: "evaluated", accent: "bg-ink-300" },
+  { id: "skipped", labelKey: "skipped", accent: "bg-ink-200" },
+  { id: "applied", labelKey: "applied", accent: "bg-brand-400" },
+  { id: "interviewing", labelKey: "interviewing", accent: "bg-brand-600" },
+  { id: "rejected", labelKey: "rejected", accent: "bg-danger-200" },
+  { id: "offer", labelKey: "offer", accent: "bg-success-600" },
 ];
-
-const REC_LABEL: Record<string, string> = {
-  go: "建议主攻",
-  caution: "适合练手",
-  no: "匹配偏低",
-};
 
 const REC_BADGE: Record<string, string> = {
   go: "badge badge-success",
@@ -43,6 +38,8 @@ const REC_BADGE: Record<string, string> = {
 
 export default function ApplicationsPage() {
   const { context } = useAuth();
+  const t = useTranslations("workbench.applications");
+  const locale = useLocale();
   const profileId = context?.active_profile_id;
   const [rows, setRows] = useState<ApplicationRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +49,7 @@ export default function ApplicationsPage() {
     if (!profileId || context?.actor !== "user") return;
     void listApplications(profileId)
       .then(setRows)
-      .catch((err) => setError(userFacingApiError(err, "加载失败")));
+      .catch((err) => setError(userFacingApiError(err, t("loadError"), locale)));
   }, [profileId, context?.actor]);
 
   async function onPatch(row: ApplicationRow, patch: Parameters<typeof patchApplication>[2]) {
@@ -63,7 +60,7 @@ export default function ApplicationsPage() {
       const next = await patchApplication(profileId, row.id, patch);
       setRows((prev) => prev.map((r) => (r.id === next.id ? next : r)));
     } catch (err) {
-      setError(userFacingApiError(err, "更新失败"));
+      setError(userFacingApiError(err, t("updateError"), locale));
     } finally {
       setBusyId(null);
     }
@@ -72,12 +69,12 @@ export default function ApplicationsPage() {
   return (
     <div className="space-y-section">
       <PageHeader
-        eyebrow="行动"
-        title="投递看板"
-        description="评估过的岗位都会落在这里。状态由你自己标记，系统不会代投，也不会替你外发任何材料。"
+        eyebrow={t("eyebrow")}
+        title={t("title")}
+        description={t("description")}
         actions={
           rows.length ? (
-            <span className="badge badge-neutral tabular-nums">{rows.length} 个机会</span>
+            <span className="badge badge-neutral tabular-nums">{t("opportunityCount", { count: rows.length })}</span>
           ) : null
         }
       />
@@ -85,11 +82,10 @@ export default function ApplicationsPage() {
       {context?.actor !== "user" ? (
         <EmptyState
           icon={<IconSpark />}
-          title="登录后查看你的漏斗"
-          description="投递状态属于你的个人数据，需要登录才能读写。"
+          title={t("loginTitle")}
+          description={t("loginDescription")}
           action={
-            <Link href="/auth/login" className="btn btn-md btn-primary">
-              去登录
+            <Link href="/auth/login" className="btn btn-md btn-primary">{t("goLogin")}
               <IconArrowRight className="h-4 w-4" />
             </Link>
           }
@@ -97,10 +93,9 @@ export default function ApplicationsPage() {
       ) : !profileId ? (
         <EmptyState
           icon={<IconSpark />}
-          title="先建好你的档案"
+          title={t("profileTitle")}
           action={
-            <Link href="/resume-agent" className="btn btn-md btn-primary">
-              去上传简历
+            <Link href="/resume-agent" className="btn btn-md btn-primary">{t("goUpload")}
             </Link>
           }
         />
@@ -115,11 +110,10 @@ export default function ApplicationsPage() {
           {rows.length === 0 ? (
             <EmptyState
               icon={<IconInbox />}
-              title="漏斗还是空的"
-              description="去定向岗位页粘贴一份 JD 并计算匹配，它就会出现在「已评估」这一列。"
+              title={t("emptyTitle")}
+              description={t("emptyDescription")}
               action={
-                <Link href="/jobs" className="btn btn-md btn-primary">
-                  添加第一个岗位
+                <Link href="/jobs" className="btn btn-md btn-primary">{t("addFirstJob")}
                   <IconArrowRight className="h-4 w-4" />
                 </Link>
               }
@@ -138,7 +132,7 @@ export default function ApplicationsPage() {
                   >
                     <span className={`h-0.5 w-full shrink-0 ${col.accent}`} aria-hidden />
                     <h2 className="flex shrink-0 items-center justify-between gap-2 px-3 py-2.5 text-sm font-semibold text-ink-800">
-                      {col.label}
+                      {t(`columns.${col.labelKey}`)}
                       <span className="badge badge-neutral tabular-nums">{items.length}</span>
                     </h2>
                     {/* Stacked, the column is the page: no second scrollbar. From sm
@@ -154,8 +148,7 @@ export default function ApplicationsPage() {
                         />
                       ))}
                       {items.length === 0 ? (
-                        <li className="rounded-lg border border-dashed border-surface-border py-5 text-center text-micro text-ink-500">
-                          空
+                        <li className="rounded-lg border border-dashed border-surface-border py-5 text-center text-micro text-ink-500">{t("columnEmpty")}
                         </li>
                       ) : null}
                     </ul>
@@ -181,6 +174,7 @@ function ApplicationCard({
   onStatus: (status: ApplicationStatus) => void;
   onFollowUp: (value: string) => void;
 }) {
+  const t = useTranslations("workbench.applications");
   const rec = row.fit_recommendation;
   return (
     <li
@@ -193,16 +187,16 @@ function ApplicationCard({
         {row.fit_score != null ? (
           <span className="badge badge-neutral tabular-nums">{row.fit_score}</span>
         ) : (
-          <span className="badge badge-neutral">未打分</span>
+          <span className="badge badge-neutral">{t("unscored")}</span>
         )}
         {rec ? (
-          <span className={REC_BADGE[rec] ?? "badge badge-neutral"}>{REC_LABEL[rec] ?? rec}</span>
+          <span className={REC_BADGE[rec] ?? "badge badge-neutral"}>{t(`recommendation.${rec}`)}</span>
         ) : null}
       </p>
 
       <div className="mt-2.5 space-y-1.5">
         <label className="block">
-          <span className="label-meta">状态</span>
+          <span className="label-meta">{t("statusLabel")}</span>
           <Select
             className="mt-1 w-full"
             selectClassName="px-2 py-1 text-xs"
@@ -212,13 +206,13 @@ function ApplicationCard({
           >
             {COLUMNS.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.label}
+                {t(`columns.${c.labelKey}`)}
               </option>
             ))}
           </Select>
         </label>
         <label className="block">
-          <span className="label-meta">跟进日</span>
+          <span className="label-meta">{t("followUpLabel")}</span>
           <input
             type="date"
             className="field mt-1 px-2 py-1 text-xs"
@@ -233,14 +227,12 @@ function ApplicationCard({
         <Link
           href={`/resume-agent?job_id=${encodeURIComponent(row.job_id)}`}
           className="text-xs font-medium text-brand-700 hover:text-brand-800"
-        >
-          按该岗位优化简历
+        >{t("optimizeResume")}
         </Link>
         <Link
           href={`/coach-agent?job_id=${encodeURIComponent(row.job_id)}`}
           className="text-xs font-medium text-brand-700 hover:text-brand-800"
-        >
-          针对该岗模拟面
+        >{t("mockInterview")}
         </Link>
       </div>
     </li>

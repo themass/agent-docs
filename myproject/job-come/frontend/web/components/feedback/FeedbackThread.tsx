@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
+
 import { AgentAvatarMark } from "@/lib/agent-ui-kit";
 import { UserMark } from "@/components/agent/UserMark";
 import type { FeedbackMessageItem, FeedbackMessageRole } from "@/lib/api/feedback";
@@ -23,8 +25,9 @@ export function FeedbackThread({
   /** First-character label for the user-role mark; admin viewers pass the submitter's name. */
   userLabel?: string | null;
 }) {
+  const t = useTranslations("workbench.feedback");
   if (messages.length === 0) {
-    return <p className="text-sm text-ink-500">暂无消息。</p>;
+    return <p className="text-sm text-ink-500">{t("threadEmpty")}</p>;
   }
 
   return (
@@ -45,11 +48,13 @@ function FeedbackMessageRow({
   viewerRole: FeedbackMessageRole;
   userLabel?: string | null;
 }) {
+  const t = useTranslations("workbench.feedback");
+  const locale = useLocale();
   const isMine = message.role === viewerRole;
   return (
     <li className={`flex items-start gap-2 ${isMine ? "flex-row-reverse" : ""}`}>
       {message.role === "admin" ? (
-        <AgentAvatarMark label="客服" size={28} className="shrink-0" />
+        <AgentAvatarMark label={t("supportName")} size={28} className="shrink-0" />
       ) : (
         <UserMark label={userLabel} size={28} className="shrink-0" />
       )}
@@ -64,7 +69,7 @@ function FeedbackMessageRow({
           {message.body}
         </div>
         <p className="px-1 text-micro text-ink-400">
-          {message.role === "admin" ? "客服" : "我"} · {formatDateTime(message.created_at)}
+          {message.role === "admin" ? t("supportName") : t("meName")} · {formatDateTime(message.created_at, locale)}
         </p>
       </div>
     </li>

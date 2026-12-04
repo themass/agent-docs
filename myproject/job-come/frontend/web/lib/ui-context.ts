@@ -23,8 +23,15 @@ export type AgentUiContext = {
   intent?: "archive" | null;
 };
 
-export function experienceLabel(company: string, title: string): string {
-  return [company.trim() || "公司待补充", title.trim() || "职位待补充"].join(" · ");
+export function experienceLabel(
+  company: string,
+  title: string,
+  t?: (key: string) => string,
+): string {
+  return [
+    company.trim() || (t ? t("utils.companyPending") : "公司待补充"),
+    title.trim() || (t ? t("utils.titlePending") : "职位待补充"),
+  ].join(" · ");
 }
 
 export function formatUiFocusChip(ctx: AgentUiContext | null): string | null {

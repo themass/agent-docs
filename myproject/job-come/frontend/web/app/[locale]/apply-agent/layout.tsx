@@ -1,23 +1,41 @@
-import { AgentFrame } from "@/components/agents/AgentFrame";
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Metadata } from "next";
 
+import { AgentFrame } from "@/components/agents/AgentFrame";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
 import { pageMetadata } from "@/lib/seo/site";
 
-const SEO = {
-  title: "定向申请",
-  description:
-    "按目标岗位整理 JD、匹配档案并生成定向申请材料，舟卡协助润色求职信与要点，提高投递针对性。",
-  path: "/apply-agent",
-  keywords: ["定向申请", "求职信", "岗位申请", "简历定向", "JD", "舟卡"],
-};
+const PATH = "/apply-agent";
 
-export const metadata: Metadata = pageMetadata(SEO);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "workbench.apply" });
+  return pageMetadata({
+    title: t("seoTitle"),
+    description: t("seoDescription"),
+    path: PATH,
+    locale,
+    keywords: t.raw("seoKeywords") as string[],
+  });
+}
 
-export default function ApplyAgentLayout({ children }: { children: React.ReactNode }) {
+export default async function ApplyAgentLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations({ locale, namespace: "workbench.apply" });
   return (
     <>
-      <PageJsonLd path={SEO.path} name={SEO.title} description={SEO.description} />
+      <PageJsonLd path={PATH} name={t("seoTitle")} description={t("seoDescription")} />
       <AgentFrame agentId="apply">{children}</AgentFrame>
     </>
   );

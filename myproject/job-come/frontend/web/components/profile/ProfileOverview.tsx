@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import type { ProfileDraftController } from "@/lib/hooks/useProfileDraft";
 import { ProfileDocumentEditor } from "./ProfileDocumentEditor";
 import type { Profile, ProfileEducation, ProfileExperience, ProfilePayload } from "@/lib/api/profile";
@@ -11,7 +13,6 @@ import {
   parseStatusLabel,
 } from "@/lib/profile-utils";
 import { ProfilePhotoField } from "@/components/resume/ProfilePhotoField";
-import { ZHOUKA_NAME } from "@/lib/brand";
 import { isDegradedIngest } from "@/lib/resume-workflow";
 import { experienceLabel, type AgentUiContext, type AgentUiFocus } from "@/lib/ui-context";
 
@@ -52,11 +53,14 @@ function ExperienceTimeline({
   focusPath?: string | null;
   onUiFocus?: (focus: AgentUiFocus) => void;
 }) {
+  const t = useTranslations("workbench.profile.overview");
+  const tp = useTranslations("workbench.profile");
+  const product = useTranslations("common")("productName");
   if (!items.length) {
     return (
       <div className="card-sunken px-4 py-10 text-center">
         <p className="mx-auto max-w-prose text-sm leading-relaxed text-ink-500">
-          未识别到工作经历。可补充工作经历，或让右侧{ZHOUKA_NAME}帮你整理。
+          {t("experienceEmpty", { product })}
         </p>
       </div>
     );
@@ -86,7 +90,7 @@ function ExperienceTimeline({
               onUiFocus?.({
                 path: `experiences[${idx}]`,
                 kind: "experience",
-                label: experienceLabel(exp.company, exp.title),
+                label: experienceLabel(exp.company, exp.title, tp),
               })
             }
             onKeyDown={(e) => {
@@ -95,7 +99,7 @@ function ExperienceTimeline({
                 onUiFocus?.({
                   path: `experiences[${idx}]`,
                   kind: "experience",
-                  label: experienceLabel(exp.company, exp.title),
+                  label: experienceLabel(exp.company, exp.title, tp),
                 });
               }
             }}
@@ -103,11 +107,11 @@ function ExperienceTimeline({
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h4 className="text-base font-semibold tracking-tight text-ink-900">{exp.title || "职位待补充"}</h4>
-                <p className="mt-0.5 text-sm font-medium text-brand-700">{exp.company || "公司待补充"}</p>
+                <h4 className="text-base font-semibold tracking-tight text-ink-900">{exp.title || tp("utils.titlePending")}</h4>
+                <p className="mt-0.5 text-sm font-medium text-brand-700">{exp.company || tp("utils.companyPending")}</p>
               </div>
               <time className="badge badge-neutral shrink-0 tabular-nums">
-                {formatDateRange(exp.start_date, exp.end_date)}
+                {formatDateRange(exp.start_date, exp.end_date, tp)}
               </time>
             </div>
             {exp.location ? <p className="mt-1 text-xs text-ink-500">{exp.location}</p> : null}
@@ -127,7 +131,10 @@ function ExperienceTimeline({
                         onUiFocus?.({
                           path,
                           kind: "highlight",
-                          label: `${experienceLabel(exp.company, exp.title)} · 要点 ${i + 1}`,
+                          label: t("highlightLabel", {
+                           experience: experienceLabel(exp.company, exp.title, tp),
+                           index: i + 1,
+                         }),
                           excerpt: h,
                         });
                       }}
@@ -139,7 +146,7 @@ function ExperienceTimeline({
                 })}
               </ul>
             ) : (
-              <p className="mt-2 text-sm italic text-ink-500">暂无要点描述</p>
+              <p className="mt-2 text-sm italic text-ink-500">{t("noHighlights")}</p>
             )}
             {exp.skills?.length ? (
               <div className="mt-3 flex flex-wrap gap-1.5">
@@ -169,6 +176,8 @@ function EducationList({
   focusPath?: string | null;
   onUiFocus?: (focus: AgentUiFocus) => void;
 }) {
+  const t = useTranslations("workbench.profile.overview");
+  const tp = useTranslations("workbench.profile");
   if (!items.length) return null;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -184,17 +193,17 @@ function EducationList({
             onUiFocus?.({
               path,
               kind: "education",
-              label: [edu.school, edu.degree, edu.major].filter(Boolean).join(" · ") || "教育经历",
+              label: [edu.school, edu.degree, edu.major].filter(Boolean).join(" · ") || t("educationFallback"),
             })
           }
           className={`card card-pad cursor-pointer transition hover:shadow-raised ${focusRing(focusPath === path)}`}
         >
           <p className="text-sm font-semibold text-ink-900">{edu.school}</p>
           <p className="mt-1 text-sm text-ink-600">
-            {[edu.degree, edu.major].filter(Boolean).join(" · ") || "学历信息待补充"}
+            {[edu.degree, edu.major].filter(Boolean).join(" · ") || t("degreeFallback")}
           </p>
           <p className="mt-2 text-xs text-ink-500">
-            {formatDateRange(edu.start_date, edu.end_date)}
+            {formatDateRange(edu.start_date, edu.end_date, tp)}
           </p>
         </div>
         );
@@ -212,6 +221,7 @@ function SkillsCloud({
   active?: boolean;
   onUiFocus?: (focus: AgentUiFocus) => void;
 }) {
+  const t = useTranslations("workbench.profile.overview");
   const fromList = payload.skills?.map((s) => s.name) ?? [];
   const fromExp = payload.experiences.flatMap((e) => e.skills ?? []);
   const unique = [...new Set([...fromList, ...fromExp].filter(Boolean))];
@@ -222,7 +232,7 @@ function SkillsCloud({
       data-path="skills"
       role="button"
       tabIndex={0}
-      onClick={() => onUiFocus?.({ path: "skills", kind: "skills", label: "技能" })}
+      onClick={() => onUiFocus?.({ path: "skills", kind: "skills", label: t("skillsLabel") })}
       className={`flex flex-wrap gap-2 rounded-xl p-1 ${active ? "ring-2 ring-brand-500" : ""}`}
     >
       {unique.map((name) => (
@@ -246,12 +256,15 @@ export function ProfileOverview({
   uiContext = null,
   onUiFocus,
 }: Props) {
+  const t = useTranslations("workbench.profile.overview");
+  const tp = useTranslations("workbench.profile");
+  const product = useTranslations("common")("productName");
   const payload = profile.payload;
   const contact = payload.contact;
   const source = profile.sources[0];
   const years = estimateYears(payload.experiences);
   const draft = isParseDraft(payload.summary);
-  const status = source ? parseStatusLabel(source.parse_status, source.parse_phase) : null;
+  const status = source ? parseStatusLabel(source.parse_status, source.parse_phase, tp) : null;
   const parseWarning = source?.parse_error;
   const degradedIngest = isDegradedIngest(profile);
   const showParseFailure = Boolean(
@@ -262,8 +275,8 @@ export function ProfileOverview({
   const reviewDetail =
     parseWarning ??
     (degradedIngest
-      ? "我们已为您生成可编辑草稿，请核对并补充经历，或稍后重新上传简历。"
-      : "系统已从简历提取基础信息。请核对下方经历与要点是否完整。");
+      ? t("reviewDegraded")
+      : t("reviewExtracted"));
   const sourceLocale = payload.meta?.source_locale || profile.locale || "zh-CN";
 
   if (compact) {
@@ -285,16 +298,19 @@ export function ProfileOverview({
           ) : null}
           <span className="badge badge-neutral tabular-nums">v{profile.version}</span>
           <span className={`badge ${profile.status === "confirmed" ? "badge-success" : "badge-warn"}`}>
-            {profile.status === "confirmed" ? "已确认" : "草稿"}
+            {profile.status === "confirmed" ? t("confirmed") : t("draft")}
           </span>
         </div>
         <h2 className="mt-2.5 text-xl font-semibold tracking-tight text-ink-900">
-          {contact.name || "姓名待填写"}
+          {contact.name || t("nameFallback")}
         </h2>
-        <p className="mt-0.5 text-sm text-ink-600">{headlineFromProfile(payload)}</p>
+        <p className="mt-0.5 text-sm text-ink-600">{headlineFromProfile(payload, tp)}</p>
         <p className="mt-2 text-xs tabular-nums text-ink-500">
-          {payload.experiences.length} 段经历 · {payload.education.length} 段教育
-          {years != null ? ` · 约 ${years} 年` : ""}
+          {t("experiencesSummary", {
+            experiences: payload.experiences.length,
+            education: payload.education.length,
+          })}
+          {years != null ? t("yearsSuffix", { years }) : ""}
         </p>
         {showParseFailure ? (
           <div className="notice notice-danger mt-3 text-xs" role="alert">
@@ -325,7 +341,7 @@ export function ProfileOverview({
             />
           </svg>
           <div>
-            <p className="font-medium">简历处理失败</p>
+            <p className="font-medium">{t("parseFailedTitle")}</p>
             <p className="mt-0.5 text-xs leading-relaxed opacity-80">{parseWarning}</p>
           </div>
         </div>
@@ -342,10 +358,10 @@ export function ProfileOverview({
             />
           </svg>
           <div>
-            <p className="font-medium">解析草稿待核对</p>
+            <p className="font-medium">{t("parseDraftTitle")}</p>
             <p className="mt-0.5 text-xs leading-relaxed opacity-85">{reviewDetail}</p>
             <p className="mt-1 text-xs leading-relaxed opacity-70">
-              也可在右侧对{ZHOUKA_NAME}说「帮我补全经历」。
+              {t("parseDraftHint", { product })}
             </p>
           </div>
         </div>
@@ -382,9 +398,9 @@ export function ProfileOverview({
               ) : null}
             </div>
             <h2 className="text-3xl font-semibold tracking-tight text-ink-900">
-              {contact.name || "姓名待填写"}
+              {contact.name || t("nameFallback")}
             </h2>
-            <p className="mt-1 max-w-prose text-base text-ink-600">{headlineFromProfile(payload)}</p>
+            <p className="mt-1 max-w-prose text-base text-ink-600">{headlineFromProfile(payload, tp)}</p>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {[contact.location, contact.email, contact.phone]
                 .filter(Boolean)
@@ -399,7 +415,7 @@ export function ProfileOverview({
             </div>
             {onRelocalize ? (
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <span className="label-meta">档案原文语言</span>
+                <span className="label-meta">{t("sourceLanguage")}</span>
                 <div className="segment">
                   {(["zh-CN", "en-US"] as const).map((loc) => {
                     const active = sourceLocale.startsWith(loc === "en-US" ? "en" : "zh");
@@ -411,28 +427,28 @@ export function ProfileOverview({
                         aria-pressed={active}
                         className={`segment-item ${active ? "segment-item-active" : ""}`}
                       >
-                        {loc === "zh-CN" ? "中文" : "英文"}
+                        {loc === "zh-CN" ? t("chinese") : t("english")}
                       </button>
                     );
                   })}
                 </div>
-                <span className="text-xs text-ink-500">切换会生成另一份译文；界面仍为中文。</span>
+                <span className="text-xs text-ink-500">{t("relocalizeHint")}</span>
               </div>
             ) : null}
           </div>
           {/* One column until sm: three stat cards across 375px leaves ~110px per
               card, and "工作经历" under a 24px number stops reading as one unit. */}
           <div className="grid shrink-0 grid-cols-1 gap-2.5 sm:grid-cols-3 lg:min-w-[260px]">
-            <StatCard label="工作经历" value={payload.experiences.length} />
-            <StatCard label="教育背景" value={payload.education.length} />
-            <StatCard label="经验年限" value={years != null ? `${years}年` : "—"} />
+            <StatCard label={t("statExperience")} value={payload.experiences.length} />
+            <StatCard label={t("statEducation")} value={payload.education.length} />
+            <StatCard label={t("statYears")} value={years != null ? t("yearsValue", { years }) : "—"} />
           </div>
         </div>
 
         {/* Keep the headshot attached to the identity card in read-only overviews too. */}
         {onProfileChange ? (
           <div className="relative mt-5 border-t border-surface-border pt-5">
-            <p className="label-meta">简历照片</p>
+            <p className="label-meta">{t("photoTitle")}</p>
             <div className="mt-3">
               <ProfilePhotoField profile={profile} onSaved={onProfileChange} />
             </div>
@@ -449,7 +465,7 @@ export function ProfileOverview({
             onUiFocus?.({
               path: "summary",
               kind: "summary",
-              label: "个人总结",
+              label: t("summaryTitle"),
               excerpt: payload.summary ?? undefined,
             })
           }
@@ -459,7 +475,7 @@ export function ProfileOverview({
               : "card"
           } ${focusRing(uiContext?.focus?.path === "summary")}`}
         >
-          <h3 className="label-meta">{draft ? "解析摘要（待核对）" : "个人总结"}</h3>
+          <h3 className="label-meta">{draft ? t("summaryDraftTitle") : t("summaryTitle")}</h3>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-700">
             {payload.summary}
           </p>
@@ -468,8 +484,8 @@ export function ProfileOverview({
 
       <section className="space-y-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-lg font-semibold tracking-tight text-ink-900">工作经历</h3>
-          <span className="text-xs text-ink-500">按时间倒序</span>
+          <h3 className="text-lg font-semibold tracking-tight text-ink-900">{t("statExperience")}</h3>
+          <span className="text-xs text-ink-500">{t("orderedNewest")}</span>
         </div>
         <ExperienceTimeline
           items={payload.experiences}
@@ -480,7 +496,7 @@ export function ProfileOverview({
 
       {payload.education.length > 0 ? (
         <section className="space-y-3">
-          <h3 className="text-lg font-semibold tracking-tight text-ink-900">教育背景</h3>
+          <h3 className="text-lg font-semibold tracking-tight text-ink-900">{t("statEducation")}</h3>
           <EducationList
             items={payload.education}
             focusPath={uiContext?.focus?.path}
@@ -497,13 +513,13 @@ export function ProfileOverview({
 
       {payload.projects?.length ? (
         <section className="space-y-3">
-          <h3 className="text-lg font-semibold tracking-tight text-ink-900">项目经历</h3>
+          <h3 className="text-lg font-semibold tracking-tight text-ink-900">{t("projectsTitle")}</h3>
           {/* Projects carry the same bullet density as experience, so they get the same
               full-width layout rather than a two-column card grid that truncates them. */}
           <ol className="space-y-3">
             {payload.projects.map((proj, idx) => {
               const projPath = `projects[${idx}]`;
-              const label = proj.name || `项目 ${idx + 1}`;
+              const label = proj.name || t("projectFallback", { index: idx + 1 });
               return (
                 <li key={proj.id || idx}>
                   <div
@@ -533,7 +549,7 @@ export function ProfileOverview({
                       </div>
                       {proj.start_date ? (
                         <time className="badge badge-neutral shrink-0 tabular-nums">
-                          {formatDateRange(proj.start_date, proj.end_date)}
+                          {formatDateRange(proj.start_date, proj.end_date, tp)}
                         </time>
                       ) : null}
                     </div>
@@ -558,7 +574,7 @@ export function ProfileOverview({
                                 onUiFocus?.({
                                   path,
                                   kind: "highlight",
-                                  label: `${label} · 要点 ${i + 1}`,
+                                  label: t("highlightLabel", { experience: label, index: i + 1 }),
                                   excerpt: h,
                                 });
                               }}

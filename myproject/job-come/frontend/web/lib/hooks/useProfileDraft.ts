@@ -8,7 +8,24 @@ import {
   type ProfileDraft,
 } from "@/lib/profile-draft";
 
-export function useProfileDraft(profile: Profile | null, onSaved: (profile: Profile) => void) {
+type DraftTranslator = (key: string) => string;
+
+// Chinese defaults keep the hook usable from non-React call sites and tests that do
+// not mount an intl provider; the page passes `useTranslations("workbench.resumeAgent")`.
+const DEFAULT_MESSAGES: Record<string, string> = {
+  "draft.conflict": "档案已在其他位置更新。你的编辑仍保留，请先处理版本冲突。",
+  "draft.savedPending": "此批修改已保存，仍有新的编辑待处理",
+  "draft.saved": "已保存到档案",
+  "draft.saveFailed": "保存失败，编辑内容仍保留，请重试",
+};
+
+const defaultTranslate: DraftTranslator = (key) => DEFAULT_MESSAGES[key] ?? key;
+
+export function useProfileDraft(
+  profile: Profile | null,
+  onSaved: (profile: Profile) => void,
+  t: DraftTranslator = defaultTranslate,
+) {
   const [draft, setDraftState] = useState<ProfileDraft | null>(() => profile ? createProfileDraft(profile) : null);
   const ref = useRef(draft);
   const [busy, setBusy] = useState(false);
@@ -36,7 +53,7 @@ export function useProfileDraft(profile: Profile | null, onSaved: (profile: Prof
     const current = ref.current;
     if (!current) return Promise.resolve(false);
     if (current.conflict) {
-      setMessage("档案已在其他位置更新。你的编辑仍保留，请先处理版本冲突。");
+      setMessage(t("draft.conflict"));
       return Promise.resolve(false);
     }
     if (!draftIsDirty(current)) return Promise.resolve(true);
@@ -50,10 +67,10 @@ export function useProfileDraft(profile: Profile | null, onSaved: (profile: Prof
         update((latest) => latest ? acknowledgeSave(latest, submitted, saved) : null);
         onSaved(saved);
         const pending = ref.current && (draftIsDirty(ref.current) || ref.current.conflict);
-        setMessage(pending ? "此批修改已保存，仍有新的编辑待处理" : "已保存到档案");
+        setMessage(t(pending ? "draft.savedPending" : "draft.saved"));
         return !pending;
       } catch (error) {
-        setMessage(userFacingApiError(error, "保存失败，编辑内容仍保留，请重试"));
+        setMessage(userFacingApiError(error, t("draft.saveFailed")));
         return false;
       } finally {
         setBusy(false);
@@ -62,7 +79,7 @@ export function useProfileDraft(profile: Profile | null, onSaved: (profile: Prof
     })();
     inFlight.current = request;
     return request;
-  }, [onSaved, update]);
+  }, [onSaved, update, t]);
 
   const dirty = Boolean(draft && draftIsDirty(draft));
   useEffect(() => {
@@ -77,7 +94,7 @@ export function useProfileDraft(profile: Profile | null, onSaved: (profile: Prof
       if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) return;
       const next = new URL(link.href, window.location.href);
       if (next.pathname === window.location.pathname && next.search === window.location.search) return;
-      if (!window.confirm("有未保存的简历修改。离开会丢失这些修改，确定离开？")) {
+      if (!window.confirm(t("draft.leaveConfirm"))) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -96,7 +113,7 @@ export function useProfileDraft(profile: Profile | null, onSaved: (profile: Prof
       document.removeEventListener("click", click, true);
       window.removeEventListener("keydown", keydown);
     };
-  }, [save]);
+  }, [save, t]);
 
   const downloadDraft = useCallback(() => {
     if (!ref.current) return;
@@ -111,10 +128,10 @@ export function useProfileDraft(profile: Profile | null, onSaved: (profile: Prof
   }, []);
 
   const discard = useCallback(() => {
-    if (!window.confirm("放弃未保存的修改，并加载最新档案？此操作不会保存当前输入。")) return;
+    if (!window.confirm(t("draft.discardConfirm"))) return;
     update((current) => current ? createProfileDraft(current.conflict ?? current.base) : null);
     setMessage(null);
-  }, [update]);
+  }, [update, t]);
 
   return { draft, dirty, busy, message, setPayload, save, discard, downloadDraft };
 }

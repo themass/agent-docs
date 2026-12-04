@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
+
 import { userFacingApiError } from "@/lib/api/user-error";
 
 import { useState } from "react";
@@ -14,6 +16,8 @@ type MergeConflict = {
 
 export function MergeConflictBanner() {
   const { context, refresh } = useAuth();
+  const t = useTranslations("workbench.agent.mergeConflict");
+  const locale = useLocale();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +31,7 @@ export function MergeConflictBanner() {
       await resolveMerge(choice);
       await refresh();
     } catch (err) {
-      setError(userFacingApiError(err, "合并失败"));
+      setError(userFacingApiError(err, t("mergeError"), locale));
     } finally {
       setBusy(false);
     }
@@ -35,10 +39,10 @@ export function MergeConflictBanner() {
 
   return (
     <div className="rounded-xl bg-warn-50 p-4 text-sm ring-1 ring-inset ring-warn-200">
-      <p className="font-medium text-warn-900">检测到两份档案，请选择保留哪一份：</p>
+      <p className="font-medium text-warn-900">{t("detected")}</p>
       <ul className="mt-2 space-y-1 text-warn-900">
-        <li>访客：{conflict.guest_profile.contact_name ?? conflict.guest_profile.id}</li>
-        <li>账号：{conflict.account_profile.contact_name ?? conflict.account_profile.id}</li>
+        <li>{t("guest", { name: conflict.guest_profile.contact_name ?? conflict.guest_profile.id })}</li>
+        <li>{t("account", { name: conflict.account_profile.contact_name ?? conflict.account_profile.id })}</li>
       </ul>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
@@ -47,7 +51,7 @@ export function MergeConflictBanner() {
           onClick={() => void choose("keep_guest")}
           className="btn btn-md bg-warn-700 text-white shadow-xs hover:bg-warn-900"
         >
-          保留访客档案
+          {t("keepGuest")}
         </button>
         <button
           type="button"
@@ -55,7 +59,7 @@ export function MergeConflictBanner() {
           onClick={() => void choose("keep_account")}
           className="btn btn-md bg-surface text-warn-900 shadow-xs ring-1 ring-inset ring-warn-200 hover:bg-warn-100"
         >
-          保留账号档案
+          {t("keepAccount")}
         </button>
       </div>
       {error ? <p className="mt-2 text-danger-700" role="alert">

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -45,6 +46,7 @@ export function PhotoCropDialog({
   onCancel,
   onConfirm,
 }: Props) {
+  const t = useTranslations("workbench.resume.crop");
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [transform, setTransform] = useState<CropTransform>(IDENTITY_TRANSFORM);
@@ -94,14 +96,14 @@ export function PhotoCropDialog({
         release = revoke;
         setImage(img);
       })
-      .catch((err: unknown) => {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : "图片读取失败");
+      .catch(() => {
+        if (!cancelled) setLoadError(t("imageReadFailed"));
       });
     return () => {
       cancelled = true;
       release?.();
     };
-  }, [file]);
+  }, [file, t]);
 
   // Focus the dialog on open so Escape works without a click first, and so a
   // keyboard user is not left behind on the page underneath.
@@ -233,8 +235,8 @@ export function PhotoCropDialog({
     try {
       const blob = await encodeCrop(image, selectionSourceRect(transform, natural, viewport, crop));
       onConfirm(blob, enabled);
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "图片导出失败");
+    } catch {
+      setLoadError(t("imageExportFailed"));
     } finally {
       setEncoding(false);
     }
@@ -255,15 +257,15 @@ export function PhotoCropDialog({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="裁剪简历照片"
+        aria-label={t("dialogAria")}
         tabIndex={-1}
         className="card w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto outline-none"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="border-b border-surface-border px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-ink-900">裁剪照片</h2>
+          <h2 className="text-sm font-semibold text-ink-900">{t("title")}</h2>
           <p className="mt-0.5 text-xs text-ink-500">
-            拖动白框选择位置，拖动四角调整裁剪范围（固定 4:5）。框外可拖动图片，滚轮或滑块等比缩放。
+            {t("hint")}
           </p>
         </div>
 
@@ -271,7 +273,7 @@ export function PhotoCropDialog({
           <div
             ref={frameRef}
             role="application"
-            aria-label="照片裁剪区域，可拖动与缩放"
+            aria-label={t("frameAria")}
             tabIndex={0}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -308,7 +310,7 @@ export function PhotoCropDialog({
                   data-crop-action="move"
                   data-crop-selection
                   role="group"
-                  aria-label="裁剪选区，方向键移动位置"
+                  aria-label={t("selectionAria")}
                   tabIndex={0}
                   className="absolute cursor-move border-2 border-white focus:outline-none focus-visible:border-brand-500"
                   style={{ left: crop.x, top: crop.y, width: crop.width, height: crop.height,
@@ -316,7 +318,7 @@ export function PhotoCropDialog({
                 >
                   {(["nw", "ne", "sw", "se"] as CropCorner[]).map((corner, i) => (
                     <button key={corner} type="button" data-crop-action={corner}
-                      aria-label={`调整裁剪框${["左上", "右上", "左下", "右下"][i]}角，方向键调整大小`}
+                      aria-label={t("cornerAria", { corner: t(`corners.${corner}`) })}
                       disabled={locked}
                       className="absolute h-6 w-6 rounded-sm border-2 border-white bg-ink-900/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                       style={{ left: corner.endsWith("w") ? -12 : undefined,
@@ -330,13 +332,13 @@ export function PhotoCropDialog({
               </>
             ) : shownError ? null : (
               <div className="flex h-full items-center justify-center text-xs text-ink-500">
-                正在读取照片…
+                {t("loading")}
               </div>
             )}
           </div>
 
           <label className="flex w-full items-center gap-3 text-xs text-ink-600">
-            <span className="shrink-0">缩放</span>
+            <span className="shrink-0">{t("zoom")}</span>
             <input
               type="range"
               min={MIN_ZOOM}
@@ -344,7 +346,7 @@ export function PhotoCropDialog({
               step={0.01}
               value={transform.zoom}
               disabled={!image || locked}
-              aria-label="缩放"
+              aria-label={t("zoomAria")}
               onChange={(event) =>
                 setTransform((prev) =>
                   zoomAround(prev, Number(event.target.value), { x: 0, y: 0 }, natural, viewport),
@@ -374,9 +376,9 @@ export function PhotoCropDialog({
               className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600"
             />
             <span>
-              保存后在简历上显示
+              {t("showOnResume")}
               <span className="mt-0.5 block text-xs text-ink-500">
-                不勾选也会保留照片，之后可以随时打开。
+                {t("keepHint")}
               </span>
             </span>
           </label>
@@ -387,7 +389,7 @@ export function PhotoCropDialog({
               disabled={locked}
               className="btn btn-md btn-secondary"
             >
-              取消
+              {t("cancel")}
             </button>
             <button
               type="button"
@@ -395,7 +397,7 @@ export function PhotoCropDialog({
               disabled={!image || busy || encoding}
               className="btn btn-md btn-primary"
             >
-              {busy || encoding ? "保存中…" : "保存照片"}
+              {busy || encoding ? t("saving") : t("save")}
             </button>
           </div>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import { Select } from "@/components/ui/Select";
@@ -47,6 +48,8 @@ export function WritingOptionsPanel({
   onChanged,
   regenerating = false,
 }: Props) {
+  const t = useTranslations("workbench.resume.writing");
+  const locale = useLocale();
   const [data, setData] = useState<WritingOptions | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -67,11 +70,11 @@ export function WritingOptionsPanel({
     try {
       setData(await getWritingOptions(profileId, { jobId }));
     } catch (err) {
-      setError(userFacingApiError(err, "无法加载写作偏好"));
+      setError(userFacingApiError(err, t("loadError"), locale));
     } finally {
       setLoading(false);
     }
-  }, [profileId, jobId]);
+  }, [profileId, jobId, t, locale]);
 
   useEffect(() => {
     void load();
@@ -86,7 +89,7 @@ export function WritingOptionsPanel({
       setAwaitingRegen(true);
       onChanged?.(res);
     } catch (err) {
-      setError(userFacingApiError(err, "保存失败"));
+      setError(userFacingApiError(err, t("saveError"), locale));
     } finally {
       setSaving(false);
     }
@@ -142,11 +145,10 @@ export function WritingOptionsPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 id="writing-options-heading" className="text-sm font-semibold text-ink-900">
-            简历往哪个方向写
+            {t("heading")}
           </h3>
           <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-500">
-            同一段经历可以有好几种真实写法——换一个岗位类型或主打角度，要点的顺序和说法会
-            重新生成，但不会新增任何事实。
+            {t("intro")}
           </p>
         </div>
         <button
@@ -155,17 +157,16 @@ export function WritingOptionsPanel({
           className="btn btn-sm btn-primary shrink-0"
           aria-expanded={expanded}
         >
-          {expanded ? "收起" : "换一个方向"}
+          {expanded ? t("collapse") : t("changeDirection")}
         </button>
       </div>
 
       {needsFamily ? (
         <div className="notice notice-warn mt-3" role="status">
           <div className="min-w-0">
-            <p className="text-xs font-medium">没认出你的岗位类型，正在按通用标准写</p>
+            <p className="text-xs font-medium">{t("needsFamilyTitle")}</p>
             <p className="mt-1 text-xs leading-relaxed opacity-90">
-              不同岗位的简历标准不一样：什么算成果、招聘方先看哪一节、每段要交代什么范围，
-              都不同。选准岗位后，整份简历会按那一类的标准重写和检查。
+              {t("needsFamilyBody")}
             </p>
           </div>
           <button
@@ -173,7 +174,7 @@ export function WritingOptionsPanel({
             onClick={() => setExpanded(true)}
             className="btn btn-sm btn-secondary shrink-0"
           >
-            选择岗位类型
+            {t("chooseFamily")}
           </button>
         </div>
       ) : null}
@@ -192,10 +193,10 @@ export function WritingOptionsPanel({
           {awaitingRegen ? (
             <span className="inline-flex items-center gap-1 text-micro text-brand-700">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-500" aria-hidden />
-              正在按新设置重新生成…
+              {t("regenerating")}
             </span>
           ) : !data.framing_explicit || !data.role_family_explicit ? (
-            <span className="text-micro text-ink-500">按岗位推荐，可自行调整</span>
+            <span className="text-micro text-ink-500">{t("roleRecommended")}</span>
           ) : null}
         </div>
       ) : (
@@ -207,16 +208,16 @@ export function WritingOptionsPanel({
                   className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-500"
                   aria-hidden
                 />
-                已保存，正在按新设置重新生成简历预览…
+                {t("regeneratingExpanded")}
               </span>
             </div>
           ) : null}
           <div>
             <label className="label-meta" htmlFor="writing-role-family">
-              这份简历按哪类岗位的标准写
+              {t("roleFamilyLabel")}
             </label>
             <p className="mt-1 text-xs leading-relaxed text-ink-500">
-              决定什么算「成果」、招聘方先看哪一节。选错会让整份简历写给错误的读者。
+              {t("roleFamilyHint")}
             </p>
             <Select
               id="writing-role-family"
@@ -234,17 +235,15 @@ export function WritingOptionsPanel({
             </Select>
             {data.quantification_optional ? (
               <p className="mt-2 text-xs leading-relaxed text-ink-500">
-                {data.role_label}的成果常常没有数字。写清解决了什么问题、避免了什么风险，
-                同样是一条完整的要点。
+                {t("quantificationNote", { role: data.role_label })}
               </p>
             ) : null}
           </div>
 
           <div>
-            <span className="label-meta">主打角度</span>
+            <span className="label-meta">{t("emphasisLabel")}</span>
             <p className="mt-1 text-xs leading-relaxed text-ink-500">
-              最多选 {data.max_emphases} 个，第一个为主。选满后再选会替换最早选的那个。
-              选好之后简历会按这个角度重新生成。
+              {t("emphasisHint", { count: data.max_emphases })}
             </p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {data.presets.map((preset) => {
@@ -274,9 +273,9 @@ export function WritingOptionsPanel({
                       >
                         {preset.label}
                       </span>
-                      {primary ? <span className="badge badge-brand">主</span> : null}
+                      {primary ? <span className="badge badge-brand">{t("primary")}</span> : null}
                       {preset.recommended && !active ? (
-                        <span className="badge badge-neutral">推荐</span>
+                        <span className="badge badge-neutral">{t("recommended")}</span>
                       ) : null}
                     </span>
                     <span className="mt-1 block text-xs leading-relaxed text-ink-600">
@@ -287,8 +286,7 @@ export function WritingOptionsPanel({
               })}
             </div>
             <p className="mt-2 text-xs leading-relaxed text-ink-500">
-              保存后会自动重新生成，换角度只改变呈现顺序和说法。想让简历更充实，要靠下面的
-              「补充证据」提供真实材料。
+              {t("footer")}
             </p>
           </div>
         </div>

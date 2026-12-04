@@ -355,7 +355,7 @@ describe("红线 5 · the interview bar stays readable at phone width", () => {
     expect(from, "the bar has no status group").toBeGreaterThan(-1);
     expect(to, "the bar has no action group to break onto its own row").toBeGreaterThan(from);
     const status = bar.slice(from, to);
-    for (const piece of ["text.position", "text.stage", "已用"]) {
+    for (const piece of ["text.position", "text.stage", 't("elapsed"']) {
       expect(status, `the status group lost ${piece}`).toContain(piece);
     }
     // Nothing outside a group: the bar itself has to stay a wrapping flex row.
@@ -429,8 +429,10 @@ describe("红线 6 · 跳过 / 换题 / 结束 are reachable by thumb", () => {
     // 「现在结束面试？ 确认结束 继续面试」 replaces one button with three. If that pair sat
     // outside the wrapping group it is the overflow the rest of the contract would miss.
     const group = bar.slice(bar.indexOf("jc-mock-bar-actions"));
-    for (const label of ["现在结束面试？", "确认结束", "继续面试", "跳过", "换一题", "结束面试"]) {
-      expect(group, `「${label}」 is not inside the wrapping action group`).toContain(label);
+    for (const key of ["endConfirm", "confirmEnd", "continueInterview", "skip", "swap", "end"]) {
+      expect(group, `the「${key}」label is not inside the wrapping action group`).toContain(
+        `t("${key}"`,
+      );
     }
   });
 

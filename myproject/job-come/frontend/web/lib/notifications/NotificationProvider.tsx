@@ -16,6 +16,8 @@ import {
   markNotificationsRead,
   type NotificationItem,
 } from "@/lib/api/notifications";
+import { useTranslations } from "next-intl";
+
 import { useAuth } from "@/lib/auth/AuthProvider";
 
 type MergeConflict = {
@@ -34,23 +36,30 @@ type NotificationContextValue = {
 
 const NotificationContext = createContext<NotificationContextValue | null>(null);
 
-function mergeConflictItem(conflict: MergeConflict): NotificationItem {
+function mergeConflictItem(
+  conflict: MergeConflict,
+  t: (key: string, values?: Record<string, string>) => string,
+): NotificationItem {
   return {
     id: "merge_conflict",
     type: "merge_conflict",
     priority: "critical",
-    title: "访客档案合并冲突",
-    body: `访客「${conflict.guest_profile.contact_name ?? "未命名"}」与账号档案「${conflict.account_profile.contact_name ?? "未命名"}」冲突，请选择保留哪一份。`,
+    title: t("mergeConflictTitle"),
+    body: t("mergeConflictBody", {
+      guest: conflict.guest_profile.contact_name ?? t("unnamed"),
+      account: conflict.account_profile.contact_name ?? t("unnamed"),
+    }),
     created_at: new Date().toISOString(),
     read: false,
     dismissed: false,
     dismiss_policy: "on_action",
-    action: { label: "处理冲突", href: "/resume-agent" },
+    action: { label: t("handleConflict"), href: "/resume-agent" },
     metadata: { tone: "red" },
   };
 }
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
+  const t = useTranslations("workbench.notifications");
   const { context } = useAuth();
   const [serverItems, setServerItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -84,13 +93,13 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const merged = [...serverItems];
     const conflict = context?.merge_conflict as MergeConflict | null | undefined;
     if (conflict && !merged.some((i) => i.id === "merge_conflict")) {
-      merged.unshift(mergeConflictItem(conflict));
+      merged.unshift(mergeConflictItem(conflict, t));
     }
     return merged.map((item) => ({
       ...item,
       read: item.read || Boolean(localRead[item.id]),
     }));
-  }, [serverItems, context?.merge_conflict, localRead]);
+  }, [serverItems, context?.merge_conflict, localRead, t]);
 
   const effectiveUnread = useMemo(
     () => items.filter((i) => !i.read).length,

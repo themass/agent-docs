@@ -1,3 +1,4 @@
+import { NextResponse, type NextRequest } from "next/server";
 import createMiddleware from "next-intl/middleware";
 
 import { routing } from "./i18n/routing";
@@ -21,9 +22,23 @@ import { routing } from "./i18n/routing";
  * Excluded: `/api`, `/health` (backend rewrites) and `_next` / `favicon.ico` /
  * any path with an extension (icon.tsx, opengraph-image.tsx must keep answering).
  *
+ * `guides` is Chinese-only (ADR-013: English needs a rewritten topic catalog,
+ * not machine translation). `/en/guides/*` therefore 307s to the unprefixed
+ * Chinese URL instead of serving Chinese copy under `lang="en"`.
+ *
  * Pinned by tests/i18n-routing.test.ts.
  */
-export default createMiddleware(routing);
+const intlMiddleware = createMiddleware(routing);
+
+export default function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (pathname === "/en/guides" || pathname.startsWith("/en/guides/")) {
+    const url = request.nextUrl.clone();
+    url.pathname = pathname.slice("/en".length);
+    return NextResponse.redirect(url);
+  }
+  return intlMiddleware(request);
+}
 
 export const config = {
   matcher: ["/((?!api|health|_next|favicon.ico|.*\\..*).*)"],

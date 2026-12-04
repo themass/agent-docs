@@ -1,10 +1,12 @@
 "use client";
 
-import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+
 import { useParams } from "next/navigation";
 
-import { DIMENSION_LABELS, DimensionRadar } from "@/components/coach/DimensionRadar";
+import { Link } from "@/i18n/navigation";
+import { DIMENSION_KEYS, DimensionRadar } from "@/components/coach/DimensionRadar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconArrowRight, IconChat } from "@/components/ui/Icon";
 import { getQuestionDetail, type QuestionDetail } from "@/lib/api/coach";
@@ -13,7 +15,10 @@ import { formatDateTime } from "@/lib/datetime";
 import { questionTypeLabel } from "@/lib/question-types";
 
 export default function QuestionDetailPage() {
-  const params = useParams();
+  const params = useParams<{ questionId: string }>();
+  const t = useTranslations("workbench.bank");
+  const tDims = useTranslations("workbench.dimensions");
+  const locale = useLocale();
   const questionId = String(params.questionId ?? "");
   const [detail, setDetail] = useState<QuestionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +27,7 @@ export default function QuestionDetailPage() {
     if (!questionId) return;
     void getQuestionDetail(questionId)
       .then(setDetail)
-      .catch((err) => setError(userFacingApiError(err, "加载失败")));
+      .catch((err) => setError(userFacingApiError(err, t("loadError"))));
   }, [questionId]);
 
   if (error) {
@@ -70,18 +75,18 @@ export default function QuestionDetailPage() {
             <p className="mt-2.5 flex flex-wrap items-center gap-1.5">
               {detail.company ? <span className="badge badge-neutral">{detail.company}</span> : null}
               <span className="badge badge-brand">
-                {questionTypeLabel(detail.question_type)}
+                {questionTypeLabel(detail.question_type, t)}
               </span>
-              <span className="text-micro text-ink-500">练习 {detail.attempt_count} 次</span>
+              <span className="text-micro text-ink-500">{t("practiced", { count: detail.attempt_count })}</span>
               {detail.best_score != null ? (
                 <span className="badge badge-success tabular-nums">
-                  最佳 {detail.best_score}/10
+                  {t("bestScore", { score: detail.best_score })}
                 </span>
               ) : null}
             </p>
           </div>
           <Link href={practiceHref} className="btn btn-md btn-primary shrink-0">
-            用这题再练
+            {t("practiceAgain")}
             <IconArrowRight className="h-4 w-4" />
           </Link>
         </div>
@@ -89,13 +94,13 @@ export default function QuestionDetailPage() {
 
       {latestDims ? (
         <section className="card card-pad">
-          <h2 className="text-sm font-semibold text-ink-900">最近一次五维评分</h2>
+          <h2 className="text-sm font-semibold text-ink-900">{t("latestRadar")}</h2>
           <div className="mt-3 flex flex-col items-start gap-5 sm:flex-row sm:items-center">
             <DimensionRadar scores={latestDims} />
             <dl className="min-w-0 flex-1 space-y-2">
               {Object.entries(latestDims).map(([k, v]) => (
                 <div key={k} className="flex items-center gap-3">
-                  <dt className="w-16 shrink-0 text-xs text-ink-600">{DIMENSION_LABELS[k] ?? k}</dt>
+                  <dt className="w-16 shrink-0 text-xs text-ink-600">{(DIMENSION_KEYS as readonly string[]).includes(k) ? tDims(k) : k}</dt>
                   <dd className="flex min-w-0 flex-1 items-center gap-2">
                     <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-ink-100">
                       <span
@@ -117,19 +122,19 @@ export default function QuestionDetailPage() {
       {detail.attempts.length >= 2 ? (
         <section className="card overflow-hidden">
           <div className="border-b border-surface-border bg-surface-sunken px-4 py-3">
-            <h2 className="text-sm font-semibold text-ink-900">最近两次对比</h2>
-            <p className="mt-0.5 text-xs text-ink-500">看自己的说法有没有变得更具体</p>
+            <h2 className="text-sm font-semibold text-ink-900">{t("compareTitle")}</h2>
+            <p className="mt-0.5 text-xs text-ink-500">{t("compareHint")}</p>
           </div>
           <div className="grid gap-px bg-surface-border md:grid-cols-2">
             {detail.attempts.slice(0, 2).map((a, idx) => (
               <div key={a.id} className="bg-surface p-4">
                 <p className="flex flex-wrap items-center gap-1.5">
                   <span className={`badge ${idx === 0 ? "badge-brand" : "badge-neutral"}`}>
-                    {idx === 0 ? "最近一次" : "上一次"}
+                    {idx === 0 ? t("latest") : t("previous")}
                   </span>
-                  {a.is_best ? <span className="badge badge-success">最佳</span> : null}
+                  {a.is_best ? <span className="badge badge-success">{t("bestBadge")}</span> : null}
                   <span className="text-micro text-ink-500">
-                    {formatDateTime(a.created_at)}
+                    {formatDateTime(a.created_at, locale)}
                   </span>
                 </p>
                 <p className="mt-2.5 whitespace-pre-wrap text-sm leading-relaxed text-ink-800">
@@ -137,7 +142,7 @@ export default function QuestionDetailPage() {
                 </p>
                 {typeof a.coach_feedback?.score === "number" ? (
                   <p className="mt-2.5 text-xs tabular-nums text-ink-600">
-                    得分 {a.coach_feedback.score}/10
+                    {t("score", { score: a.coach_feedback.score })}
                   </p>
                 ) : null}
               </div>
@@ -147,16 +152,16 @@ export default function QuestionDetailPage() {
       ) : null}
 
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-ink-800">练习记录</h2>
+        <h2 className="text-sm font-semibold text-ink-800">{t("records")}</h2>
         {detail.attempts.length === 0 ? (
           <EmptyState
             compact
             icon={<IconChat />}
-            title="还没有练习记录"
-            description="去面试辅导页答一遍，这里会留下你的答法和评分。"
+            title={t("recordsEmptyTitle")}
+            description={t("recordsEmptyDescription")}
             action={
               <Link href={practiceHref} className="btn btn-sm btn-primary">
-                现在练一题
+                {t("practiceNow")}
               </Link>
             }
           />
@@ -166,9 +171,9 @@ export default function QuestionDetailPage() {
               <li key={a.id} className="card card-pad">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-micro text-ink-500">
-                    {formatDateTime(a.created_at)}
+                    {formatDateTime(a.created_at, locale)}
                   </span>
-                  {a.is_best ? <span className="badge badge-success">最佳</span> : null}
+                  {a.is_best ? <span className="badge badge-success">{t("bestBadge")}</span> : null}
                 </div>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-800">
                   {a.user_answer}
@@ -177,19 +182,19 @@ export default function QuestionDetailPage() {
                   <div className="card-sunken mt-3 space-y-1.5 p-3 text-sm text-ink-700">
                     {typeof a.coach_feedback.score === "number" ? (
                       <p className="font-medium tabular-nums text-ink-900">
-                        得分 {a.coach_feedback.score}/10
+                        {t("score", { score: a.coach_feedback.score })}
                       </p>
                     ) : null}
                     {Array.isArray(a.coach_feedback.strengths) ? (
                       <p>
-                        <span className="text-success-700">优点</span>{" "}
-                        {(a.coach_feedback.strengths as string[]).join("；")}
+                        <span className="text-success-700">{t("strengths")}</span>{" "}
+                        {(a.coach_feedback.strengths as string[]).join(t("listSeparator"))}
                       </p>
                     ) : null}
                     {Array.isArray(a.coach_feedback.gaps) ? (
                       <p>
-                        <span className="text-warn-700">改进</span>{" "}
-                        {(a.coach_feedback.gaps as string[]).join("；")}
+                        <span className="text-warn-700">{t("gaps")}</span>{" "}
+                        {(a.coach_feedback.gaps as string[]).join(t("listSeparator"))}
                       </p>
                     ) : null}
                   </div>
@@ -204,6 +209,7 @@ export default function QuestionDetailPage() {
 }
 
 function BackLink() {
+  const t = useTranslations("workbench.bank");
   return (
     <Link href="/bank" className="btn btn-sm btn-ghost -ml-2 self-start">
       <svg
@@ -218,7 +224,7 @@ function BackLink() {
       >
         <path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
       </svg>
-      题库
+      {t("back")}
     </Link>
   );
 }

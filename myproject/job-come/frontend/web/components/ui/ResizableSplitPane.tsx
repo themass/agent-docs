@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const DEFAULT_STORAGE_KEY = "jc-agent-panel-width";
@@ -35,11 +36,12 @@ export function ResizableSplitPane({
   className = "",
   storageKey = DEFAULT_STORAGE_KEY,
   defaultWidth = DEFAULT_WIDTH,
-  separatorLabel = "调整面板宽度",
+  separatorLabel,
   leftScrollable = true,
   collapsed = false,
   collapsedRail = null,
 }: Props) {
+  const t = useTranslations("common");
   const rootRef = useRef<HTMLDivElement>(null);
   const [panelWidth, setPanelWidth] = useState(defaultWidth);
   const dragging = useRef(false);
@@ -100,7 +102,7 @@ export function ResizableSplitPane({
         <div
           role="separator"
           aria-orientation="vertical"
-          aria-label={separatorLabel}
+          aria-label={separatorLabel ?? t("resizePanel")}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

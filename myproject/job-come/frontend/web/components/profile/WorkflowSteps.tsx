@@ -1,3 +1,5 @@
+import { useTranslations } from "next-intl";
+
 import type { WorkflowStep } from "@/lib/resume-workflow";
 
 type Props = {
@@ -5,9 +7,9 @@ type Props = {
   onStepClick?: (stepId: WorkflowStep["id"]) => void;
 };
 
-function stepAriaLabel(step: WorkflowStep): string {
+function stepAriaLabel(step: WorkflowStep, t: (key: string, values?: Record<string, string>) => string): string {
   if (step.disabled && step.hint) {
-    return `${step.label}（${step.hint}）`;
+    return t("workflow.ariaWithHint", { label: step.label, hint: step.hint });
   }
   return step.label;
 }
@@ -17,8 +19,9 @@ function stepAriaLabel(step: WorkflowStep): string {
  * instead of bunching on the left with empty space on the right.
  */
 export function WorkflowSteps({ steps, onStepClick }: Props) {
+  const t = useTranslations("workbench.profile");
   return (
-    <ol className="workflow-rail" aria-label="简历流程步骤">
+    <ol className="workflow-rail" aria-label={t("workflow.railAria")}>
       {steps.map((step, idx) => {
         const state = step.active ? "active" : step.done ? "done" : "idle";
         const canClick = Boolean(onStepClick) && !step.disabled;
@@ -27,7 +30,7 @@ export function WorkflowSteps({ steps, onStepClick }: Props) {
             <button
               type="button"
               disabled={step.disabled}
-              aria-label={stepAriaLabel(step)}
+              aria-label={stepAriaLabel(step, t)}
               aria-current={step.active ? "step" : undefined}
               onClick={() => {
                 if (canClick) onStepClick?.(step.id);

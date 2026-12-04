@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { Link } from "@/i18n/navigation";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconArrowRight, IconCheck, IconDoc, IconInfo, IconSpark } from "@/components/ui/Icon";
@@ -18,22 +19,10 @@ import { userFacingApiError } from "@/lib/api/user-error";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { formatDateTime } from "@/lib/datetime";
 
-const STYLE_LABEL: Record<string, string> = {
-  gentle: "温和引导",
-  standard: "标准",
-  pressure: "压力",
-  deep: "业务深挖",
-};
-
-const ENDED_LABEL: Record<string, string> = {
-  completed: "正常结束",
-  user_ended: "提前结束",
-  timeout: "未完成结束",
-  superseded: "被新一轮取代",
-};
-
 export default function InterviewsPage() {
   const { context } = useAuth();
+  const t = useTranslations("workbench.interviews");
+  const locale = useLocale();
   const [company, setCompany] = useState("");
   const [role, setRole] = useState("");
   const [date, setDate] = useState("");
@@ -62,7 +51,7 @@ export default function InterviewsPage() {
         if (active) setHistory(r.interviews);
       })
       .catch((e) => {
-        if (active) setHistoryError(userFacingApiError(e, "读取失败"));
+        if (active) setHistoryError(userFacingApiError(e, t("readError"), locale));
       });
     listMockSessions(profileId)
       .then((r) => {
@@ -70,7 +59,7 @@ export default function InterviewsPage() {
       })
       .catch((e) => {
         // Said, not hidden: an error here would otherwise read as "no finished interviews".
-        if (active) setMockError(userFacingApiError(e, "读取模拟面试失败"));
+        if (active) setMockError(userFacingApiError(e, t("readMockError"), locale));
       });
     return () => {
       active = false;
@@ -86,7 +75,7 @@ export default function InterviewsPage() {
     try {
       const lines = [...new Set(stems.split("\n").map((x) => x.trim()).filter(Boolean))];
       if (lines.some((x) => x.length < 4 || x.length > 4000)) {
-        throw new Error("每个题干需为 4–4000 字");
+        throw new Error(t("stemLengthError"));
       }
       const ids: string[] = [];
       for (const stem of lines) {
@@ -111,7 +100,7 @@ export default function InterviewsPage() {
         question_ids: ids,
       });
       setOk(true);
-      setMessage("面试已归档，题目已进入个人题库。");
+      setMessage(t("saveSuccess"));
       setStems("");
       setNotes("");
       setSavedQuestions({});
@@ -120,11 +109,11 @@ export default function InterviewsPage() {
         setHistory((await listInterviews(profileId)).interviews);
         setHistoryError("");
       } catch {
-        setHistoryError("面试已保存，但历史刷新失败。请刷新页面查看，不必再次归档。");
+        setHistoryError(t("refreshFailed"));
       }
     } catch (e) {
       setOk(false);
-      setMessage(userFacingApiError(e, "保存失败，请重试"));
+      setMessage(userFacingApiError(e, t("saveError"), locale));
     } finally {
       setBusy(false);
     }
@@ -133,14 +122,14 @@ export default function InterviewsPage() {
   if (context?.actor !== "user") {
     return (
       <div className="mx-auto w-full max-w-3xl space-y-section">
-        <PageHeader eyebrow="复盘" title="真实面试归档" />
+        <PageHeader eyebrow={t("eyebrow")} title={t("title")} />
         <EmptyState
           icon={<IconSpark />}
-          title="登录后归档真实面试"
-          description="面试记录属于你的个人数据，需要登录才能保存。"
+          title={t("loginArchiveTitle")}
+          description={t("loginArchiveDescription")}
           action={
             <Link href="/auth/login" className="btn btn-md btn-primary">
-              去登录
+              {t("goLogin")}
               <IconArrowRight className="h-4 w-4" />
             </Link>
           }
@@ -152,13 +141,13 @@ export default function InterviewsPage() {
   if (!profileId) {
     return (
       <div className="mx-auto w-full max-w-3xl space-y-section">
-        <PageHeader eyebrow="复盘" title="真实面试归档" />
+        <PageHeader eyebrow={t("eyebrow")} title={t("title")} />
         <EmptyState
           icon={<IconSpark />}
-          title="先建好你的档案"
+          title={t("profileTitle")}
           action={
             <Link href="/resume-agent" className="btn btn-md btn-primary">
-              去上传简历
+              {t("goUpload")}
             </Link>
           }
         />
@@ -172,40 +161,40 @@ export default function InterviewsPage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-section">
       <PageHeader
-        eyebrow="复盘"
-        title="真实面试归档"
-        description="面试结束趁热记下来。被问到的题会进入你的个人题库，下一轮模拟会抽回来再练一遍。"
+        eyebrow={t("eyebrow")}
+        title={t("title")}
+        description={t("description")}
       />
 
       <p className="notice notice-info">
         <IconInfo className="mt-0.5 h-4 w-4 shrink-0" />
         <span>
-          当前版本不监听会议、不提供实时作答提示。请不要上传未获授权的他人个人信息或公司机密。
+          {t("notice")}
         </span>
       </p>
 
       <section className="card card-pad space-y-4">
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="block">
-            <span className="label-meta">公司</span>
+            <span className="label-meta">{t("companyLabel")}</span>
             <input
               className="field mt-1.5"
               value={company}
               onChange={(e) => setCompany(e.target.value)}
-              placeholder="例如：某电商平台"
+              placeholder={t("companyPlaceholder")}
             />
           </label>
           <label className="block">
-            <span className="label-meta">岗位</span>
+            <span className="label-meta">{t("roleLabel")}</span>
             <input
               className="field mt-1.5"
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              placeholder="例如：后端工程师"
+              placeholder={t("rolePlaceholder")}
             />
           </label>
           <label className="block">
-            <span className="label-meta">面试日期</span>
+            <span className="label-meta">{t("dateLabel")}</span>
             <input
               type="date"
               className="field mt-1.5"
@@ -216,30 +205,30 @@ export default function InterviewsPage() {
         </div>
 
         <label className="block">
-          <span className="label-meta">被问到的问题</span>
-          <span className="ml-2 text-micro text-ink-500">一行一道，可留空</span>
+          <span className="label-meta">{t("questionsLabel")}</span>
+          <span className="ml-2 text-micro text-ink-500">{t("questionsHint")}</span>
           <textarea
             rows={5}
             className="field mt-1.5 resize-y"
             value={stems}
             onChange={(e) => setStems(e.target.value)}
-            placeholder={"介绍一下你最有挑战的项目\n如果流量翻十倍你会怎么改"}
+            placeholder={t("questionsPlaceholder")}
           />
           {stemCount > 0 ? (
             <span className="mt-1.5 inline-block text-micro text-ink-500">
-              将记入 {stemCount} 道题
+              {t("questionCount", { count: stemCount })}
             </span>
           ) : null}
         </label>
 
         <label className="block">
-          <span className="label-meta">复盘笔记</span>
+          <span className="label-meta">{t("notesLabel")}</span>
           <textarea
             rows={4}
             className="field mt-1.5 resize-y"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="哪里答得顺、哪里被追问住了、下次要换的说法"
+            placeholder={t("notesPlaceholder")}
           />
         </label>
 
@@ -253,17 +242,17 @@ export default function InterviewsPage() {
             {busy ? (
               <>
                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/35 border-t-white" />
-                保存中…
+                {t("saving")}
               </>
             ) : (
-              "归档并保存题目"
+              t("saveButton")
             )}
           </button>
           {!ready && !busy ? (
-            <span className="text-xs text-ink-500">公司、岗位、日期为必填</span>
+            <span className="text-xs text-ink-500">{t("requiredHint")}</span>
           ) : null}
           <Link href="/coach-agent?intent=archive" className="btn btn-md btn-secondary ml-auto">
-            让面试教练帮我记
+            {t("askCoach")}
           </Link>
         </div>
 
@@ -276,7 +265,7 @@ export default function InterviewsPage() {
                 <>
                   {" "}
                   <Link href="/bank" className="font-medium underline">
-                    去题库再练
+                    {t("goBank")}
                   </Link>
                 </>
               ) : null}
@@ -287,34 +276,37 @@ export default function InterviewsPage() {
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-semibold text-ink-800">模拟面试报告</h2>
+          <h2 className="text-sm font-semibold text-ink-800">{t("mockReportsTitle")}</h2>
           {mockHistory.length ? (
-            <span className="text-xs text-ink-500">共 {mockHistory.length} 场</span>
+            <span className="text-xs text-ink-500">{t("mockCount", { count: mockHistory.length })}</span>
           ) : null}
         </div>
         {mockError ? (
           <p className="text-sm text-danger-700">{mockError}</p>
         ) : mockHistory.length === 0 ? (
-          <EmptyState compact icon={<IconDoc />} title="还没有完成的模拟面试" />
+          <EmptyState compact icon={<IconDoc />} title={t("noMockReports")} />
         ) : (
           <ul className="space-y-2">
             {mockHistory.map((m) => (
               <li key={m.id} className="card card-pad flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   <span className="badge badge-neutral tabular-nums">
-                    {formatDateTime(m.started_at)}
+                    {formatDateTime(m.started_at, locale)}
                   </span>
                   <span className="text-sm text-ink-800">
-                    {STYLE_LABEL[m.style ?? ""] ?? "标准"} · {m.question_count} 题 ·{" "}
-                    {ENDED_LABEL[m.ended_reason ?? ""] ?? "已结束"}
+                    {t("mockMeta", {
+                      style: t(`style.${m.style ?? "standard"}`),
+                      count: m.question_count,
+                      ended: t(`ended.${m.ended_reason ?? "unknown"}`),
+                    })}
                   </span>
                 </div>
                 {m.has_report ? (
                   <Link href={`/mock-reports/${m.id}`} className="btn btn-sm btn-secondary">
-                    查看报告
+                    {t("viewReport")}
                   </Link>
                 ) : (
-                  <span className="text-xs text-ink-500">报告打开时生成</span>
+                  <span className="text-xs text-ink-500">{t("reportOnOpen")}</span>
                 )}
               </li>
             ))}
@@ -324,9 +316,9 @@ export default function InterviewsPage() {
 
       <section className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-sm font-semibold text-ink-800">已归档面试</h2>
+          <h2 className="text-sm font-semibold text-ink-800">{t("archivedTitle")}</h2>
           {history.length ? (
-            <span className="text-xs text-ink-500">最近 {history.length} 条</span>
+            <span className="text-xs text-ink-500">{t("archivedRecent", { count: history.length })}</span>
           ) : null}
         </div>
 
@@ -337,7 +329,7 @@ export default function InterviewsPage() {
         ) : null}
 
         {history.length === 0 && !historyError ? (
-          <EmptyState compact icon={<IconDoc />} title="还没有归档记录" />
+          <EmptyState compact icon={<IconDoc />} title={t("noArchived")} />
         ) : (
           <ul className="space-y-2">
             {history.map((r) => (
@@ -361,7 +353,7 @@ export default function InterviewsPage() {
                         href={`/bank/${encodeURIComponent(id)}`}
                         className="badge badge-brand hover:bg-brand-100"
                       >
-                        题目 {i + 1}
+                        {t("questionBadge", { index: i + 1 })}
                       </Link>
                     ))}
                   </div>

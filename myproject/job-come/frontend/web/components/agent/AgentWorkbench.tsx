@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AgentConversation } from "@/components/agent/AgentConversation";
@@ -9,7 +10,6 @@ import { AgentSessionPicker } from "@/components/agent/AgentSessionPicker";
 import { AgentSidebar } from "@/components/agent/AgentSidebar";
 import { ResizableSplitPane } from "@/components/ui/ResizableSplitPane";
 import { useAgentSession } from "@/hooks/useAgentSession";
-import { ZHOUKA_NAME } from "@/lib/brand";
 import type { AgentUiContext } from "@/lib/ui-context";
 
 type Props = {
@@ -122,6 +122,8 @@ function AgentWorkbenchSplit({
   uiContext = null,
   autoStart = null,
 }: Omit<Props, "layout" | "subtitle">) {
+  const t = useTranslations("workbench.agent.workbench");
+  const productName = useTranslations("common")("productName");
   const storageKey = `${COLLAPSE_KEY_PREFIX}${pageKey}`;
   // Starts expanded so the first render matches the server markup; the stored
   // preference is applied in an effect. Reading localStorage during render would
@@ -186,7 +188,7 @@ function AgentWorkbenchSplit({
         className="jc-workbench-surface min-h-0 flex-1"
         storageKey={`jc-${pageKey}-panel-width`}
         defaultWidth={400}
-        separatorLabel={`调整简历区与${ZHOUKA_NAME}宽度`}
+        separatorLabel={t("separatorLabel", { name: productName })}
         leftScrollable={false}
         collapsed={collapsed}
         collapsedRail={
@@ -253,6 +255,8 @@ function AgentWorkbenchUnified({
   thinkingLabel,
   conversationBottom = null,
 }: Omit<Props, "layout">) {
+  const t = useTranslations("workbench.agent.workbench");
+  const productName = useTranslations("common")("productName");
   const agent = useAgentSession({
     pageKey,
     profileId,
@@ -307,7 +311,7 @@ function AgentWorkbenchUnified({
                 onClick={agent.resetSession}
                 className="btn btn-sm btn-secondary"
               >
-                新会话
+                {t("newSession")}
               </button>
             ) : null}
           </div>
@@ -327,7 +331,7 @@ function AgentWorkbenchUnified({
           <div className="flex h-full min-h-0 flex-col overflow-hidden">
             {disabled ? (
               <div className="p-4">
-                <p className="notice notice-warn">请先登录以使用{ZHOUKA_NAME}。</p>
+                <p className="notice notice-warn">{t("loginRequired", { name: productName })}</p>
               </div>
             ) : (
               <>

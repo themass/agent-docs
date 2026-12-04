@@ -26,14 +26,21 @@ export function getSpeechRecognitionCtor(): (new () => SpeechRec) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-export function speechErrorMessage(code: string): string {
+type SpeechErrorMessages = {
+  permissionDenied: string;
+  noMic: string;
+  network: string;
+  failed: (code: string) => string;
+};
+
+export function speechErrorMessage(code: string, messages?: SpeechErrorMessages): string {
   if (code === "no-speech" || code === "aborted") return "";
   if (code === "not-allowed" || code === "service-not-allowed") {
-    return "没有麦克风权限，请在浏览器站点设置中允许麦克风。";
+    return messages?.permissionDenied ?? "没有麦克风权限，请在浏览器站点设置中允许麦克风。";
   }
-  if (code === "audio-capture") return "没有找到麦克风";
-  if (code === "network") return "语音识别需要网络连接";
-  return `语音识别失败（${code}）`;
+  if (code === "audio-capture") return messages?.noMic ?? "没有找到麦克风";
+  if (code === "network") return messages?.network ?? "语音识别需要网络连接";
+  return messages ? messages.failed(code) : `语音识别失败（${code}）`;
 }
 
 export function dictationShouldKeepListening(code: string): boolean {

@@ -1,13 +1,9 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 /** Shared so callers render the same dimension names as the chart. */
-export const DIMENSION_LABELS: Record<string, string> = {
-  structure: "结构",
-  relevance: "相关",
-  depth: "深度",
-  communication: "表达",
-  reflection: "复盘",
-};
+export const DIMENSION_KEYS = ["structure", "relevance", "depth", "communication", "reflection"] as const;
 
 type Props = {
   scores: Record<string, number>;
@@ -15,10 +11,12 @@ type Props = {
 };
 
 export function DimensionRadar({ scores, size = 200 }: Props) {
-  const keys = Object.keys(DIMENSION_LABELS).filter((k) => typeof scores[k] === "number");
+  const t = useTranslations("workbench.dimensions");
+  const emptyLabel = useTranslations("workbench.coach")("dimensionEmpty");
+  const keys = DIMENSION_KEYS.filter((k) => typeof scores[k] === "number");
   if (keys.length < 3) {
     return (
-      <p className="text-xs text-ink-500">暂无五维评分数据</p>
+      <p className="text-xs text-ink-500">{emptyLabel}</p>
     );
   }
 
@@ -69,7 +67,7 @@ export function DimensionRadar({ scores, size = 200 }: Props) {
               dominantBaseline="middle"
               className="fill-ink-500 text-micro"
             >
-              {DIMENSION_LABELS[k] ?? k}
+              {t(k)}
             </text>
           </g>
         );

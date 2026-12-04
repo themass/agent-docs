@@ -18,7 +18,9 @@ export function SiteFooter() {
           © {new Date().getFullYear()} {tc("productName")} · {OPERATOR_NAME}
         </p>
         <nav className="flex flex-wrap gap-x-4 gap-y-1" aria-label={t("resources")}>
-          <Link href="/guides" className="hover:text-ink-900">{t("guides")}</Link>
+          {/* Guides are Chinese-only (ADR-013), so this link deliberately stays
+              unprefixed on English pages instead of hopping through /en/guides. */}
+          <a href="/guides" className="hover:text-ink-900">{t("guides")}</a>
           <Link href="/resume-format" className="hover:text-ink-900">{t("resumeFormat")}</Link>
           <Link href="/resume-template" className="hover:text-ink-900">{t("resumeTemplate")}</Link>
         </nav>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import {
@@ -35,6 +36,7 @@ type Props = {
 };
 
 export function ProfilePhotoField({ profile, onSaved }: Props) {
+  const t = useTranslations("workbench.resume.photo");
   const photo = profile.payload.contact.photo;
   const hasPhoto = Boolean(photo?.storage_key);
   const enabled = Boolean(photo?.enabled);
@@ -57,7 +59,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
     // otherwise, so a user who cancels the crop cannot reopen it on that file.
     event.target.value = "";
     if (!file) return;
-    const rejection = photoFileError(file);
+    const rejection = photoFileError(file, t);
     if (rejection) {
       setError(rejection);
       return;
@@ -74,7 +76,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
       onSaved(next);
       setPendingFile(null);
     } catch (err) {
-      setError(userFacingApiError(err, "照片上传失败"));
+      setError(userFacingApiError(err, t("uploadFailed")));
     } finally {
       setBusy(false);
     }
@@ -86,7 +88,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
     try {
       onSaved(await toggleProfilePhoto(profile.id, nextEnabled));
     } catch (err) {
-      setError(userFacingApiError(err, "切换失败"));
+      setError(userFacingApiError(err, t("toggleFailed")));
     } finally {
       setBusy(false);
     }
@@ -98,7 +100,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
     try {
       onSaved(await toggleProfilePhoto(profile.id, enabled, next));
     } catch (err) {
-      setError(userFacingApiError(err, "切换失败"));
+      setError(userFacingApiError(err, t("toggleFailed")));
     } finally {
       setBusy(false);
     }
@@ -111,7 +113,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
       onSaved(await deleteProfilePhoto(profile.id));
       setConfirmingRemove(false);
     } catch (err) {
-      setError(userFacingApiError(err, "移除失败"));
+      setError(userFacingApiError(err, t("removeFailed")));
     } finally {
       setBusy(false);
     }
@@ -133,7 +135,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
         {hasPhoto && photo?.download_url ? (
           <img
             src={photo.download_url}
-            alt="简历照片"
+            alt={t("alt")}
             className={`h-full w-full object-cover object-top ${enabled ? "" : "opacity-45 grayscale"}`}
           />
         ) : (
@@ -163,7 +165,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
             disabled={busy}
             className="btn btn-sm btn-secondary"
           >
-            {hasPhoto ? "更换照片" : "上传照片"}
+            {hasPhoto ? t("replacePhoto") : t("uploadPhoto")}
           </button>
           {hasPhoto ? (
             confirmingRemove ? (
@@ -174,7 +176,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
                   disabled={busy}
                   className="btn btn-sm btn-secondary text-danger-700"
                 >
-                  确认移除
+                  {t("confirmRemove")}
                 </button>
                 <button
                   type="button"
@@ -182,7 +184,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
                   disabled={busy}
                   className="btn btn-sm btn-ghost"
                 >
-                  取消
+                  {t("cancel")}
                 </button>
               </>
             ) : (
@@ -192,7 +194,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
                 disabled={busy}
                 className="btn btn-sm btn-ghost text-ink-500"
               >
-                移除
+                {t("remove")}
               </button>
             )
           ) : null}
@@ -208,7 +210,7 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
                 onChange={(event) => toggle(event.target.checked)}
                 className="h-4 w-4 shrink-0 accent-brand-600"
               />
-              <span>在中文简历上显示</span>
+              <span>{t("showInZh")}</span>
             </label>
             {/* Nested under the main switch because it only widens where an
                 already-shown photo appears; it is not a second way to turn it on.
@@ -226,15 +228,15 @@ export function ProfilePhotoField({ profile, onSaved }: Props) {
                 onChange={(event) => toggleBilingual(event.target.checked)}
                 className="h-4 w-4 shrink-0 accent-brand-600"
               />
-              <span>中英双语版本也显示</span>
+              <span>{t("showInBilingual")}</span>
             </label>
             <p className="text-xs leading-relaxed text-ink-500">
-              英文版简历不会显示照片：欧美招聘流程普遍要求筛掉或遮盖带照片的简历，以降低偏见风险。
+              {t("englishNoPhoto")}
             </p>
           </div>
         ) : (
           <p className="mt-2.5 text-xs leading-relaxed text-ink-500">
-            默认不显示在简历上。上传后可以随时用开关控制，导出的 PDF / Word / HTML 都会跟着变。英文版简历按欧美惯例始终不显示照片。
+            {t("defaultHidden")}
           </p>
         )}
 

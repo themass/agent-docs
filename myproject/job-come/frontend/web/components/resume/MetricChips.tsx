@@ -1,14 +1,8 @@
 "use client";
 
-import { type MetricCandidate } from "@/lib/api/evidence";
+import { useTranslations } from "next-intl";
 
-/** How the achievement runs, in the user's words. Labels the chip honestly rather than
- *  implying every metric is an improvement. */
-const DIRECTION_HINT: Record<string, string> = {
-  down: "越低越好",
-  up: "越高越好",
-  scale: "量级",
-};
+import { type MetricCandidate } from "@/lib/api/evidence";
 
 /**
  * Clickable ways to answer "能用一个数字说明吗".
@@ -29,19 +23,20 @@ const DIRECTION_HINT: Record<string, string> = {
 export function MetricChips({
   metrics,
   onPick,
-  hint = "点一个句式填进去，数字由你填——我们不会替你估。",
+  hint,
 }: {
   metrics: MetricCandidate[];
   onPick: (skeleton: string) => void;
   hint?: string;
 }) {
+  const t = useTranslations("workbench.evidence");
   if (!metrics.length) return null;
   return (
     <div className="mt-2">
-      <p className="text-micro text-ink-500">{hint}</p>
+      <p className="text-micro text-ink-500">{hint ?? t("defaultHint")}</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {metrics.map((m) => {
-          const direction = DIRECTION_HINT[m.direction];
+          const direction = m.direction === "down" || m.direction === "up" || m.direction === "scale" ? t(`direction.${m.direction}`) : undefined;
           return (
             <button
               key={m.dimension}

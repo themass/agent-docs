@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { userFacingApiError } from "@/lib/api/user-error";
 
 import { useCallback, useState } from "react";
@@ -12,7 +13,6 @@ import {
   type Profile,
 } from "@/lib/api/profile";
 import { hasProfileFacts, isProfileParseInFlight, latestProfileSource } from "@/lib/profile-parse";
-import { ZHOUKA_NAME } from "@/lib/brand";
 
 /**
  * How the user chose to build an empty profile.
@@ -48,6 +48,9 @@ export function ProfileUploader({
   profile = null,
   onStartInterview,
 }: Props) {
+  const t = useTranslations("workbench.profile.uploader");
+  const productName = useTranslations("common")("productName");
+  const steps = t.raw("steps") as string[];
   const [busy, setBusy] = useState(false);
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -63,7 +66,7 @@ export function ProfileUploader({
     try {
       onStartInterview(await createProfile(), mode);
     } catch (err) {
-      setError(userFacingApiError(err, "无法创建空档案"));
+      setError(userFacingApiError(err, t("createEmptyFailed")));
     } finally {
       setStarting(null);
     }
@@ -84,7 +87,7 @@ export function ProfileUploader({
       setPasteOpen(false);
       onUploaded(nextProfile);
     } catch (err) {
-      setError(userFacingApiError(err, "这段内容没能建档，请补充一些信息再试。"));
+      setError(userFacingApiError(err, t("pasteFailed")));
     } finally {
       setBusy(false);
     }
@@ -93,7 +96,7 @@ export function ProfileUploader({
   const handleFile = useCallback(
     async (file: File) => {
       if (file.size > MAX_UPLOAD_BYTES) {
-        setError("文件超过 15 MB，请压缩后再上传。");
+        setError(t("fileTooLarge"));
         return;
       }
       setBusy(true);
@@ -103,13 +106,13 @@ export function ProfileUploader({
         const nextProfile = await uploadProfileWithProgress(file, setUploadPercent);
         onUploaded(nextProfile);
       } catch (err) {
-        setError(userFacingApiError(err, "上传失败"));
+        setError(userFacingApiError(err, t("uploadFailed")));
       } finally {
         setBusy(false);
         setUploadPercent(null);
       }
     },
-    [onUploaded],
+    [onUploaded, t],
   );
 
   async function onChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -143,24 +146,24 @@ export function ProfileUploader({
   if (failedSource?.parse_status === "failed") {
     return (
       <section className="rounded-2xl border border-red-200 bg-red-50/60 p-5" role="alert">
-        <h3 className="text-sm font-semibold text-red-900">简历解析未完成</h3>
-        <p className="mt-2 break-words text-sm text-red-800">{failedSource.parse_error || "解析服务暂时未完成处理，原文件已保留。请稍后重试。"}</p>
+        <h3 className="text-sm font-semibold text-red-900">{t("parseFailedTitle")}</h3>
+        <p className="mt-2 break-words text-sm text-red-800">{failedSource.parse_error || t("parseFailedFallback")}</p>
         <p className="mt-2 text-xs text-ink-600">
-          {hasProfileFacts(profile) ? "原有档案未被覆盖，仍可查看和编辑。" : "本次没有生成可确认的档案，不会将空内容视为解析成功。"}
+          {hasProfileFacts(profile) ? t("parseFailedKept") : t("parseFailedNoProfile")}
         </p>
         <label className="btn btn-sm btn-secondary mt-4 cursor-pointer">
-          {busy ? "上传中…" : "重新上传解析"}
+          {busy ? t("uploading") : t("reuploadParse")}
           <input type="file" className="sr-only" accept={ACCEPTED_RESUME_TYPES} disabled={busy} onChange={onChange} />
         </label>
         {onStartInterview ? (
           <div className="mt-4 border-t border-red-200 pt-4">
-            <p className="text-xs text-ink-600">也可以先从空白简历开始，不必等待解析服务恢复。</p>
+            <p className="text-xs text-ink-600">{t("startFromBlankHint")}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" disabled={starting !== null || busy} onClick={() => void startWithoutResume("interview")} className="btn btn-sm btn-secondary">
-                {starting === "interview" ? "正在准备…" : "从零填写简历"}
+                {starting === "interview" ? t("preparing") : t("startFromScratch")}
               </button>
               <button type="button" disabled={starting !== null || busy} onClick={() => void startWithoutResume("chat")} className="btn btn-sm btn-ghost">
-                {starting === "chat" ? "正在准备…" : `和${ZHOUKA_NAME}聊着写`}
+                {starting === "chat" ? t("preparing") : t("chatWithProduct", { product: productName })}
               </button>
             </div>
           </div>
@@ -173,9 +176,9 @@ export function ProfileUploader({
   if (hasProfile) {
     return (
       <div className="card-sunken flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <p className="text-sm text-ink-600">需要替换简历？拖拽新文件到此处或点击上传</p>
+        <p className="text-sm text-ink-600">{t("replaceHint")}</p>
         <label className="btn btn-sm btn-secondary cursor-pointer">
-          {busy ? "上传中…" : "重新上传"}
+          {busy ? t("uploading") : t("reupload")}
           <input
             type="file"
             className="sr-only"
@@ -223,40 +226,40 @@ export function ProfileUploader({
         </svg>
       </div>
       <h2 className="relative mt-5 text-xl font-semibold tracking-tight text-ink-900">
-        开始准备你的简历
+        {t("startTitle")}
       </h2>
       <p className="relative mx-auto mt-2 max-w-prose text-sm leading-relaxed text-ink-500">
-        没有简历可以从零创建；已有完整、半成品或旧简历，可以上传后继续补全。
+        {t("startDescription")}
       </p>
       {onStartInterview ? (
         <section className="relative mx-auto mt-6 w-full max-w-2xl rounded-2xl border border-brand-200 bg-brand-50/70 p-4 text-left shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-ink-900">没有简历？也可以从零开始</p>
+              <p className="text-sm font-semibold text-ink-900">{t("noResumeTitle")}</p>
               <p className="mt-1 text-xs leading-relaxed text-ink-600">
-                直接补全经历，舟卡会帮你整理成可编辑的简历草稿；已有旧简历也可以先上传再补充。
+                {t("noResumeDescription", { product: productName })}
               </p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">
               <button type="button" onClick={() => void startWithoutResume("chat")} disabled={starting !== null} className="btn btn-sm btn-primary">
-                {starting === "chat" ? "正在准备…" : `和${ZHOUKA_NAME}聊着写`}
+                {starting === "chat" ? t("preparing") : t("chatWithProduct", { product: productName })}
               </button>
               <button type="button" onClick={() => void startWithoutResume("interview")} disabled={starting !== null} className="btn btn-sm btn-secondary">
-                {starting === "interview" ? "正在准备…" : "按问题填写"}
+                {starting === "interview" ? t("preparing") : t("answerQuestions")}
               </button>
             </div>
           </div>
         </section>
       ) : null}
-      <p className="relative mt-5 text-xs text-ink-500">已有简历或很久没更新？上传后可以继续补全和修改</p>
+      <p className="relative mt-5 text-xs text-ink-500">{t("oldResumeHint")}</p>
       <label className="btn btn-lg btn-primary-emphasis relative mt-2 cursor-pointer">
         {busy ? (
           uploadPercent === null
-            ? "正在创建档案…"
+            ? t("creatingProfile")
             : uploadPercent >= 100
-              ? "文件已传完，正在保存…"
-              : `上传中 ${uploadPercent}%`
-        ) : "选择文件"}
+              ? t("savingFile")
+              : t("uploadProgress", { percent: uploadPercent })
+        ) : t("chooseFile")}
         <input
           type="file"
           className="sr-only"
@@ -266,11 +269,11 @@ export function ProfileUploader({
         />
       </label>
       {busy && uploadPercent !== null ? (
-        <div className="relative mx-auto mt-3 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-brand-100" aria-label={`文件上传进度 ${uploadPercent}%`}>
+        <div className="relative mx-auto mt-3 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-brand-100" aria-label={t("uploadProgressAria", { percent: uploadPercent })}>
           <div className="h-full rounded-full bg-brand-600 transition-[width] duration-150" style={{ width: `${uploadPercent}%` }} />
         </div>
       ) : null}
-      <p className="relative mt-3 text-xs text-ink-500">或把文件拖到这片区域</p>
+      <p className="relative mt-3 text-xs text-ink-500">{t("dragHere")}</p>
 
       {/* Second way in: text. A resume that lives in a chat message, or a paragraph the
           user would rather type than save as a file, used to require creating a `.txt`
@@ -283,10 +286,10 @@ export function ProfileUploader({
               onClick={() => setPasteOpen(true)}
               className="btn btn-md btn-secondary"
             >
-              粘贴简历内容
+              {t("pasteContent")}
             </button>
             <p className="mt-2 text-xs text-ink-500">
-              手上没有文件也行，直接把旧简历原文或一段自述贴进来
+              {t("pasteHint")}
             </p>
           </div>
         ) : (
@@ -295,10 +298,10 @@ export function ProfileUploader({
               htmlFor="profile-paste"
               className="block text-sm font-medium text-ink-800"
             >
-              粘贴简历原文，或写一段你做过什么
+              {t("pasteLabel")}
             </label>
             <p className="mt-1 text-xs leading-relaxed text-ink-500">
-              带上公司、时间和具体做的事。信息越全，整理出的档案越准。
+              {t("pasteFormatHint")}
             </p>
             <textarea
               id="profile-paste"
@@ -306,18 +309,16 @@ export function ProfileUploader({
               onChange={(e) => setPasteText(e.target.value)}
               rows={8}
               disabled={busy}
-              placeholder={
-                "示例：\n2019.03-2024.08 字节跳动 推荐架构组 技术专家\n负责召回链路重构，QPS 从 3 万提升到 12 万，P99 下降 40%\n带 6 人小组完成特征平台迁移"
-              }
+              placeholder={t("pastePlaceholder")}
               className="field mt-3 min-h-[11rem] w-full resize-y leading-relaxed"
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-ink-500">
                 {pasteChars === 0
-                  ? `至少 ${MIN_PASTE_CHARS} 字`
+                  ? t("minChars", { min: MIN_PASTE_CHARS })
                   : pasteChars < MIN_PASTE_CHARS
-                    ? `还差 ${MIN_PASTE_CHARS - pasteChars} 字`
-                    : `${pasteChars} 字`}
+                    ? t("charsRemaining", { remaining: MIN_PASTE_CHARS - pasteChars })
+                    : t("charsCount", { count: pasteChars })}
               </p>
               <div className="flex items-center gap-2">
                 <button
@@ -329,7 +330,7 @@ export function ProfileUploader({
                   disabled={busy}
                   className="btn btn-sm btn-ghost"
                 >
-                  取消
+                  {t("cancel")}
                 </button>
                 <button
                   type="button"
@@ -337,7 +338,7 @@ export function ProfileUploader({
                   disabled={busy || pasteChars < MIN_PASTE_CHARS}
                   className="btn btn-sm btn-primary"
                 >
-                  {busy ? "正在建档…" : "开始整理"}
+                  {busy ? t("building") : t("startOrganizing")}
                 </button>
               </div>
             </div>
@@ -347,11 +348,7 @@ export function ProfileUploader({
 
       {/* What happens next: removes the "I uploaded, now what?" gap. */}
       <ul className="relative mx-auto mt-8 flex max-w-xl flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-surface-border pt-5">
-        {[
-          "解析并整理成结构化档案",
-          "你逐段确认事实",
-          "按岗位生成优化稿",
-        ].map((text, idx) => (
+        {steps.map((text, idx) => (
           <li key={text} className="flex items-center gap-1.5 text-xs text-ink-500">
             <span className="flex h-4 w-4 items-center justify-center rounded-full bg-ink-100 text-micro font-semibold text-ink-500">
               {idx + 1}

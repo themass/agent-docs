@@ -1,5 +1,6 @@
 "use client";
 
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { AgentConversation } from "@/components/agent/AgentConversation";
@@ -7,7 +8,6 @@ import { AgentHeader } from "@/components/agent/AgentHeader";
 import { AgentHistoryDrawer } from "@/components/agent/AgentHistoryDrawer";
 import { useAgentSession } from "@/hooks/useAgentSession";
 import { sessionHeaderSubtitle } from "@/lib/agent-session-display";
-import { ZHOUKA_NAME } from "@/lib/brand";
 import { formatUiFocusChip, type AgentUiContext } from "@/lib/ui-context";
 
 type Props = {
@@ -47,6 +47,9 @@ export function AgentSidebar({
   onStatusChange,
   autoStart = null,
 }: Props) {
+  const t = useTranslations("workbench.agent.sidebar");
+  const locale = useLocale();
+  const productName = useTranslations("common")("productName");
   const [historyOpen, setHistoryOpen] = useState(false);
   const agent = useAgentSession({
     pageKey,
@@ -86,6 +89,7 @@ export function AgentSidebar({
     agent.sessions,
     agent.sessionId,
     firstUserLine,
+    locale,
   );
 
   // Two different queues, and conflating them would mislead. `queueWait` is waiting
@@ -95,13 +99,13 @@ export function AgentSidebar({
     agent.busy
       ? agent.queueWait
         ? agent.queueWait.ahead > 0
-          ? `排队中（前面 ${agent.queueWait.ahead} 个）`
-          : "排队中，马上开始"
+          ? t("queueAhead", { count: agent.queueWait.ahead })
+          : t("queueNext")
         : agent.steerQueue.length > 0
-          ? `插队纠偏 ×${agent.steerQueue.length}`
+          ? t("steer", { count: agent.steerQueue.length })
           : agent.followUpQueue.length > 0
-            ? `排队 ${agent.followUpQueue.length} 条`
-            : "正在回复…"
+            ? t("followUp", { count: agent.followUpQueue.length })
+            : t("replying")
       : undefined;
 
   return (
@@ -130,7 +134,7 @@ export function AgentSidebar({
       />
 
       {disabled ? (
-        <p className="px-4 py-8 text-center text-sm text-warn-900">请先登录以使用{ZHOUKA_NAME}。</p>
+        <p className="px-4 py-8 text-center text-sm text-warn-900">{t("loginRequired", { name: productName })}</p>
       ) : (
         <>
           <AgentConversation

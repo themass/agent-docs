@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import type { ResumeDraft } from "@/lib/api/resume";
 import { experienceLabel, type AgentUiFocus } from "@/lib/ui-context";
 
@@ -47,13 +49,6 @@ type Props = {
   onUiFocus?: (focus: AgentUiFocus) => void;
 };
 
-const SECTION_TITLES: Record<string, string> = {
-  experience: "工作经历（优化稿）",
-  experience_blocks: "工作经历（优化稿）",
-  projects: "项目经历",
-  project_blocks: "项目经历",
-};
-
 /**
  * The structured view of a generated draft.
  *
@@ -73,6 +68,8 @@ export function ResumeStructuredPreview({
   focusPath = null,
   onUiFocus,
 }: Props) {
+  const t = useTranslations("workbench.resume.structured");
+  const profileT = useTranslations("workbench.profile");
   if (generating) {
     return (
       <ElevatePreviewGenerating progress={progress} startedAt={loadStartedAt} onRetry={onRetry} />
@@ -83,7 +80,7 @@ export function ResumeStructuredPreview({
     return (
       <div className="card-sunken bg-sheen px-4 py-12 text-center">
         <p className="mx-auto max-w-prose text-sm leading-relaxed text-ink-500">
-          点顶部工具栏的「生成预览」，完成后会自动显示在这里，无需刷新页面。
+          {t("emptyHint")}
         </p>
       </div>
     );
@@ -134,7 +131,7 @@ export function ResumeStructuredPreview({
     if (!experiences.length) return null;
     return (
       <div key="experience" className="space-y-3">
-        <h3 className="label-meta">{SECTION_TITLES.experience}</h3>
+        <h3 className="label-meta">{t("sections.experience")}</h3>
         {experiences.map((exp, idx) => {
           const path = `experiences[${idx}]`;
           const focused = focusPath === path || (focusPath?.startsWith(`${path}.`) ?? false);
@@ -148,7 +145,7 @@ export function ResumeStructuredPreview({
                 onUiFocus?.({
                   path,
                   kind: "preview-experience",
-                  label: experienceLabel(exp.company ?? "", exp.title ?? ""),
+                  label: experienceLabel(exp.company ?? "", exp.title ?? "", profileT),
                 })
               }
               className={`card card-pad cursor-pointer transition hover:shadow-raised ${
@@ -158,7 +155,7 @@ export function ResumeStructuredPreview({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-base font-semibold tracking-tight text-ink-900">
-                    {exp.title ?? "职位"}
+                    {exp.title ?? t("titleFallback")}
                     {inlineScope(exp.scope_line) ? (
                       <span className="ml-2 text-sm font-medium text-ink-500">
                         · {inlineScope(exp.scope_line)}
@@ -166,7 +163,7 @@ export function ResumeStructuredPreview({
                     ) : null}
                   </p>
                   <p className="mt-0.5 text-sm font-medium text-brand-700">
-                    {exp.company ?? "公司"}
+                    {exp.company ?? t("companyFallback")}
                   </p>
                 </div>
                 {exp.date_range ? (
@@ -197,9 +194,10 @@ export function ResumeStructuredPreview({
                         onUiFocus?.({
                           path: bulletPath,
                           kind: "highlight",
-                          label: `${experienceLabel(exp.company ?? "", exp.title ?? "")} · 要点 ${
-                            bIdx + 1
-                          }`,
+                          label: t("bulletLabel", {
+                            experience: experienceLabel(exp.company ?? "", exp.title ?? "", profileT),
+                            index: bIdx + 1,
+                          }),
                           excerpt: bullet,
                         });
                       }}
@@ -224,7 +222,7 @@ export function ResumeStructuredPreview({
     if (!projects.length) return null;
     return (
       <div key="projects" className="space-y-3">
-        <h3 className="label-meta">{SECTION_TITLES.projects}</h3>
+        <h3 className="label-meta">{t("sections.projects")}</h3>
         {projects.map((proj, idx) => {
           const path = `projects[${idx}]`;
           const focused = focusPath === path || (focusPath?.startsWith(`${path}.`) ?? false);
@@ -237,7 +235,7 @@ export function ResumeStructuredPreview({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-base font-semibold tracking-tight text-ink-900">
-                    {proj.name ?? "项目"}
+                    {proj.name ?? t("projectFallback")}
                   </p>
                   {proj.role ? (
                     <p className="mt-0.5 text-sm font-medium text-brand-700">{proj.role}</p>
@@ -314,7 +312,7 @@ export function ResumeStructuredPreview({
 
       {sections.summary ? (
         <div className="card card-pad">
-          <h3 className="label-meta">个人摘要</h3>
+          <h3 className="label-meta">{t("summary")}</h3>
           <p className="mt-2 text-sm leading-relaxed text-ink-700">{sections.summary}</p>
         </div>
       ) : null}
@@ -323,7 +321,7 @@ export function ResumeStructuredPreview({
 
       {sections.skills_block?.content ? (
         <div className="card card-pad">
-          <h3 className="label-meta">技能</h3>
+          <h3 className="label-meta">{t("skills")}</h3>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {sections.skills_block.content.split(/[,，；;]/).map((skill) => {
               const label = skill.trim();

@@ -128,6 +128,10 @@ export type AgentCameraLabels = {
   unsupported: string;
   /** Fallback when a specific camera error has no mapped message. */
   blockedFallback: string;
+  permissionDenied: string;
+  notFound: string;
+  inUse: string;
+  unsupportedSettings: string;
   retry: string;
   previewAlt: string;
   retake: string;
@@ -145,6 +149,8 @@ export type AgentVoiceCardLabels = {
   uploadFailed: string;
   noTranscript: string;
   removeAria: string;
+  /** Locale-aware clip length; `null` when shorter than a second. */
+  formatDuration: (ms?: number | null) => string | null;
 };
 
 /** Live recording strip (`VoiceCaptureBar`) copy. */
@@ -208,6 +214,18 @@ export type AgentComposerLabels = {
   camera: AgentCameraLabels;
   voiceCard: AgentVoiceCardLabels;
   voiceCaptureBar: AgentVoiceCaptureBarLabels;
+  /** User-facing copy for a failed attachment size check. */
+  attachmentTooLarge: (label: string, sizeMb: number, limitMb: number) => string;
+  attachmentTotalTooLarge: (limitMb: number) => string;
+  /** User-facing copy for a failed Web Speech API recognition. */
+  speechPermissionDenied: string;
+  speechNoMic: string;
+  speechNetwork: string;
+  speechFailed: (code: string) => string;
+  /** Voice orb chrome. */
+  voiceOrbDialogAria: string;
+  voiceOrbDragTitle: string;
+  voiceOrbListening: string;
   imageViewer: AgentImageViewerLabels;
   audioPlayer: AgentAudioPlayerLabels;
   /** Close aria-label for the sidebar Context Usage popover (`TokenMeter`). */

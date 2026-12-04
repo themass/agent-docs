@@ -5,6 +5,7 @@ const path = require('node:path');
 const ts = require('typescript');
 const React = require('react');
 const {renderToStaticMarkup} = require('react-dom/server');
+const nextIntl = require('./next-intl-mock.cjs');
 const cache = new Map();
 function load(file, react = React) {
   if (react === React && cache.has(file)) return cache.get(file);
@@ -14,6 +15,7 @@ function load(file, react = React) {
   }).outputText;
   new Function('exports','require',code)(mod.exports,name=>{
     if(name==='react') return react;
+    if(name==='next-intl') return nextIntl;
     if(name==='react/jsx-runtime')return require(name);
     if(name==='@/lib/ui-context')return {experienceLabel:(a,b)=>`${a} · ${b}`};
     if(name==='@/components/resume/ProfilePhotoField')return {ProfilePhotoField:()=>null};

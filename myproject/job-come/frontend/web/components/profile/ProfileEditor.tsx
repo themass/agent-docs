@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { userFacingApiError } from "@/lib/api/user-error";
 
 import { useState } from "react";
@@ -12,6 +13,7 @@ type Props = {
 };
 
 export function ProfileEditor({ profile, onSaved }: Props) {
+  const t = useTranslations("workbench.profile.editor");
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState(profile.payload.summary ?? "");
   const [name, setName] = useState(profile.payload.contact.name ?? "");
@@ -41,9 +43,9 @@ export function ProfileEditor({ profile, onSaved }: Props) {
         profile.version,
       );
       onSaved(next);
-      setMessage("已保存");
+      setMessage(t("saved"));
     } catch (err) {
-      setMessage(userFacingApiError(err, "保存失败"));
+      setMessage(userFacingApiError(err, t("saveFailed")));
     } finally {
       setBusy(false);
     }
@@ -58,8 +60,8 @@ export function ProfileEditor({ profile, onSaved }: Props) {
         aria-expanded={open}
       >
         <div>
-          <p className="text-sm font-semibold text-ink-900">快速编辑</p>
-          <p className="mt-0.5 text-xs text-ink-500">修改姓名、联系方式与个人总结</p>
+          <p className="text-sm font-semibold text-ink-900">{t("quickEdit")}</p>
+          <p className="mt-0.5 text-xs text-ink-500">{t("quickEditHint")}</p>
         </div>
         <svg
           className={`h-5 w-5 text-ink-400 transition ${open ? "rotate-180" : ""}`}
@@ -75,7 +77,7 @@ export function ProfileEditor({ profile, onSaved }: Props) {
         <div className="space-y-4 border-t border-surface-border px-4 pb-5 pt-4 sm:px-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm">
-              <span className="mb-1.5 block font-medium text-ink-800">姓名</span>
+              <span className="mb-1.5 block font-medium text-ink-800">{t("name")}</span>
               <input
                 className="field"
                 value={name}
@@ -83,7 +85,7 @@ export function ProfileEditor({ profile, onSaved }: Props) {
               />
             </label>
             <label className="block text-sm">
-              <span className="mb-1.5 block font-medium text-ink-800">所在地</span>
+              <span className="mb-1.5 block font-medium text-ink-800">{t("location")}</span>
               <input
                 className="field"
                 value={location}
@@ -91,7 +93,7 @@ export function ProfileEditor({ profile, onSaved }: Props) {
               />
             </label>
             <label className="block text-sm">
-              <span className="mb-1.5 block font-medium text-ink-800">邮箱</span>
+              <span className="mb-1.5 block font-medium text-ink-800">{t("email")}</span>
               <input
                 type="email"
                 className="field"
@@ -100,7 +102,7 @@ export function ProfileEditor({ profile, onSaved }: Props) {
               />
             </label>
             <label className="block text-sm">
-              <span className="mb-1.5 block font-medium text-ink-800">手机</span>
+              <span className="mb-1.5 block font-medium text-ink-800">{t("phone")}</span>
               <input
                 className="field"
                 value={phone}
@@ -109,7 +111,7 @@ export function ProfileEditor({ profile, onSaved }: Props) {
             </label>
           </div>
           <label className="block text-sm">
-            <span className="mb-1.5 block font-medium text-ink-800">个人总结</span>
+            <span className="mb-1.5 block font-medium text-ink-800">{t("summary")}</span>
             <textarea
               className="field min-h-28 leading-relaxed"
               value={summary}
@@ -123,11 +125,11 @@ export function ProfileEditor({ profile, onSaved }: Props) {
               disabled={busy}
               className="btn btn-md btn-primary"
             >
-              {busy ? "保存中…" : "保存修改"}
+              {busy ? t("saving") : t("save")}
             </button>
             {message ? (
               <p
-                className={`text-sm ${message === "已保存" ? "text-success-700" : "text-danger-700"}`}
+                className={`text-sm ${message === t("saved") ? "text-success-700" : "text-danger-700"}`}
                 role="status"
               >
                 {message}

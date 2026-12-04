@@ -1,11 +1,19 @@
 import type { ProfileExperience, ProfilePayload } from "@/lib/api/profile";
 import { parsePhaseLabel } from "@/lib/profile-parse";
 
-export function formatDateRange(start: string | null | undefined, end?: string | null): string {
+type Translator = (key: string, values?: Record<string, string | number>) => string;
+
+export function formatDateRange(
+  start: string | null | undefined,
+  end?: string | null,
+  t?: Translator,
+): string {
   const s = (start ?? "").trim();
   const e = (end ?? "").trim();
-  if (!s && !e) return "时间待补充";
-  if (!e || e === "至今" || e.toLowerCase() === "present") return `${s} — 至今`;
+  if (!s && !e) return t ? t("utils.datePending") : "时间待补充";
+  if (!e || e === "至今" || e.toLowerCase() === "present") {
+    return t ? t("utils.toPresent", { start: s }) : `${s} — 至今`;
+  }
   return `${s} — ${e}`;
 }
 
@@ -30,22 +38,27 @@ export function isParseDraft(summary: string | null | undefined): boolean {
   return Boolean(summary?.includes("解析草稿") || summary?.includes("请核对"));
 }
 
-export function headlineFromProfile(payload: ProfilePayload): string {
+export function headlineFromProfile(payload: ProfilePayload, t?: Translator): string {
   const latest = payload.experiences[0];
   if (latest?.title && latest?.company) return `${latest.title} · ${latest.company}`;
   if (latest?.title) return latest.title;
-  return "求职者";
+  return t ? t("utils.jobSeeker") : "求职者";
 }
 
 export function parseStatusLabel(
   status: string,
   parsePhase?: string | null,
+  t?: Translator,
 ): { label: string; tone: "ok" | "warn" | "pending" } {
   const s = status.toLowerCase();
-  if (s === "done" || s === "parsed" || s === "success") return { label: "解析完成", tone: "ok" };
-  if (s === "failed" || s === "error") return { label: "解析失败", tone: "warn" };
-  if (parsePhase) {
-    return { label: parsePhaseLabel(parsePhase), tone: "pending" };
+  if (s === "done" || s === "parsed" || s === "success") {
+    return { label: t ? t("utils.statusDone") : "解析完成", tone: "ok" };
   }
-  return { label: "解析中", tone: "pending" };
+  if (s === "failed" || s === "error") {
+    return { label: t ? t("utils.statusFailed") : "解析失败", tone: "warn" };
+  }
+  if (parsePhase) {
+    return { label: parsePhaseLabel(parsePhase, t), tone: "pending" };
+  }
+  return { label: t ? t("utils.statusRunning") : "解析中", tone: "pending" };
 }

@@ -30,20 +30,29 @@ function megabytes(bytes: number): number {
  *
  * Returns user-facing copy to show, or `null` when the attachment fits.
  */
+type SizeErrorMessages = {
+  tooLarge: (label: string, sizeMb: number, limitMb: number) => string;
+  totalTooLarge: (limitMb: number) => string;
+};
+
 export function attachmentSizeError(
   label: string,
   bytes: number,
   alreadyAttachedBytes: number,
+  messages?: SizeErrorMessages,
 ): string | null {
   if (bytes > MAX_ATTACHMENT_BYTES) {
-    return `「${label}」约 ${megabytes(bytes)} MB，超过了 ${megabytes(
-      MAX_ATTACHMENT_BYTES,
-    )} MB 上限，请压缩后再发送。`;
+    const sizeMb = megabytes(bytes);
+    const limitMb = megabytes(MAX_ATTACHMENT_BYTES);
+    return messages
+      ? messages.tooLarge(label, sizeMb, limitMb)
+      : `「${label}」约 ${sizeMb} MB，超过了 ${limitMb} MB 上限，请压缩后再发送。`;
   }
   if (alreadyAttachedBytes + bytes > MAX_MESSAGE_ATTACHMENT_BYTES) {
-    return `这条消息的附件合计超过 ${megabytes(
-      MAX_MESSAGE_ATTACHMENT_BYTES,
-    )} MB，请分几次发送。`;
+    const limitMb = megabytes(MAX_MESSAGE_ATTACHMENT_BYTES);
+    return messages
+      ? messages.totalTooLarge(limitMb)
+      : `这条消息的附件合计超过 ${limitMb} MB，请分几次发送。`;
   }
   return null;
 }

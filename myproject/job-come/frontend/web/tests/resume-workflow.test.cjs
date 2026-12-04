@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const ts = require("typescript");
 const fs = require("node:fs");
 const path = require("node:path");
+const nextIntl = require("./next-intl-mock.cjs");
 
 const code = ts.transpileModule(
   fs.readFileSync(path.join(__dirname, "../lib/resume-workflow.ts"), "utf8"),
@@ -82,6 +83,7 @@ test("parsing studio renders only upload progress, not old facts or preview pane
   const studio = { exports: {} };
   new Function("exports", "require", studioCode)(studio.exports, (name) => {
     if (name === "react" || name === "react/jsx-runtime") return require(name);
+    if (name === "next-intl") return nextIntl;
     if (name === "@/lib/profile-parse") return parseMod.exports;
     if (name === "@/lib/hooks/useResumeQualityReview") return {
       useResumeQualityReview: (target) => { assert.equal(target.canReview, false); return {}; },
@@ -139,6 +141,7 @@ test("failed first upload studio renders upload recovery only", () => {
   const studio = { exports: {} };
   new Function("exports", "require", compiled)(studio.exports, (name) => {
     if (name === "react" || name === "react/jsx-runtime") return require(name);
+    if (name === "next-intl") return nextIntl;
     if (name === "@/lib/profile-parse") return parseMod.exports;
     if (name === "@/lib/hooks/useResumeQualityReview") return {
       useResumeQualityReview: (target) => { assert.equal(target.canReview, false); return {}; },
@@ -168,6 +171,7 @@ test("failed upload card exposes the actual safe error and preserved-profile not
   const uploader = { exports: {} };
   new Function("exports", "require", compiled)(uploader.exports, (name) => {
     if (name === "react" || name === "react/jsx-runtime") return require(name);
+    if (name === "next-intl") return nextIntl;
     if (name === "@/lib/profile-parse") return parseMod.exports;
     if (name === "@/lib/hooks/useResumeQualityReview") return {
       useResumeQualityReview: (target) => { assert.equal(target.canReview, false); return {}; },

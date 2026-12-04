@@ -5,9 +5,10 @@ import {
   type ProfileEducation,
   type ProfileExperience,
 } from "@/lib/api/profile";
+import { useTranslations } from "next-intl";
+
 import type { ProfileDraftController } from "@/lib/hooks/useProfileDraft";
 import { ProfilePhotoField } from "@/components/resume/ProfilePhotoField";
-import { ZHOUKA_NAME } from "@/lib/brand";
 import { experienceLabel, type AgentUiFocus } from "@/lib/ui-context";
 
 type Props = {
@@ -43,6 +44,9 @@ function emptyEducation(): ProfileEducation {
 }
 
 export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null, onUiFocus }: Props) {
+  const t = useTranslations("workbench.profile.studio");
+  const tp = useTranslations("workbench.profile");
+  const product = useTranslations("common")("productName");
   const { draft, setPayload } = editor;
   if (!draft || draft.base.id !== profile.id) return null;
   const payload = draft.payload;
@@ -80,30 +84,30 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
   return (
     <div className="space-y-5">
       <div role="status" className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-surface-border bg-surface p-3 shadow-sm">
-        <span className="text-sm text-ink-700">{editor.busy ? "保存中…" : editor.dirty ? "有未保存的修改" : "档案已保存"}</span>
+        <span className="text-sm text-ink-700">{editor.busy ? t("saving") : editor.dirty ? t("unsaved") : t("saved")}</span>
         <button type="button" onClick={() => void editor.save()} disabled={editor.busy || !editor.dirty || Boolean(draft.conflict)} className="btn btn-sm btn-primary">
-          {editor.busy ? "保存中…" : "保存修改"}
+          {editor.busy ? t("saving") : t("save")}
         </button>
         {editor.message ? <p className="w-full text-sm text-ink-700">{editor.message}</p> : null}
         {draft.conflict ? <div role="alert" className="w-full text-sm text-danger-700">
-          档案已在其他位置更新。你的输入已保留，尚未覆盖服务器内容。可先下载未保存内容留作备份，再加载最新档案重新合并。
-          <button type="button" onClick={editor.downloadDraft} className="btn btn-sm btn-secondary mt-2">下载未保存内容</button>
-          <button type="button" onClick={editor.discard} disabled={editor.busy} className="btn btn-sm btn-secondary mt-2">放弃本次编辑，加载最新档案</button>
+          {t("conflictBody")}
+          <button type="button" onClick={editor.downloadDraft} className="btn btn-sm btn-secondary mt-2">{t("downloadDraft")}</button>
+          <button type="button" onClick={editor.discard} disabled={editor.busy} className="btn btn-sm btn-secondary mt-2">{t("discard")}</button>
         </div> : null}
       </div>
       <section className="card card-pad">
-        <h3 className="label-meta">基本信息</h3>
+        <h3 className="label-meta">{t("basicInfo")}</h3>
         {/* The photo saves through its own endpoints the moment it changes, so it sits
             above the form fields rather than inside the block this form's Save button
             commits — see the note in `ProfilePhotoField`. `onSaved` is the editor's
             own handler, which refreshes `profile` and therefore `expected_version`. */}
         <div className="mt-4">
-          <p className="mb-2 text-sm font-medium text-ink-800">简历照片</p>
+          <p className="mb-2 text-sm font-medium text-ink-800">{t("photoTitle")}</p>
           <ProfilePhotoField profile={profile} onSaved={onSaved} />
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="block text-sm sm:col-span-2">
-            <span className="mb-1.5 block font-medium text-ink-800">姓名</span>
+            <span className="mb-1.5 block font-medium text-ink-800">{t("name")}</span>
             <input
               className={inputClass}
               value={payload.contact.name ?? ""}
@@ -116,7 +120,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
             />
           </label>
           <label className="block text-sm">
-            <span className="mb-1.5 block font-medium text-ink-800">邮箱</span>
+            <span className="mb-1.5 block font-medium text-ink-800">{t("email")}</span>
             <input
               type="email"
               className={inputClass}
@@ -130,7 +134,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
             />
           </label>
           <label className="block text-sm">
-            <span className="mb-1.5 block font-medium text-ink-800">手机</span>
+            <span className="mb-1.5 block font-medium text-ink-800">{t("phone")}</span>
             <input
               className={inputClass}
               value={payload.contact.phone ?? ""}
@@ -143,7 +147,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
             />
           </label>
           <label className="block text-sm sm:col-span-2">
-            <span className="mb-1.5 block font-medium text-ink-800">所在地</span>
+            <span className="mb-1.5 block font-medium text-ink-800">{t("location")}</span>
             <input
               className={inputClass}
               value={payload.contact.location ?? ""}
@@ -157,7 +161,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
           </label>
         </div>
         <label className="mt-4 block text-sm">
-          <span className="mb-1.5 block font-medium text-ink-800">个人总结</span>
+          <span className="mb-1.5 block font-medium text-ink-800">{t("summary")}</span>
           <textarea
             className={`${inputClass} min-h-28 leading-relaxed`}
             value={payload.summary ?? ""}
@@ -168,7 +172,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
 
       <section className="card card-pad">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="label-meta">工作经历</h3>
+          <h3 className="label-meta">{t("experienceSection")}</h3>
           <button
             type="button"
             onClick={() =>
@@ -179,14 +183,14 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
             }
             className="btn btn-sm btn-secondary"
           >
-            + 添加经历
+            {t("addExperience")}
           </button>
         </div>
 
         {!payload.experiences.length ? (
           <div className="card-sunken mt-4 px-4 py-10 text-center">
             <p className="mx-auto max-w-prose text-sm leading-relaxed text-ink-500">
-              暂无工作经历。点击「添加经历」或让{ZHOUKA_NAME}帮你整理。
+              {t("experienceEmpty", { product })}
             </p>
           </div>
         ) : (
@@ -199,7 +203,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
                   onUiFocus?.({
                     path: `experiences[${expIndex}]`,
                     kind: "experience",
-                    label: experienceLabel(exp.company, exp.title),
+                    label: experienceLabel(exp.company, exp.title, tp),
                   })
                 }
                 className={`rounded-xl bg-surface-sunken p-4 ring-1 ring-inset transition ${
@@ -211,7 +215,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
               >
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block text-sm">
-                    <span className="mb-1.5 block font-medium text-ink-800">公司</span>
+                    <span className="mb-1.5 block font-medium text-ink-800">{t("company")}</span>
                     <input
                       className={inputClass}
                       value={exp.company}
@@ -219,7 +223,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
                     />
                   </label>
                   <label className="block text-sm">
-                    <span className="mb-1.5 block font-medium text-ink-800">职位</span>
+                    <span className="mb-1.5 block font-medium text-ink-800">{t("position")}</span>
                     <input
                       className={inputClass}
                       value={exp.title}
@@ -227,7 +231,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
                     />
                   </label>
                   <label className="block text-sm">
-                    <span className="mb-1.5 block font-medium text-ink-800">开始</span>
+                    <span className="mb-1.5 block font-medium text-ink-800">{t("start")}</span>
                     <input
                       className={inputClass}
                       placeholder="2020-01"
@@ -236,10 +240,10 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
                     />
                   </label>
                   <label className="block text-sm">
-                    <span className="mb-1.5 block font-medium text-ink-800">结束</span>
+                    <span className="mb-1.5 block font-medium text-ink-800">{t("end")}</span>
                     <input
                       className={inputClass}
-                      placeholder="至今"
+                      placeholder={t("present")}
                       value={exp.end_date ?? ""}
                       onChange={(e) =>
                         patchExperience(expIndex, { end_date: e.target.value || null })
@@ -254,31 +258,31 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
                     reachable by users who came in through the interview. */}
                 <label className="mt-3 block text-sm">
                   <span className="mb-1.5 block font-medium text-ink-800">
-                    负责范围与量级
+                    {t("scopeLabel")}
                   </span>
                   <textarea
                     data-path={`experiences[${expIndex}].scope`}
                     className={`${inputClass} min-h-[3.5rem] leading-relaxed`}
-                    placeholder="例如：带 8 人后端团队，负责订单与结算两条主链路"
+                    placeholder={t("scopePlaceholder")}
                     value={exp.scope ?? ""}
                     onChange={(e) =>
                       patchExperience(expIndex, { scope: e.target.value || null })
                     }
                   />
                   <span className="mt-1 block text-xs leading-relaxed text-ink-500">
-                    这句会成为这段经历的开头，决定招聘方如何理解下面每一条要点。
+                    {t("scopeHint")}
                   </span>
                 </label>
 
                 <div className="mt-3">
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="label-meta">工作要点</span>
+                    <span className="label-meta">{t("highlights")}</span>
                     <button
                       type="button"
                       onClick={() => addHighlight(expIndex)}
                       className="btn btn-sm btn-ghost text-brand-700 hover:text-brand-800"
                     >
-                      + 要点
+                      {t("addHighlight")}
                     </button>
                   </div>
                   <div className="space-y-2">
@@ -287,13 +291,16 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
                         key={hlIndex}
                         data-path={`experiences[${expIndex}].highlights[${hlIndex}]`}
                         className={`${inputClass} min-h-[4.5rem] leading-relaxed`}
-                        placeholder="描述职责与成果，尽量量化"
+                        placeholder={t("highlightPlaceholder")}
                         value={hl}
                         onFocus={() =>
                           onUiFocus?.({
                             path: `experiences[${expIndex}].highlights[${hlIndex}]`,
                             kind: "highlight",
-                            label: `${experienceLabel(exp.company, exp.title)} · 要点 ${hlIndex + 1}`,
+                            label: t("highlightLabel", {
+                              experience: experienceLabel(exp.company, exp.title, tp),
+                              index: hlIndex + 1,
+                            }),
                             excerpt: hl,
                           })
                         }
@@ -313,7 +320,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
                   }
                   className="btn btn-sm btn-ghost mt-3 text-danger-700 hover:bg-danger-50 hover:text-danger-700"
                 >
-                  删除此经历
+                  {t("deleteExperience")}
                 </button>
               </div>
             ))}
@@ -323,7 +330,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
 
       <section className="card card-pad">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="label-meta">教育背景</h3>
+          <h3 className="label-meta">{t("educationSection")}</h3>
           <button
             type="button"
             onClick={() =>
@@ -334,7 +341,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
             }
             className="btn btn-sm btn-secondary"
           >
-            + 添加
+            {t("add")}
           </button>
         </div>
         <div className="mt-4 space-y-3">
@@ -342,7 +349,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
             <div key={edu.id} className="grid gap-3 rounded-xl bg-surface-sunken p-3 ring-1 ring-inset ring-surface-border sm:grid-cols-2">
               <input
                 className={inputClass}
-                placeholder="学校"
+                placeholder={t("school")}
                 value={edu.school}
                 onChange={(e) => {
                   const education = [...payload.education];
@@ -352,7 +359,7 @@ export function ProfileStudioEditor({ profile, editor, onSaved, focusPath = null
               />
               <input
                 className={inputClass}
-                placeholder="学历 / 专业"
+                placeholder={t("degreeMajor")}
                 value={[edu.degree, edu.major].filter(Boolean).join(" · ")}
                 onChange={(e) => {
                   const education = [...payload.education];

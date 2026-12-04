@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type InputHTMLAttributes } from "react";
 
 type Props = InputHTMLAttributes<HTMLInputElement> & {
@@ -9,6 +10,7 @@ type Props = InputHTMLAttributes<HTMLInputElement> & {
 
 /** Labelled text input used across the auth pages. */
 export function AuthField({ label, hint, ...input }: Props) {
+  const t = useTranslations("common");
   const [revealed, setRevealed] = useState(false);
   const isPassword = input.type === "password";
   return (
@@ -24,9 +26,9 @@ export function AuthField({ label, hint, ...input }: Props) {
           <button
             type="button"
             onClick={() => setRevealed((value) => !value)}
-            aria-label={revealed ? "隐藏密码" : "显示密码"}
+            aria-label={revealed ? t("hidePassword") : t("showPassword")}
             aria-pressed={revealed}
-            title={revealed ? "隐藏密码" : "显示密码"}
+            title={revealed ? t("hidePassword") : t("showPassword")}
             className="absolute inset-y-0 right-0 flex items-center px-3 text-ink-500 hover:text-ink-900"
           >
             {revealed ? (

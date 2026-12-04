@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useMemo, useState } from "react";
 
 import { AdScript } from "@/components/ads/AdScript";
 import { AdSlot } from "@/components/ads/AdSlot";
@@ -13,7 +14,6 @@ import { UserMark } from "@/components/agent/UserMark";
 import {
   AgentConversation as AgentConversationKit,
   type AgentConversationEvents,
-  type AgentConversationLabels,
   type AgentConversationViewState,
   type AgentUiDisplayItem,
 } from "@/lib/agent-ui-kit";
@@ -75,10 +75,13 @@ function buildEvents(agent: Session): AgentConversationEvents {
   };
 }
 
-function withThinkingLabel(thinkingLabel: string): AgentConversationLabels {
+function withThinkingLabel(
+  labels: ReturnType<typeof jobComeConversationLabels>,
+  thinkingLabel: string,
+): ReturnType<typeof jobComeConversationLabels> {
   return {
-    ...jobComeConversationLabels,
-    thread: { ...jobComeConversationLabels.thread, thinkingLabel },
+    ...labels,
+    thread: { ...labels.thread, thinkingLabel },
   };
 }
 
@@ -93,6 +96,9 @@ export function AgentConversation({
   thinkingLabel,
 }: Props) {
   const { context: authContext } = useAuth();
+  const locale = useLocale();
+  const t = useTranslations("workbench.agent.conversation");
+  const labels = useMemo(() => jobComeConversationLabels(t), [t]);
   const userLabel = authContext?.user?.display_name || authContext?.user?.email || null;
 
   // The in-chat feed shows to free accounts only (lib/ads/feed.ts): a member paying
@@ -115,14 +121,14 @@ export function AgentConversation({
       {feedOn ? <AdScript /> : null}
       <AgentConversationKit
       variant={variant}
-      labels={thinkingLabel ? withThinkingLabel(thinkingLabel) : jobComeConversationLabels}
+      labels={thinkingLabel ? withThinkingLabel(labels, thinkingLabel) : labels}
       chrome={{
         renderAgentIcon: (props) => <AgentMark size={props.size} thinking={props.thinking} className={props.className} />,
         renderUserIcon: (props) => <UserMark label={userLabel} size={props.size} className={props.className} />,
         // Replies go through the reply-safe guard. The error sanitizer that used to
         // sit here judged any text over 180 characters to be a stack trace, so a
         // normal long answer was displayed as 「舟卡没能完成这次回复」.
-        formatAssistantMessage: userFacingAssistantText,
+        formatAssistantMessage: (text) => userFacingAssistantText(text, locale),
       }}
       state={buildState(agent, disabled, placeholder, focusHint)}
       events={buildEvents(agent)}

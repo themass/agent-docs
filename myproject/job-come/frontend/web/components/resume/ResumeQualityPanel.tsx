@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import type { ResumeQualityReview } from "@/lib/hooks/useResumeQualityReview";
 import { ExportReviewProgress } from "./ExportReviewProgress";
 
@@ -11,6 +13,7 @@ type Props = {
 
 /** Content feedback belongs beside the draft, before format selection. */
 export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Props) {
+  const t = useTranslations("workbench.resume.quality");
   const { review, reviewBusy, reviewError, acknowledged, skipped, reviewProgress,
     reviewStartedAt, runReview, skipReview, setAcknowledged } = quality;
   const errors = (review?.issues ?? []).filter(
@@ -41,7 +44,7 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
       {/* Content review starts beside the newly generated draft. */}
       <section className="card card-pad" aria-live="polite">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink-900">优化稿内容检查</h2>
+          <h2 className="text-sm font-semibold text-ink-900">{t("title")}</h2>
           {review || reviewError || skipped ? (
             <button
               type="button"
@@ -49,18 +52,17 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
               disabled={reviewBusy}
               className="btn btn-sm btn-ghost text-brand-700 hover:text-brand-800"
             >
-              {reviewBusy ? "检查中…" : "重新检查"}
+              {reviewBusy ? t("checking") : t("recheck")}
             </button>
           ) : null}
         </div>
         <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-500">
-          生成后自动核对经历、数字和成果。有问题就在这里处理，不必等到导出再折返。
-          检查不会自动改写事实或覆盖内容；重新生成后会检查新稿。
+          {t("intro")}
         </p>
 
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" onClick={onEditProfile} className="btn btn-sm btn-secondary">修改档案事实</button>
-          <button type="button" onClick={onRegenerate} className="btn btn-sm btn-secondary">重新生成优化稿</button>
+          <button type="button" onClick={onEditProfile} className="btn btn-sm btn-secondary">{t("editFacts")}</button>
+          <button type="button" onClick={onRegenerate} className="btn btn-sm btn-secondary">{t("regenerate")}</button>
         </div>
 
         {/* Progress is driven by server stages, never by elapsed time. */}
@@ -79,9 +81,9 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
           <div className="notice notice-warn mt-3">
             <span aria-hidden className="mt-px shrink-0">ℹ</span>
             <div className="min-w-0">
-              <p className="font-medium">这次没检查成功，不影响下载</p>
+              <p className="font-medium">{t("reviewErrorTitle")}</p>
               <p className="mt-0.5 text-xs leading-relaxed opacity-80">
-                {reviewError}可以重新检查，也可以直接下载——质检只是帮你复核，不是下载的前置条件。
+                {t("reviewErrorBody", { error: reviewError })}
               </p>
             </div>
           </div>
@@ -89,7 +91,7 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
 
         {skipped && !review && !reviewError ? (
           <p className="mt-3 text-xs leading-relaxed text-ink-500">
-            已停止本次检查，可以继续导出。本次未完成的核对不会显示为通过。
+            {t("skipped")}
           </p>
         ) : null}
 
@@ -111,17 +113,17 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
               <div className="min-w-0">
                 <p className="font-medium">
                   {clean
-                    ? "内容检查通过"
+                    ? t("passed")
                     : unavailable
-                      ? "这次没有完成检查，不影响下载"
-                      : `发现 ${errors.length} 处建议先确认的问题`}
+                      ? t("unavailableTitle")
+                      : t("issuesFound", { count: errors.length })}
                 </p>
                 {review.notes ? (
                   <p className="mt-0.5 text-xs leading-relaxed opacity-80">{review.notes}</p>
                 ) : null}
                 {unavailable ? (
                   <p className="mt-0.5 text-xs leading-relaxed opacity-80">
-                    自动复核没能完成，这不代表简历有问题。你可以重新检查，也可以直接下载。
+                    {t("unavailableBody")}
                   </p>
                 ) : null}
               </div>
@@ -134,7 +136,7 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
             {!unavailable && errors.length > 0 ? (
               <div className="mt-3.5">
                 <p className="text-xs font-semibold text-danger-700">
-                  建议先确认（{errors.length}）
+                  {t("errorsHeading", { count: errors.length })}
                 </p>
                 <ul className="mt-2 space-y-1.5">
                   {errors.map((issue, idx) => (
@@ -146,7 +148,7 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
                         <span className="font-mono text-micro text-ink-500">{issue.field}</span>
                       ) : null}
                       <p className="mt-0.5 text-xs leading-relaxed text-ink-800">
-                        {issue.message ?? issue.code ?? "未通过项"}
+                        {issue.message ?? issue.code ?? t("fallbackError")}
                       </p>
                     </li>
                   ))}
@@ -157,7 +159,7 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
             {!unavailable && warnings.length > 0 ? (
               <div className="mt-3.5">
                 <p className="text-xs font-semibold text-warn-700">
-                  建议优化（{warnings.length}）· 不影响导出
+                  {t("warningsHeading", { count: warnings.length })}
                 </p>
                 <ul className="mt-2 space-y-1.5">
                   {warnings.map((issue, idx) => (
@@ -169,7 +171,7 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
                         <span className="font-mono text-micro text-ink-500">{issue.field}</span>
                       ) : null}
                       <p className="mt-0.5 text-xs leading-relaxed text-ink-800">
-                        {issue.message ?? issue.code ?? "建议项"}
+                        {issue.message ?? issue.code ?? t("fallbackWarning")}
                       </p>
                     </li>
                   ))}
@@ -189,17 +191,17 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
                   onClick={onRegenerate}
                   className="btn btn-sm btn-primary"
                 >
-                  重新生成优化稿
+                  {t("regenerate")}
                 </button>
                 {acknowledged ? (
-                  <span className="text-xs text-ink-500">已确认，可以继续导出。</span>
+                  <span className="text-xs text-ink-500">{t("acknowledged")}</span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setAcknowledged(true)}
                     className="btn btn-sm btn-ghost text-ink-600"
                   >
-                    我已了解，继续导出
+                    {t("ackButton")}
                   </button>
                 )}
               </div>
@@ -213,33 +215,33 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
           questions, and only the second one may block a download. */}
       {diag ? (
         <section className="card card-pad">
-          <h2 className="text-sm font-semibold text-ink-900">篇幅与投递建议</h2>
+          <h2 className="text-sm font-semibold text-ink-900">{t("diagTitle")}</h2>
           <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-500">
-            这些是机器可以直接数出来的指标，不影响导出，但很影响简历会不会被读完。
+            {t("diagIntro")}
           </p>
           <dl className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div className="card-sunken px-3 py-2.5">
-              <dt className="label-meta">估算篇幅</dt>
+              <dt className="label-meta">{t("estimatedPages")}</dt>
               <dd className="mt-0.5 text-sm font-semibold text-ink-900">
-                约 {diag.estimated_pages} 页
+                {t("pagesValue", { count: diag.estimated_pages })}
               </dd>
             </div>
             <div className="card-sunken px-3 py-2.5">
-              <dt className="label-meta">要点条数</dt>
-              <dd className="mt-0.5 text-sm font-semibold text-ink-900">{diag.bullet_count} 条</dd>
+              <dt className="label-meta">{t("bulletCount")}</dt>
+              <dd className="mt-0.5 text-sm font-semibold text-ink-900">{t("bulletCountValue", { count: diag.bullet_count })}</dd>
             </div>
             <div className="card-sunken px-3 py-2.5">
-              <dt className="label-meta">最长要点</dt>
+              <dt className="label-meta">{t("longestBullet")}</dt>
               <dd className="mt-0.5 text-sm font-semibold text-ink-900">
-                {diag.longest_bullet_chars} 字
+                {t("charsValue", { count: diag.longest_bullet_chars })}
               </dd>
             </div>
             <div className="card-sunken px-3 py-2.5">
-              <dt className="label-meta">岗位用词覆盖</dt>
+              <dt className="label-meta">{t("keywordCoverage")}</dt>
               <dd className="mt-0.5 text-sm font-semibold text-ink-900">
                 {keywords && keywords.total > 0
                   ? `${keywords.present}/${keywords.total}`
-                  : "未选岗位"}
+                  : t("noJob")}
               </dd>
             </div>
           </dl>
@@ -255,7 +257,7 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
               ))}
             </ul>
           ) : (
-            <p className="mt-3 text-xs text-ink-500">篇幅、要点长度和岗位用词覆盖都没有明显问题。</p>
+            <p className="mt-3 text-xs text-ink-500">{t("diagClean")}</p>
           )}
         </section>
       ) : null}
@@ -266,19 +268,18 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
       {showCoverage && cov ? (
         <section className="card card-pad">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-ink-900">经历覆盖度</h2>
+            <h2 className="text-sm font-semibold text-ink-900">{t("coverageTitle")}</h2>
             <span className="badge badge-warn">
-              {cov.covered}/{cov.source_highlights} 条已写入
+              {t("coverageBadge", { covered: cov.covered, source: cov.source_highlights })}
             </span>
           </div>
           <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-500">
-            下面这些档案里的内容没有出现在简历中。如果是重复表述可以忽略；
-            如果是重要经历，在本页重新生成一次。
+            {t("coverageIntro")}
           </p>
           {cov.projects_missing ? (
             <div className="notice notice-warn mt-3">
               <span className="text-xs">
-                档案里有项目经历，但这份简历没有项目这一节。建议重新生成优化稿。
+                {t("missingProjects")}
               </span>
             </div>
           ) : null}
@@ -294,7 +295,7 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
           ) : null}
           {cov.dropped.length > 6 ? (
             <p className="mt-2 text-xs text-ink-500">
-              另有 {cov.dropped.length - 6} 条未列出。
+              {t("coverageMore", { count: cov.dropped.length - 6 })}
             </p>
           ) : null}
           <button
@@ -302,7 +303,7 @@ export function ResumeQualityPanel({ quality, onRegenerate, onEditProfile }: Pro
             onClick={onRegenerate}
             className="btn btn-sm btn-secondary mt-3"
           >
-            返回重新生成
+            {t("backToRegenerate")}
           </button>
         </section>
       ) : null}

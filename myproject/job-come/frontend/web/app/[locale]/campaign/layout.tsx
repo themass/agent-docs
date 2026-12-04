@@ -1,21 +1,34 @@
+import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Metadata } from "next";
 
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
 import { pageMetadata } from "@/lib/seo/site";
 
-const SEO = {
-  title: "跳槽战役看板",
-  description: "管理本轮求职节奏：练手岗、主攻岗与跟进节点，让跳槽过程可追踪、可复盘。",
-  path: "/campaign",
-  keywords: ["跳槽计划", "求职看板", "求职节奏", "职业规划", "舟卡"],
-};
+const PATH = "/campaign";
 
-export const metadata: Metadata = pageMetadata(SEO);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "workbench.campaign" });
+  return pageMetadata({ title: t("seoTitle"), description: t("seoDescription"), path: PATH, locale });
+}
 
-export default function CampaignLayout({ children }: { children: React.ReactNode }) {
+export default async function CampaignLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations({ locale, namespace: "workbench.campaign" });
   return (
     <>
-      <PageJsonLd path={SEO.path} name={SEO.title} description={SEO.description} />
+      <PageJsonLd path={PATH} name={t("seoTitle")} description={t("seoDescription")} />
       {children}
     </>
   );

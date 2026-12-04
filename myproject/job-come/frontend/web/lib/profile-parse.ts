@@ -4,16 +4,24 @@ import type { Profile, ProfileSource } from "@/lib/api/profile";
 export const PROFILE_PARSE_POLL_MS = 5000;
 
 const PARSE_STEPS = [
-  { label: "已收到简历" },
-  { label: "读取文档内容" },
-  { label: "提炼经历与技能" },
-  { label: "生成档案草稿" },
+  { id: "received", label: "已收到简历" },
+  { id: "reading", label: "读取文档内容" },
+  { id: "extracting", label: "提炼经历与技能" },
+  { id: "drafting", label: "生成档案草稿" },
 ] as const;
+
+type Translator = (key: string) => string;
+
+type ParseStep = { id: string; label: string };
+
+function parseSteps(t?: Translator): ParseStep[] {
+  return t ? PARSE_STEPS.map((step) => ({ id: step.id, label: t(`parse.steps.${step.id}`) })) : [...PARSE_STEPS];
+}
 
 export type ParseProgressState = {
   currentStep: number;
   currentLabel: string;
-  steps: typeof PARSE_STEPS;
+  steps: ParseStep[];
 };
 
 export function isSourceParseSettled(status: string | undefined): boolean {
@@ -56,24 +64,26 @@ export function isProfileParseBlocking(profile: Profile | null | undefined): boo
 }
 
 /** Maps backend phases to user-facing status without exposing model/provider implementation details. */
-export function parseProgressState(phase: string | null | undefined): ParseProgressState {
+export function parseProgressState(phase: string | null | undefined, t?: Translator): ParseProgressState {
   const key = (phase ?? "").toLowerCase();
+  const steps = parseSteps(t);
+  const label = (id: string, zh: string) => (t ? t(`parse.phases.${id}`) : zh);
 
-  if (key === "queued") return { currentStep: 0, currentLabel: "已收到简历，等待开始处理", steps: PARSE_STEPS };
+  if (key === "queued") return { currentStep: 0, currentLabel: label("queued", "已收到简历，等待开始处理"), steps };
   if (key === "load_file" || key === "classify") {
-    return { currentStep: 1, currentLabel: "正在读取文档内容", steps: PARSE_STEPS };
+    return { currentStep: 1, currentLabel: label("reading", "正在读取文档内容"), steps };
   }
   if (key === "inspect_document") {
-    return { currentStep: 1, currentLabel: "正在判断文字是否完整，选择解析方式", steps: PARSE_STEPS };
+    return { currentStep: 1, currentLabel: label("inspect", "正在判断文字是否完整，选择解析方式"), steps };
   }
   if (key === "extract_markdown") {
-    return { currentStep: 1, currentLabel: "正在尝试另一种本地文字提取方式", steps: PARSE_STEPS };
+    return { currentStep: 1, currentLabel: label("markdown", "正在尝试另一种本地文字提取方式"), steps };
   }
   if (key.startsWith("llm_vision_")) {
-    return { currentStep: 2, currentLabel: "正在识别扫描内容并整理档案", steps: PARSE_STEPS };
+    return { currentStep: 2, currentLabel: label("vision", "正在识别扫描内容并整理档案"), steps };
   }
   if (key === "extract_text") {
-    return { currentStep: 1, currentLabel: "正在提取文档文字与结构", steps: PARSE_STEPS };
+    return { currentStep: 1, currentLabel: label("extract", "正在提取文档文字与结构"), steps };
   }
   if (
     key === "llm_text_docx" ||
@@ -86,17 +96,17 @@ export function parseProgressState(phase: string | null | undefined): ParseProgr
     key === "llm_vision_pdf" ||
     key === "llm_vision_image"
   ) {
-    return { currentStep: 2, currentLabel: "正在提炼经历、项目与技能", steps: PARSE_STEPS };
+    return { currentStep: 2, currentLabel: label("llm", "正在提炼经历、项目与技能"), steps };
   }
   if (key === "pick_best") {
-    return { currentStep: 3, currentLabel: "正在生成可编辑档案草稿", steps: PARSE_STEPS };
+    return { currentStep: 3, currentLabel: label("pickBest", "正在生成可编辑档案草稿"), steps };
   }
-  return { currentStep: 1, currentLabel: "正在读取并整理简历内容", steps: PARSE_STEPS };
+  return { currentStep: 1, currentLabel: label("fallback", "正在读取并整理简历内容"), steps };
 }
 
-export function parsePhaseLabel(phase: string | null | undefined): string {
-  if ((phase ?? "").toLowerCase() === "failed") return "解析失败";
-  return parseProgressState(phase).currentLabel;
+export function parsePhaseLabel(phase: string | null | undefined, t?: Translator): string {
+  if ((phase ?? "").toLowerCase() === "failed") return t ? t("parse.phases.failed") : "解析失败";
+  return parseProgressState(phase, t).currentLabel;
 }
 
 export function parseWaitSeconds(source: ProfileSource | undefined): number | null {

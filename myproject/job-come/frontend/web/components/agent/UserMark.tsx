@@ -1,3 +1,5 @@
+import { useTranslations } from "next-intl";
+
 import { AgentAvatarMark } from "@/lib/agent-ui-kit";
 
 /**
@@ -17,7 +19,8 @@ export function UserMark({
   size?: number;
   className?: string;
 }) {
-  const initial = (label ?? "").trim().slice(0, 1).toUpperCase() || "我";
+  const t = useTranslations("common");
+  const initial = (label ?? "").trim().slice(0, 1).toUpperCase() || t("userFallback");
   return (
     <AgentAvatarMark
       label={initial}

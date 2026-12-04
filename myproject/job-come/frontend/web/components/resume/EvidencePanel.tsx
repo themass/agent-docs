@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -59,6 +60,7 @@ export function EvidencePanel({
   openTick = 0,
   onFocusPath,
 }: Props) {
+  const t = useTranslations("workbench.evidence");
   const [data, setData] = useState<EvidenceGapsResponse | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -82,7 +84,7 @@ export function EvidencePanel({
       const res = await listEvidenceGaps(profileId, { jobId, limit: 12 });
       setData(res);
     } catch (err) {
-      setError(userFacingApiError(err, "无法加载待补充项"));
+      setError(userFacingApiError(err, t("loadFailed")));
     } finally {
       setLoading(false);
     }
@@ -135,7 +137,7 @@ export function EvidencePanel({
       onAnswersSaved?.(res.stored);
       await load();
     } catch (err) {
-      setError(userFacingApiError(err, "保存失败"));
+      setError(userFacingApiError(err, t("saveFailed")));
     } finally {
       setSaving(false);
     }
@@ -163,15 +165,12 @@ export function EvidencePanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 id="evidence-heading" className="text-sm font-semibold text-ink-900">
-            补充证据，让要点站得住
+            {t("title")}
           </h3>
-          <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-500">
-            这些问题针对的是「本该有成果却没写出来」的要点。你填的内容会作为真实事实使用，
-            写作时直接用在对应要点上。我们不会替你编造任何数字。
-          </p>
+          <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-500">{t("description")}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="badge badge-neutral">按{data.role_label}评判</span>
+          <span className="badge badge-neutral">{t("judgedBy", { role: data.role_label })}</span>
           {data.gaps.length > 0 ? (
             <button
               type="button"
@@ -179,7 +178,7 @@ export function EvidencePanel({
               className="btn btn-sm btn-secondary"
               aria-expanded={expanded}
             >
-              {expanded ? "收起" : `回答 ${data.gaps.length} 个问题`}
+              {expanded ? t("collapse") : t("answerQuestions", { count: data.gaps.length })}
             </button>
           ) : null}
         </div>
@@ -187,15 +186,14 @@ export function EvidencePanel({
 
       {data.quantification_optional ? (
         <p className="mt-3 text-xs leading-relaxed text-ink-500">
-          {data.role_label}的成果常常没有数字。说清解决了什么问题、避免了什么风险、支撑了什么决策，
-          同样是一条完整的要点。
+          {t("optionalQuant", { role: data.role_label })}
         </p>
       ) : null}
 
       {savedCount > 0 ? (
         <div className="notice notice-success mt-3">
           <span className="text-xs">
-            已保存 {savedCount} 条补充。重新生成优化稿后即会用上。
+            {t("saved", { count: savedCount })}
           </span>
         </div>
       ) : null}
@@ -210,16 +208,16 @@ export function EvidencePanel({
         <div className="notice notice-success mt-3">
           <span className="text-xs">
             {data.answered_count > 0
-              ? `没有待补充项了，已累计补充 ${data.answered_count} 条。`
-              : "没有发现明显缺少成果的要点，可以直接去优化预览。"}
+              ? t("noneAnswered", { count: data.answered_count })
+              : t("none")}
           </span>
         </div>
       ) : !expanded ? (
         /* Collapsed: name what is waiting, so opening it is an informed choice. */
         <p className="mt-3 text-xs leading-relaxed text-ink-500">
-          有 {data.gaps.length} 条要点缺少可写的成果
-          {data.answered_count > 0 ? `，已补充 ${data.answered_count} 条` : ""}
-          。补上之后重新生成，简历会实质变厚。
+          {t("collapsedPrefix", { count: data.gaps.length })}
+          {data.answered_count > 0 ? t("collapsedAnswered", { answered: data.answered_count }) : ""}
+          {t("collapsedSuffix")}
         </p>
       ) : (
         <ul className="mt-4 space-y-3">
@@ -237,7 +235,7 @@ export function EvidencePanel({
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="badge badge-warn">
-                    {GAP_KIND_LABELS[gap.kind] ?? "待补充"}
+                    {gap.kind in GAP_KIND_LABELS ? t(`gapKinds.${gap.kind}`) : t("gapFallback")}
                   </span>
                   <span className="min-w-0 truncate text-xs text-ink-500" title={gap.source_text}>
                     {gap.source_text}
@@ -254,7 +252,7 @@ export function EvidencePanel({
                   />
                 ) : gap.examples.length > 0 ? (
                   <p className="mt-1.5 text-micro leading-relaxed text-ink-500">
-                    可以从这些角度想：{gap.examples.join(" / ")}
+                    {t("examplesPrefix")}{gap.examples.join(" / ")}
                   </p>
                 ) : null}
                 <label className="mt-2.5 block">
@@ -268,7 +266,7 @@ export function EvidencePanel({
                     onChange={(e) =>
                       setDrafts((prev) => ({ ...prev, [key]: e.target.value }))
                     }
-                    placeholder="用一句话写下你记得的事实，不确定就留空"
+                    placeholder={t("placeholder")}
                     className="field resize-y text-xs"
                   />
                 </label>
@@ -281,7 +279,7 @@ export function EvidencePanel({
       {data.gaps.length > 0 && expanded ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-ink-500">
-            可以只回答你有把握的几条，留空的不会写进简历。
+            {t("saveHint")}
           </p>
           <button
             type="button"
@@ -289,7 +287,7 @@ export function EvidencePanel({
             disabled={saving || filled.length === 0}
             className="btn btn-md btn-primary"
           >
-            {saving ? "保存中…" : `保存 ${filled.length} 条补充`}
+            {saving ? t("saving") : t("saveAnswers", { count: filled.length })}
           </button>
         </div>
       ) : null}

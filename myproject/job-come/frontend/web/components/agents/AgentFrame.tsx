@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
+
+import { Link, usePathname } from "@/i18n/navigation";
 
 import { AgentBadge } from "@/components/agents/AgentBadge";
 import { agentById, type AgentId } from "@/lib/agents";
@@ -12,8 +13,15 @@ import { agentById, type AgentId } from "@/lib/agents";
  */
 export function AgentFrame({ agentId, children }: { agentId: AgentId; children: React.ReactNode }) {
   const pathname = usePathname();
+  const t = useTranslations("workbench.agent.frame");
+  const agentName = useTranslations("nav.agents");
+  const recordLabels = useTranslations("nav.records");
   const agent = agentById(agentId);
-  const tabs = [{ href: agent.home, label: "对话" }, ...agent.records];
+  const name = agentName(agent.nameKey);
+  const tabs = [
+    { href: agent.home, label: t("dialogTab") },
+    ...agent.records.map((record) => ({ href: record.href, label: recordLabels(record.href) })),
+  ];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -22,10 +30,12 @@ export function AgentFrame({ agentId, children }: { agentId: AgentId; children: 
       <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 items-center gap-2">
           <AgentBadge agent={agent} size="sm" />
-          <p className="shrink-0 text-sm font-semibold text-ink-900">{agent.name}</p>
-          <p className="hidden min-w-0 truncate text-xs text-ink-500 md:block">{agent.promise}</p>
+          <p className="shrink-0 text-sm font-semibold text-ink-900">{name}</p>
+          <p className="hidden min-w-0 truncate text-xs text-ink-500 md:block">
+            {t(`promise.${agent.nameKey}`)}
+          </p>
         </div>
-        <nav aria-label={`${agent.name}的页面`} className="segment ml-auto w-fit max-w-full flex-wrap">
+        <nav aria-label={t("pageAria", { name })} className="segment ml-auto w-fit max-w-full flex-wrap">
           {tabs.map((tab) => {
             const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
             return (

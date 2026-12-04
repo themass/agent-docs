@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import type { MockProgress as Progress, MockSession } from "@/lib/api/coach";
 
 type Props = {
@@ -14,6 +16,7 @@ type Props = {
  * with the question on the table are in the bar above the conversation.
  */
 export function MockProgress({ session, progress, active }: Props) {
+  const t = useTranslations("workbench.coach.mockProgress");
   if (!progress) return null;
   const onTable = session.questions.find((q) => q.id === progress.current_question_id)?.stem ?? null;
 
@@ -21,23 +24,23 @@ export function MockProgress({ session, progress, active }: Props) {
     <div className="card-sunken mt-4 space-y-2 px-4 py-3">
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-600">
         <span>
-          主问题 {progress.asked_main} / {progress.main_limit}
+          {t("mainQuestions", { asked: progress.asked_main, limit: progress.main_limit })}
         </span>
         {progress.must_have.length > 0 ? (
           <span>
-            必备项 {progress.covered.length} / {progress.must_have.length} 已覆盖
+            {t("mustHave", { covered: progress.covered.length, total: progress.must_have.length })}
           </span>
         ) : null}
-        {progress.skipped > 0 ? <span>已跳过 {progress.skipped} 题</span> : null}
+        {progress.skipped > 0 ? <span>{t("skipped", { count: progress.skipped })}</span> : null}
       </div>
 
       {progress.uncovered.length > 0 && active ? (
-        <p className="text-xs text-ink-500">还没问到：{progress.uncovered.join("、")}</p>
+        <p className="text-xs text-ink-500">{t("uncovered", { items: progress.uncovered.join(t("listSeparator")) })}</p>
       ) : null}
 
       {active && onTable ? (
         <p className="text-sm text-ink-800">
-          <span className="text-xs text-ink-500">当前题：</span>
+          <span className="text-xs text-ink-500">{t("current")}</span>
           {onTable}
         </p>
       ) : null}

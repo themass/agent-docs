@@ -1,6 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
+
+import { Link } from "@/i18n/navigation";
 import { useMemo, useState } from "react";
 
 import { sessionListMeta, sessionListTitle } from "@/lib/agent-session-display";
@@ -19,12 +21,13 @@ type Props = {
 
 /** Copies `text` without letting the click bubble into the row's onSelect. */
 function CopyIdButton({ text }: { text: string }) {
+  const t = useTranslations("workbench.agent.history");
   const [copied, setCopied] = useState(false);
 
   return (
     <button
       type="button"
-      title="复制 session id"
+      title={t("copySessionId")}
       onClick={async (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -36,13 +39,15 @@ function CopyIdButton({ text }: { text: string }) {
       }}
       className="shrink-0 rounded px-1 py-0.5 text-micro text-ink-400 transition hover:bg-ink-100 hover:text-ink-700"
     >
-      {copied ? "已复制" : "复制"}
+      {copied ? t("copied") : t("copy")}
     </button>
   );
 }
 
 export function AgentHistoryDrawer({ open, sessions, activeId, onClose, onSelect, onNew }: Props) {
   const { context } = useAuth();
+  const t = useTranslations("workbench.agent.history");
+  const locale = useLocale();
   const isAdmin = context?.capabilities.includes("admin") ?? false;
 
   const sorted = useMemo(
@@ -58,18 +63,18 @@ export function AgentHistoryDrawer({ open, sessions, activeId, onClose, onSelect
         type="button"
         className="flex-1 animate-fade-in bg-ink-900/25 backdrop-blur-[2px]"
         onClick={onClose}
-        aria-label="关闭历史"
+        aria-label={t("closeAria")}
       />
       <aside className="flex h-full w-[min(18rem,88vw)] animate-fade-in flex-col border-l border-surface-border bg-surface shadow-pop">
         <div className="flex items-center justify-between border-b border-surface-border px-3 py-2.5">
-          <p className="text-sm font-semibold text-ink-900">历史会话</p>
+          <p className="text-sm font-semibold text-ink-900">{t("title")}</p>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={onNew}
               className="btn btn-sm btn-ghost text-brand-700 hover:bg-brand-50 hover:text-brand-800"
             >
-              新对话
+              {t("newConversation")}
             </button>
             <button type="button" onClick={onClose} className="btn btn-sm btn-ghost w-7 px-0">
               ×
@@ -78,7 +83,7 @@ export function AgentHistoryDrawer({ open, sessions, activeId, onClose, onSelect
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           {sorted.length === 0 ? (
-            <p className="px-2 py-8 text-center text-xs text-ink-500">暂无历史会话</p>
+            <p className="px-2 py-8 text-center text-xs text-ink-500">{t("empty")}</p>
           ) : (
             <ul className="space-y-1">
               {sorted.map((session) => {
@@ -101,10 +106,10 @@ export function AgentHistoryDrawer({ open, sessions, activeId, onClose, onSelect
                         className="block w-full select-text text-left"
                       >
                         <p className="line-clamp-2 text-xs font-medium leading-snug">
-                          {sessionListTitle(session)}
+                          {sessionListTitle(session, locale)}
                         </p>
                         <p className={`mt-0.5 text-micro ${active ? "text-brand-600" : "text-ink-500"}`}>
-                          {sessionListMeta(session)}
+                          {sessionListMeta(session, locale)}
                         </p>
                       </button>
                       {isAdmin ? (
@@ -116,10 +121,10 @@ export function AgentHistoryDrawer({ open, sessions, activeId, onClose, onSelect
                           <Link
                             href={`/admin/sessions?session_id=${encodeURIComponent(session.id)}`}
                             onClick={(e) => e.stopPropagation()}
-                            title="在管理后台查看这个会话"
+                            title={t("adminViewTitle")}
                             className="shrink-0 rounded px-1 py-0.5 text-micro text-brand-600 transition hover:bg-brand-50 hover:text-brand-800"
                           >
-                            审计 →
+                            {t("audit")}
                           </Link>
                         </div>
                       ) : null}

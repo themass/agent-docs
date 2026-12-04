@@ -1,10 +1,10 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
 import {
   getIntakePlan,
-  INTAKE_MODE_COPY,
   splitIntakeAnswer,
   submitIntakeAnswers,
   type IntakeAnswered,
@@ -46,6 +46,7 @@ type Props = {
  * applies: nothing here bypasses the review the user does after a file upload.
  */
 export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false }: Props) {
+  const t = useTranslations("workbench.profile.intake");
   const [plan, setPlan] = useState<IntakePlan | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -74,7 +75,7 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
     try {
       setPlan(await getIntakePlan(profileId, { limit: 6 }));
     } catch (err) {
-      setError(userFacingApiError(err, "无法加载建档问题"));
+      setError(userFacingApiError(err, t("loadFailed")));
     } finally {
       setLoading(false);
     }
@@ -108,12 +109,12 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
         setSplit(null);
         onAnswered?.({ stored: res.stored, appliedPaths: res.applied_paths });
       } catch (err) {
-        setError(userFacingApiError(err, "保存失败"));
+        setError(userFacingApiError(err, t("saveFailed")));
       } finally {
         setSaving(false);
       }
     },
-    [profileId, onAnswered],
+    [profileId, onAnswered, t],
   );
 
   async function handleSave() {
@@ -149,13 +150,13 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
         answer,
       });
       if (!res.split) {
-        setError("这段话读起来是一件事，不用拆。直接保存就行。");
+        setError(t("splitNotNeeded"));
         setSplit(null);
         return;
       }
       setSplit({ questionId: question.id, segments: res.segments });
     } catch (err) {
-      setError(userFacingApiError(err, "拆分失败"));
+      setError(userFacingApiError(err, t("splitFailed")));
     } finally {
       setSplitting(false);
     }
@@ -211,7 +212,7 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
     ) : null;
   }
 
-  const copy = INTAKE_MODE_COPY[plan.mode];
+  const copy = { title: t(`mode.${plan.mode}.title`), detail: t(`mode.${plan.mode}.detail`) };
   const remaining = plan.questions.filter((q) => q.required).length;
   // A complete profile with nothing required left has no reason to take up this much
   // space on the review step; the entry point stays, collapsed.
@@ -230,16 +231,16 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
             id="intake-heading"
             className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-900"
           >
-            {quiet ? "用对话补充更多材料" : copy.title}
+            {quiet ? t("quietTitle") : copy.title}
             {plan.answered_count > 0 ? (
-              <span className="badge badge-neutral">已回答 {plan.answered_count} 条</span>
+              <span className="badge badge-neutral">{t("answeredBadge", { count: plan.answered_count })}</span>
             ) : null}
             {!quiet && remaining > 0 ? (
-              <span className="badge badge-brand">还有 {remaining} 个必答</span>
+              <span className="badge badge-brand">{t("requiredBadge", { count: remaining })}</span>
             ) : null}
           </h3>
           <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-500">
-            {quiet ? "档案已经可以生成简历，继续回答会让内容更厚。" : copy.detail}
+            {quiet ? t("quietDetail") : copy.detail}
           </p>
         </div>
         <svg
@@ -267,18 +268,18 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
               >
                 {stage.label}
                 {stage.done ? null : (
-                  <span className="opacity-70">还有 {stage.remaining}</span>
+                  <span className="opacity-70">{t("stageRemaining", { count: stage.remaining })}</span>
                 )}
               </li>
             ))}
           </ol>
           {plan.can_generate ? (
             <p className="mt-2.5 text-xs leading-relaxed text-success-700">
-              材料已经够生成一份简历了。确认档案后就能进入优化预览。
+              {t("enough")}
             </p>
           ) : (
             <p className="mt-2.5 text-xs leading-relaxed text-warn-900">
-              还不能生成：{plan.blocking.join("；")}。
+              {t("blockingPrefix")}{plan.blocking.join(t("blockingSeparator"))}{t("blockingSuffix")}
             </p>
           )}
         </div>
@@ -291,7 +292,7 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
         <div className="notice notice-success mt-3" role="status">
           <div className="min-w-0">
             <p className="text-xs font-medium">
-              已写入档案 {applied.length} 处，仍是草稿，可以继续修改。
+              {t("applied", { count: applied.length })}
             </p>
             <ul className="mt-2 space-y-1.5">
               {applied.map((write) => (
@@ -315,8 +316,7 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
         <>
           {plan.questions.length === 0 ? (
             <p className="mt-3 text-xs leading-relaxed text-ink-500">
-              没有要问的了。已回答 {plan.answered_count} 条，可以在下方回看或修改，
-              也可以直接核对并确认档案。
+              {t("noneLeft", { count: plan.answered_count })}
             </p>
           ) : (
             <>
@@ -347,7 +347,7 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
               </ul>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-ink-500">
-                  按你记得的写就行，留空的不会写进档案。
+                  {t("writeAsYouRemember")}
                 </p>
                 <button
                   type="button"
@@ -355,7 +355,7 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
                   disabled={saving || filled.length === 0}
                   className="btn btn-md btn-primary"
                 >
-                  {saving ? "保存中…" : `保存 ${filled.length} 条回答`}
+                  {saving ? t("saving") : t("saveAnswers", { count: filled.length })}
                 </button>
               </div>
             </>
@@ -373,7 +373,7 @@ export function ProfileIntakePanel({ profileId, onAnswered, defaultOpen = false 
                 className="flex w-full items-center justify-between gap-2 text-left"
               >
                 <span className="text-xs font-medium text-ink-800">
-                  已回答的 {plan.answered.length} 条，可以回看或修改
+                  {t("answeredToggle", { count: plan.answered.length })}
                 </span>
                 <svg
                   viewBox="0 0 20 20"
@@ -428,6 +428,7 @@ function IntakeQuestionField({
   onSplit: () => void;
   splitting: boolean;
 }) {
+  const t = useTranslations("workbench.profile.intake");
   const inputId = `intake-${question.id}`;
   // Offered once the answer is long enough to plausibly hold more than one point.
   // Below that the button is noise, and pressing it would only return "不用拆".
@@ -436,12 +437,12 @@ function IntakeQuestionField({
     <div>
       <div className="flex flex-wrap items-center gap-2">
         {question.required ? (
-          <span className="badge badge-warn">必答</span>
+          <span className="badge badge-warn">{t("required")}</span>
         ) : (
-          <span className="badge badge-neutral">可跳过</span>
+          <span className="badge badge-neutral">{t("optional")}</span>
         )}
         {/* Where the answer will land, in the user's words. `target_path` is internal. */}
-        <span className="text-micro text-ink-500">写入：{question.label || "档案"}</span>
+        <span className="text-micro text-ink-500">{t("writeTo", { label: question.label || t("profileFallback") })}</span>
       </div>
       <label htmlFor={inputId} className="mt-2 block text-sm leading-relaxed text-ink-800">
         {question.question}
@@ -454,11 +455,11 @@ function IntakeQuestionField({
         <MetricChips
           metrics={question.metrics}
           onPick={onPickShape}
-          hint="可以点一个句式填进去，数字由你填——我们不会替你估。"
+          hint={t("shapeHint")}
         />
       ) : question.examples.length > 0 ? (
         <p className="mt-1.5 text-xs leading-relaxed text-ink-500">
-          例如：{question.examples.join(" / ")}
+          {t("examplesPrefix")}{question.examples.join(" / ")}
         </p>
       ) : null}
       {question.input_kind === "long_text" ? (
@@ -468,7 +469,7 @@ function IntakeQuestionField({
           rows={3}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="想到什么写什么，一次说好几件事也没关系——写完可以拆成几条"
+          placeholder={t("longPlaceholder")}
           className="field mt-2.5 resize-y"
         />
       ) : (
@@ -489,10 +490,10 @@ function IntakeQuestionField({
             disabled={splitting}
             className="btn btn-sm btn-secondary"
           >
-            {splitting ? "拆分中…" : "这段话里有好几件事，帮我拆开"}
+            {splitting ? t("splitting") : t("splitCta")}
           </button>
           <span className="text-micro text-ink-500">
-            按你写的标点拆，不改一个字，拆完你再确认。
+            {t("splitHint")}
           </span>
         </div>
       ) : null}
@@ -520,6 +521,7 @@ function SplitConfirm({
   onCancel: () => void;
   onConfirm: (segments: IntakeSplitSegment[]) => void;
 }) {
+  const t = useTranslations("workbench.profile.intake");
   const [edited, setEdited] = useState(segments);
 
   // Re-sync when a fresh split arrives for the same question.
@@ -532,7 +534,7 @@ function SplitConfirm({
   return (
     <div className="mt-3 rounded-xl border border-brand-200 bg-brand-50 p-3.5">
       <p className="text-xs font-medium text-ink-900">
-        拆成了 {segments.length} 条，每条会写到下面这个位置：
+        {t("splitTitle", { count: segments.length })}
       </p>
       <ul className="mt-2.5 space-y-2.5">
         {edited.map((seg, index) => {
@@ -559,11 +561,11 @@ function SplitConfirm({
       </ul>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-micro text-ink-500">
-          清空某一条就是不要它；想合并两条，把文字挪到一起。
+          {t("splitKeepHint")}
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={onCancel} className="btn btn-sm btn-ghost">
-            还是当一条
+            {t("keepAsOne")}
           </button>
           <button
             type="button"
@@ -571,7 +573,7 @@ function SplitConfirm({
             disabled={saving || kept.length === 0}
             className="btn btn-sm btn-primary"
           >
-            {saving ? "保存中…" : `保存这 ${kept.length} 条`}
+            {saving ? t("saving") : t("saveSegments", { count: kept.length })}
           </button>
         </div>
       </div>
@@ -603,6 +605,7 @@ function AnsweredRow({
   onCancel: () => void;
   onSave: (text: string) => void;
 }) {
+  const t = useTranslations("workbench.profile.intake");
   const [text, setText] = useState(item.answer);
   const inputId = `intake-revise-${item.question_id}`;
 
@@ -623,7 +626,7 @@ function AnsweredRow({
         </div>
         {editing ? null : (
           <button type="button" onClick={onEdit} className="btn btn-sm btn-secondary shrink-0">
-            修改
+            {t("edit")}
           </button>
         )}
       </div>
@@ -631,7 +634,7 @@ function AnsweredRow({
       {editing ? (
         <>
           <label htmlFor={inputId} className="sr-only">
-            修改回答：{item.question}
+            {t("editAria", { question: item.question })}
           </label>
           <textarea
             id={inputId}
@@ -642,7 +645,7 @@ function AnsweredRow({
           />
           <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
             <button type="button" onClick={onCancel} className="btn btn-sm btn-ghost">
-              取消
+              {t("cancel")}
             </button>
             <button
               type="button"
@@ -650,7 +653,7 @@ function AnsweredRow({
               disabled={saving || trimmed.length === 0 || unchanged}
               className="btn btn-sm btn-primary"
             >
-              {saving ? "保存中…" : "保存修改"}
+              {saving ? t("saving") : t("saveChanges")}
             </button>
           </div>
         </>

@@ -43,6 +43,12 @@ export type AgentConversationThreadLabels = {
   expand: string;
   collapse: string;
   confirmTitle: string;
+  /** aria-label for the editable patch textarea in a confirm card. */
+  editFieldAria: (path: string) => string;
+  /** Hint shown when the pending confirm card is editable. */
+  confirmEditableHint: string;
+  /** Error shown when an edited patch value is not valid JSON. */
+  invalidJsonError: string;
   /** One line under the title on a still-pending confirm, telling the user the
    *  change is not saved until they act. Only shown on the standalone pending
    *  card, not on the compact record of an already-answered one. */

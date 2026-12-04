@@ -10,7 +10,9 @@ const code = ts.transpileModule(source, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
 }}).outputText;
 const mod = { exports: {} };
-new Function('exports', 'require', code)(mod.exports, require);
+new Function('exports', 'require', code)(mod.exports, name =>
+  name === 'next-intl' ? require('./next-intl-mock.cjs') : require(name),
+);
 const render = (items, profileVersion) => renderToStaticMarkup(React.createElement(
   mod.exports.RequirementEvidenceList, { items, profileVersion },
 ));

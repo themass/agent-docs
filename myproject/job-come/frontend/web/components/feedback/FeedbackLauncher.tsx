@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   useEffect,
   useRef,
@@ -8,6 +8,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
+
+import { usePathname, useRouter } from "@/i18n/navigation";
 
 import { useAuth } from "@/lib/auth/AuthProvider";
 import {
@@ -54,6 +56,7 @@ function loadPosition(): Position {
 }
 
 export function FeedbackLauncher() {
+  const t = useTranslations("workbench.feedback");
   const router = useRouter();
   const pathname = usePathname();
   const { context, loading } = useAuth();
@@ -141,8 +144,8 @@ export function FeedbackLauncher() {
   return createPortal(
     <button
       type="button"
-      aria-label="用户反馈"
-      title="用户反馈 · 可拖动"
+      aria-label={t("launcherAria")}
+      title={t("launcherTitle")}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

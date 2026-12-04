@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { useTranslations } from "next-intl";
 
+import { Link } from "@/i18n/navigation";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { AgentReplyLocaleSelect } from "@/components/agent/AgentReplyLocaleSelect";
 import { truncateAgentHeaderLabel } from "@/lib/agent-session-display";
 import type { AgentReplyLocale } from "@/lib/agent-locale";
 import type { AgentSessionListItem } from "@/lib/api/agent";
 import { useAuth } from "@/lib/auth/AuthProvider";
-import { ZHOUKA_NAME } from "@/lib/brand";
 
 type Props = {
   sessionId: string | null;
@@ -39,10 +39,12 @@ export function AgentHeader({
   onCollapse,
 }: Props) {
   const { context } = useAuth();
+  const t = useTranslations("workbench.agent.header");
+  const productName = useTranslations("common")("productName");
   const isAdmin = context?.capabilities.includes("admin") ?? false;
 
   const subtitleFull =
-    sessionSubtitle?.trim() || (sessionId ? "当前对话" : "新对话");
+    sessionSubtitle?.trim() || (sessionId ? t("currentConversation") : t("newConversation"));
   const detail = statusDetail?.trim()
     ? statusDetail.trim()
     : truncateAgentHeaderLabel(subtitleFull);
@@ -54,12 +56,12 @@ export function AgentHeader({
         <AgentMark size={24} className="shrink-0" />
         <div className="min-w-[2.75rem] shrink-0">
           <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <p className="text-xs font-semibold leading-none text-ink-900">{ZHOUKA_NAME}</p>
+            <p className="text-xs font-semibold leading-none text-ink-900">{productName}</p>
             <span
               className={`size-1.5 shrink-0 rounded-full ${busy ? "bg-brand-500 animate-pulse" : "bg-ink-300"}`}
-              title={busy ? "运行中" : "空闲"}
+              title={busy ? t("running") : t("idle")}
             />
-            {busy ? <span className="badge badge-brand shrink-0">运行中</span> : null}
+            {busy ? <span className="badge badge-brand shrink-0">{t("running")}</span> : null}
           </div>
           <p className="mt-0.5 truncate text-micro text-ink-500" title={detailTitle}>
             {detail}
@@ -78,7 +80,7 @@ export function AgentHeader({
             {isAdmin ? (
               <Link
                 href="/admin/sessions"
-                title="会话审计（prompt / 工具 / checkpoint）"
+                title={t("adminAuditTitle")}
                 className="btn size-8 shrink-0 btn-ghost p-0"
               >
                 <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -89,7 +91,7 @@ export function AgentHeader({
             <button
               type="button"
               onClick={onNew}
-              title="新对话"
+              title={t("newConversation")}
               className="btn size-8 shrink-0 btn-ghost p-0"
             >
               <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -99,7 +101,7 @@ export function AgentHeader({
             <button
               type="button"
               onClick={onOpenHistory}
-              title="历史会话"
+              title={t("historyTitle")}
               className="btn relative size-8 shrink-0 btn-ghost p-0"
             >
               <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -117,7 +119,7 @@ export function AgentHeader({
           <button
             type="button"
             onClick={onCollapse}
-            title={`收起${ZHOUKA_NAME}，把空间让给简历`}
+            title={t("collapseTitle", { name: productName })}
             className="btn size-8 shrink-0 btn-ghost p-0"
           >
             <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor">
@@ -128,7 +130,7 @@ export function AgentHeader({
                 d="M9 5l7 7-7 7"
               />
             </svg>
-            <span className="sr-only">收起{ZHOUKA_NAME}，把空间让给简历</span>
+            <span className="sr-only">{t("collapseTitle", { name: productName })}</span>
           </button>
         ) : null}
       </div>

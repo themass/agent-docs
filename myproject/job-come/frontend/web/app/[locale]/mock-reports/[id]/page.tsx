@@ -1,9 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
+import { useParams } from "next/navigation";
+
+import { Link } from "@/i18n/navigation";
 import {
   getMockReport,
   retryMockReport,
@@ -17,46 +19,27 @@ import { userFacingApiError } from "@/lib/api/user-error";
 import { nextPoll, START, type PollStop } from "@/lib/report-poll";
 import { formatDateTime } from "@/lib/datetime";
 
-const DIMENSION_LABEL: Record<string, string> = {
-  structure: "结构",
-  relevance: "相关性",
-  depth: "深度",
-  communication: "表达",
-  reflection: "反思",
-};
+const DIMENSION_KEYS = ["structure", "relevance", "depth", "communication", "reflection"] as const;
 
-const STYLE_LABEL: Record<string, string> = {
-  gentle: "温和引导",
-  standard: "标准",
-  pressure: "压力",
-  deep: "业务深挖",
-};
-
-const ENDED_LABEL: Record<string, string> = {
-  completed: "正常结束",
-  user_ended: "提前结束",
-  timeout: "未完成结束",
-  superseded: "被新一轮取代",
-};
-
-const SEVERITY_LABEL: Record<string, { text: string; tone: string }> = {
-  must: { text: "必须修正", tone: "badge-warn" },
-  suggest: { text: "建议", tone: "badge-neutral" },
-  nit: { text: "细节", tone: "badge-neutral" },
+const SEVERITY_TONE: Record<string, string> = {
+  must: "badge-warn",
+  suggest: "badge-neutral",
+  nit: "badge-neutral",
 };
 
 function ScoreRow({ scores }: { scores: MockReportQuestion["scores"] }) {
+  const t = useTranslations("workbench.mockReports");
   return (
     // Two columns on a phone: five tiles at 375px are ~66px each, and the Chinese
     // labels wrap to three lines while the numbers stop lining up.
     <dl className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-5">
-      {Object.entries(DIMENSION_LABEL).map(([key, label]) => {
+      {DIMENSION_KEYS.map((key) => {
         const value = scores[key];
         return (
           <div key={key} className="rounded-md bg-ink-50 px-2 py-2">
-            <dt className="text-ink-500">{label}</dt>
+            <dt className="text-ink-500">{t(`dimensions.${key}`)}</dt>
             <dd className="mt-1 text-sm font-semibold text-ink-900">
-              {value == null ? "无法判断" : value}
+              {value == null ? t("unknown") : value}
             </dd>
           </div>
         );
@@ -73,6 +56,7 @@ const TIER_TONE: Record<string, string> = {
 };
 
 function SummaryList({ title, items }: { title: string; items: MockReportSummaryItem[] }) {
+  const t = useTranslations("workbench.mockReports");
   if (items.length === 0) return null;
   return (
     <div>
@@ -83,7 +67,9 @@ function SummaryList({ title, items }: { title: string; items: MockReportSummary
             <span className="font-medium">{i + 1}. </span>
             {item.text}
             {item.quote ? (
-              <span className="mt-0.5 block text-xs text-ink-500">你说过：「{item.quote}」</span>
+              <span className="mt-0.5 block text-xs text-ink-500">
+                {t("quoteSaid", { quote: item.quote })}
+              </span>
             ) : null}
           </li>
         ))}
@@ -96,6 +82,7 @@ function SummaryList({ title, items }: { title: string; items: MockReportSummary
  * well and what to fix first. The tier is the server's; it is a reading of this interview, not a
  * prediction of a real one. */
 function Conclusion({ report }: { report: MockReport }) {
+  const t = useTranslations("workbench.mockReports");
   const { readiness, summary } = report;
   if (!readiness && !summary) return null;
   return (
@@ -118,39 +105,36 @@ function Conclusion({ report }: { report: MockReport }) {
       {summary?.verdict ? <p className="text-sm leading-relaxed text-ink-800">{summary.verdict}</p> : null}
       {summary ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <SummaryList title="做得好的" items={summary.strengths} />
-          <SummaryList title="最该先改的" items={summary.priorities} />
+          <SummaryList title={t("strengthsTitle")} items={summary.strengths} />
+          <SummaryList title={t("prioritiesTitle")} items={summary.priorities} />
         </div>
       ) : null}
       {(report.checks.rejected_quotes ?? 0) > 0 ? (
         <p className="text-xs text-ink-500">
-          总评里有 {report.checks.rejected_quotes} 处引用找不到你的原话，已去掉引用，文字保留。
+          {t("rejectedQuotes", { count: report.checks.rejected_quotes ?? 0 })}
         </p>
       ) : null}
       {report.needs_review ? (
-        <p className="text-xs text-ink-500">
-          待复核：这份报告的分数与上一次的评审相差超过 2 分，两次结果都已保留。
-        </p>
+        <p className="text-xs text-ink-500">{t("needsReview")}</p>
       ) : null}
-      <p className="text-xs text-ink-500">
-        这是对这一场模拟面试的读法，不是对真实面试结果的预测。
-      </p>
+      <p className="text-xs text-ink-500">{t("disclaimer")}</p>
     </section>
   );
 }
 
 function QuestionBlock({ item, index }: { item: MockReportQuestion; index: number }) {
+  const t = useTranslations("workbench.mockReports");
   return (
     <section className="card flex flex-col gap-3 p-5">
       <header>
-        <p className="text-xs text-ink-500">第 {index + 1} 题</p>
-        <h2 className="mt-1 text-sm font-semibold text-ink-900">{item.stem || "（题目已不可用）"}</h2>
+        <p className="text-xs text-ink-500">{t("questionIndex", { index: index + 1 })}</p>
+        <h2 className="mt-1 text-sm font-semibold text-ink-900">{item.stem || t("questionUnavailable")}</h2>
       </header>
 
       <div>
-        <p className="text-xs font-medium text-ink-500">你的回答</p>
+        <p className="text-xs font-medium text-ink-500">{t("yourAnswer")}</p>
         <p className="mt-1 whitespace-pre-wrap text-sm text-ink-800">
-          {item.answer || (item.skipped ? "（已跳过）" : "（未作答）")}
+          {item.answer || (item.skipped ? t("skipped") : t("unanswered"))}
         </p>
       </div>
 
@@ -158,10 +142,10 @@ function QuestionBlock({ item, index }: { item: MockReportQuestion; index: numbe
         <div className="flex flex-col gap-3 border-l-2 border-surface-border pl-3">
           {item.follow_ups.map((follow) => (
             <div key={follow.question_id}>
-              <p className="text-xs text-ink-500">追问</p>
+              <p className="text-xs text-ink-500">{t("followUp")}</p>
               <p className="text-sm font-medium text-ink-900">{follow.stem}</p>
               <p className="mt-1 whitespace-pre-wrap text-sm text-ink-800">
-                {follow.answer || "（未作答）"}
+                {follow.answer || t("unanswered")}
               </p>
             </div>
           ))}
@@ -174,8 +158,10 @@ function QuestionBlock({ item, index }: { item: MockReportQuestion; index: numbe
         <ul className="flex flex-col gap-1 text-xs text-ink-600">
           {Object.entries(item.evidence).map(([key, quote]) => (
             <li key={key}>
-              <span className="font-medium">{DIMENSION_LABEL[key] ?? key}依据：</span>
-              「{quote}」
+              <span className="font-medium">
+                {t("dimensionEvidence", { dimension: (DIMENSION_KEYS as readonly string[]).includes(key) ? t(`dimensions.${key}`) : key })}
+              </span>
+              {t("evidenceQuote", { quote })}
             </li>
           ))}
         </ul>
@@ -183,18 +169,18 @@ function QuestionBlock({ item, index }: { item: MockReportQuestion; index: numbe
 
       {item.praise && (
         <p className="text-sm text-ink-800">
-          <span className="font-medium">做得好：</span>
+          <span className="font-medium">{t("praise")}</span>
           {item.praise}
         </p>
       )}
 
       {item.fixes.length > 0 && (
         <div className="flex flex-col gap-2">
-          <p className="text-xs font-medium text-ink-500">修正</p>
+          <p className="text-xs font-medium text-ink-500">{t("fixes")}</p>
           {item.fixes.map((fix, i) => (
             <div key={i} className="flex gap-2 text-sm text-ink-800">
-              <span className={`badge ${SEVERITY_LABEL[fix.severity].tone} shrink-0`}>
-                {SEVERITY_LABEL[fix.severity].text}
+              <span className={`badge ${SEVERITY_TONE[fix.severity] ?? "badge-neutral"} shrink-0`}>
+                {t(`severity.${fix.severity}`)}
               </span>
               <span className="whitespace-pre-wrap">{fix.text}</span>
             </div>
@@ -204,14 +190,14 @@ function QuestionBlock({ item, index }: { item: MockReportQuestion; index: numbe
 
       {item.reference.length > 0 && (
         <div className="flex flex-col gap-2 rounded-md bg-ink-50 p-3">
-          <p className="text-xs font-medium text-ink-500">
-            合理答案（基于你的档案，仅供参考，不是标准答案）
-          </p>
+          <p className="text-xs font-medium text-ink-500">{t("referenceTitle")}</p>
           {item.reference.map((fact, i) => (
             <p key={i} className="text-sm text-ink-800">
               {fact.text}
               <span className="ml-2 text-xs text-ink-500">
-                {fact.status === "sourced" ? `出处：${fact.source}` : "待补充：档案中没有依据"}
+                {fact.status === "sourced" && fact.source
+                  ? t("sourced", { source: fact.source })
+                  : t("pendingFact")}
               </span>
             </p>
           ))}
@@ -225,6 +211,8 @@ export default function MockReportPage() {
   const params = useParams<{ id: string }>();
   const sessionId = params.id;
   const { context, loading: authLoading } = useAuth();
+  const t = useTranslations("workbench.mockReports");
+  const locale = useLocale();
   const signedIn = context?.actor === "user";
   const [report, setReport] = useState<MockReport | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -240,7 +228,7 @@ export default function MockReportPage() {
         if (!cancelled) setReport(data);
       })
       .catch((err) => {
-        if (!cancelled) setError(userFacingApiError(err, "加载报告失败，请稍后重试。"));
+        if (!cancelled) setError(userFacingApiError(err, t("loadError"), locale));
       });
     return () => {
       cancelled = true;
@@ -293,51 +281,49 @@ export default function MockReportPage() {
     try {
       setReport(await retryMockReport(sessionId));
     } catch (err) {
-      setRetryError(userFacingApiError(err, "重新生成失败，请稍后重试。"));
+      setRetryError(userFacingApiError(err, t("retryError"), locale));
     } finally {
       setRetrying(false);
     }
   }
 
-  if (authLoading) return <p className="text-sm text-ink-500">正在加载…</p>;
+  if (authLoading) return <p className="text-sm text-ink-500">{t("loading")}</p>;
   if (!signedIn) {
     return (
       <div className="card bg-sheen mx-auto max-w-md px-6 py-10 text-center">
         <p className="text-sm text-ink-600">
-          请先{" "}
+          {t("loginPrefix")}{" "}
           <Link className="font-medium text-brand-700 hover:text-brand-800" href="/auth/login">
-            登录
+            {t("loginLink")}
           </Link>{" "}
-          再查看模拟面试报告。
+          {t("loginSuffix")}
         </p>
       </div>
     );
   }
   if (error) return <p className="text-sm text-ink-600">{error}</p>;
-  if (!report) return <p className="text-sm text-ink-500">正在加载报告…</p>;
+  if (!report) return <p className="text-sm text-ink-500">{t("loadingReport")}</p>;
   if (report.status !== "ready") {
     return (
       <div className="card mx-auto max-w-2xl p-6" aria-live="polite">
         <p className="text-sm font-medium text-ink-900">
           {report.status === "pending"
-            ? "评审进行中"
+            ? t("statusPending")
             : report.status === "failed"
-              ? "报告没有生成出来"
-              : "报告暂不可用"}
+              ? t("statusFailed")
+              : t("statusUnavailable")}
         </p>
-        <p className="mt-1 text-sm text-ink-700">{report.message ?? "报告暂不可用。"}</p>
+        <p className="mt-1 text-sm text-ink-700">{report.message ?? t("unavailableFallback")}</p>
         {report.status === "pending" && !pollStopped ? (
-          <p className="mt-1 text-xs text-ink-500">页面会自动刷新，你也可以先离开，稍后回来看。</p>
+          <p className="mt-1 text-xs text-ink-500">{t("autoRefresh")}</p>
         ) : null}
         {report.status === "pending" && pollStopped ? (
           <p className="mt-1 text-xs text-ink-500">
-            {pollStopped === "rejected"
-              ? "没法再读取这份报告了，可能是登录已过期。请刷新页面或重新登录。"
-              : "等了很久还没有结果，页面不再自动刷新。请稍后手动刷新页面。"}
+            {pollStopped === "rejected" ? t("pollRejected") : t("pollTimeout")}
           </p>
         ) : null}
         {report.status === "failed" && !report.can_retry ? (
-          <p className="mt-1 text-xs text-ink-500">已经重试过多次，这份报告不能再重新生成了。</p>
+          <p className="mt-1 text-xs text-ink-500">{t("retryExhausted")}</p>
         ) : null}
         {retryError ? (
           <p className="notice notice-danger mt-3 text-xs" role="alert">
@@ -352,41 +338,41 @@ export default function MockReportPage() {
               onClick={() => void onRetry()}
               className="btn btn-primary btn-sm"
             >
-              {retrying ? "正在提交…" : "重新生成"}
+              {retrying ? t("retrying") : t("retry")}
             </button>
           ) : null}
           <Link className="btn btn-secondary btn-sm inline-flex" href="/coach-agent">
-            返回面试辅导
+            {t("backToCoach")}
           </Link>
         </div>
       </div>
     );
   }
 
-  const averages = Object.entries(DIMENSION_LABEL).map(([key, label]) => ({
+  const averages = DIMENSION_KEYS.map((key) => ({
     key,
-    label,
+    label: t(`dimensions.${key}`),
     value: report.overall[key],
   }));
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
       <header className="flex flex-col gap-2">
-        <h1 className="text-lg font-semibold text-ink-900">模拟面试报告</h1>
+        <h1 className="text-lg font-semibold text-ink-900">{t("title")}</h1>
+        <p className="text-xs text-ink-500">{t("reviewNotice")}</p>
         <p className="text-xs text-ink-500">
-          本报告由独立评审根据你的原始回答评出，面试官没有参与打分，也看不到评审的结论。
-        </p>
-        <p className="text-xs text-ink-500">
-          面试官风格：{STYLE_LABEL[report.style ?? ""] ?? "标准"} · 结束方式：
-          {ENDED_LABEL[report.ended_reason ?? ""] ?? "—"} · 开始于{" "}
-          {formatDateTime(report.started_at)}
+          {t("metaLine", {
+            style: report.style ? t(`style.${report.style}`) : t("style.standard"),
+            ended: report.ended_reason ? t(`ended.${report.ended_reason}`) : "—",
+            time: formatDateTime(report.started_at, locale),
+          })}
         </p>
       </header>
 
       <Conclusion report={report} />
 
       <section className="card p-5">
-        <h2 className="text-sm font-semibold text-ink-900">各维度得分</h2>
+        <h2 className="text-sm font-semibold text-ink-900">{t("scoresTitle")}</h2>
         <dl className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-5">
           {averages.map((item) => (
             <div key={item.key} className="rounded-md bg-ink-50 px-2 py-3">
@@ -397,30 +383,30 @@ export default function MockReportPage() {
             </div>
           ))}
         </dl>
-        <p className="mt-2 text-xs text-ink-500">“—”表示这一维没有可引用的原话，没有计分，不计入均分。</p>
+        <p className="mt-2 text-xs text-ink-500">{t("scoreFootnote")}</p>
         {(report.checks.rejected_evidence ?? 0) > 0 && (
           <p className="mt-3 text-xs text-ink-500">
-            有 {report.checks.rejected_evidence} 个评分因找不到你的原话作依据而未计入，显示为“无法判断”。
+            {t("rejectedEvidence", { count: report.checks.rejected_evidence ?? 0 })}
           </p>
         )}
         {(report.checks.pending_facts ?? 0) > 0 && (
           <p className="mt-1 text-xs text-ink-500">
-            有 {report.checks.pending_facts} 条参考事实在档案里找不到出处，已标为待补充。
+            {t("pendingFacts", { count: report.checks.pending_facts ?? 0 })}
           </p>
         )}
       </section>
 
       {report.trend && report.trend.first_five != null && report.trend.last_five != null ? (
         <section className="card p-5">
-          <h2 className="text-sm font-semibold text-ink-900">前后对比</h2>
+          <h2 className="text-sm font-semibold text-ink-900">{t("trendTitle")}</h2>
           <p className="mt-2 text-sm text-ink-800">
-            前 5 题平均 {report.trend.first_five}，后 5 题平均 {report.trend.last_five}。
+            {t("trendLine", { first: report.trend.first_five, last: report.trend.last_five })}
             <span className="ml-1 text-ink-500">
               {report.trend.last_five - report.trend.first_five >= 1
-                ? "越答越好。"
+                ? t("trendUp")
                 : report.trend.last_five - report.trend.first_five <= -1
-                  ? "后面的回答掉了下来。"
-                  : "前后基本持平。"}
+                  ? t("trendDown")
+                  : t("trendFlat")}
             </span>
           </p>
         </section>
@@ -428,29 +414,32 @@ export default function MockReportPage() {
 
       {report.coverage && report.coverage.total > 0 ? (
         <section className="card p-5">
-          <h2 className="text-sm font-semibold text-ink-900">必备项覆盖</h2>
+          <h2 className="text-sm font-semibold text-ink-900">{t("coverageTitle")}</h2>
           <p className="mt-2 text-sm text-ink-800">
-            岗位必备项 {report.coverage.total} 项：问到 {report.coverage.asked} 项，回答达标{" "}
-            {report.coverage.meet} 项。
+            {t("coverageLine", {
+              total: report.coverage.total,
+              asked: report.coverage.asked,
+              meet: report.coverage.meet,
+            })}
           </p>
         </section>
       ) : null}
 
       {report.suggestions.length > 0 ? (
         <section className="card flex flex-col gap-3 p-5">
-          <h2 className="text-sm font-semibold text-ink-900">改进建议</h2>
+          <h2 className="text-sm font-semibold text-ink-900">{t("suggestionsTitle")}</h2>
           {report.suggestions.map((item) => (
             <div key={item.dimension} className="flex flex-col gap-1 rounded-md bg-ink-50 p-3">
               <p className="text-sm font-medium text-ink-900">
-                {item.label}（均分 {item.average}）
+                {t("suggestionMeta", { label: item.label, average: item.average })}
               </p>
-              <p className="text-sm text-ink-800">练习：{item.practice}</p>
+              <p className="text-sm text-ink-800">{t("practiceLine", { practice: item.practice })}</p>
               {item.question_id ? (
                 <Link
                   href={`/bank/${encodeURIComponent(item.question_id)}`}
                   className="text-xs font-medium text-brand-700 hover:text-brand-800"
                 >
-                  回到这一题练习
+                  {t("backToQuestion")}
                 </Link>
               ) : null}
             </div>
@@ -459,9 +448,7 @@ export default function MockReportPage() {
       ) : null}
 
       {report.brief ? (
-        <p className="text-xs text-ink-500">
-          这是热身的简版报告。完整模拟（20 题）会给出逐题的回答、证据、修正和合理答案。
-        </p>
+        <p className="text-xs text-ink-500">{t("briefFootnote")}</p>
       ) : (
         report.questions.map((item, index) => (
           <QuestionBlock key={item.question_id} item={item} index={index} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
 import type { ResumeDraft } from "@/lib/api/resume";
@@ -25,13 +26,14 @@ type Props = {
 };
 
 /** Human-readable location for a diff, e.g. `第 1 段经历 · 第 3 条`. */
-function describePath(path: string | undefined): string | null {
+function describePath(path: string | undefined, t: (key: string, values?: Record<string, string | number>) => string): string | null {
   if (!path) return null;
   const match = /(experience|project)_blocks\[(\d+)\]\.bullets\[(\d+)\]/.exec(path);
   if (!match) return path;
-  const section = match[1] === "project" ? "项目" : "段经历";
-  const unit = match[1] === "project" ? `第 ${Number(match[2]) + 1} 个${section}` : `第 ${Number(match[2]) + 1} ${section}`;
-  return `${unit} · 第 ${Number(match[3]) + 1} 条`;
+  const unit = match[1] === "project"
+    ? t("changes.projectUnit", { index: Number(match[2]) + 1 })
+    : t("changes.experienceUnit", { index: Number(match[2]) + 1 });
+  return `${t("changes.pathPrefix", { unit })}${t("changes.bulletSuffix", { index: Number(match[3]) + 1 })}`;
 }
 
 export function ElevationChangesPanel({
@@ -41,6 +43,7 @@ export function ElevationChangesPanel({
   loadStartedAt = null,
   onRetry,
 }: Props) {
+  const t = useTranslations("workbench.resume");
   const entries = useMemo(
     () => (draft?.elevation_map ?? []) as ElevationEntry[],
     [draft?.elevation_map],
@@ -63,7 +66,7 @@ export function ElevationChangesPanel({
     return (
       <div className="card-sunken bg-sheen px-6 py-12 text-center">
         <p className="mx-auto max-w-prose text-sm leading-relaxed text-ink-500">
-          生成优化预览后，这里会逐条列出原文、优化后的写法，以及用到的强化手段。
+          {t("changes.emptyHint")}
         </p>
       </div>
     );
@@ -72,9 +75,9 @@ export function ElevationChangesPanel({
   if (!entries.length) {
     return (
       <div className="card card-pad">
-        <p className="text-sm font-semibold text-ink-900">当前档位未产生文本变更</p>
+        <p className="text-sm font-semibold text-ink-900">{t("changes.noChangesTitle")}</p>
         <p className="mt-1 max-w-prose text-xs leading-relaxed text-ink-500">
-          保守档位会尽量保持原文；切换到「标准」或「强化」可以看到逐条改写。
+          {t("changes.noChangesHint")}
         </p>
       </div>
     );
@@ -85,9 +88,9 @@ export function ElevationChangesPanel({
       <section className="card card-pad">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="text-sm font-semibold text-ink-900">
-            这一稿改了 {entries.length} 处
+            {t("changes.changedCount", { count: entries.length })}
           </h3>
-          <span className="text-xs text-ink-500">点击手段只看相关改动</span>
+          <span className="text-xs text-ink-500">{t("changes.filterHint")}</span>
         </div>
         {summary.length ? (
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -101,16 +104,16 @@ export function ElevationChangesPanel({
                   : "bg-ink-100 text-ink-600 hover:bg-ink-200 hover:text-ink-800"
               }`}
             >
-              全部 <span className="tabular-nums opacity-70">{entries.length}</span>
+              {t("changes.all")} <span className="tabular-nums opacity-70">{entries.length}</span>
             </button>
-            {summary.map((t) => {
-              const active = filter === t.id;
+            {summary.map((tech) => {
+              const active = filter === tech.id;
               return (
                 <button
-                  key={t.id}
+                  key={tech.id}
                   type="button"
-                  onClick={() => setFilter(active ? null : t.id)}
-                  title={t.hint}
+                  onClick={() => setFilter(active ? null : tech.id)}
+                  title={t(`techniques.${tech.id}.hint`)}
                   aria-pressed={active}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
                     active
@@ -118,8 +121,8 @@ export function ElevationChangesPanel({
                       : "bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100 hover:bg-brand-100"
                   }`}
                 >
-                  {t.label}{" "}
-                  <span className="tabular-nums opacity-70">{t.count}</span>
+                  {t(`techniques.${tech.id}.label`)}{" "}
+                  <span className="tabular-nums opacity-70">{tech.count}</span>
                 </button>
               );
             })}
@@ -127,7 +130,7 @@ export function ElevationChangesPanel({
         ) : null}
         {filter ? (
           <p className="mt-2.5 max-w-prose text-xs leading-relaxed text-ink-500">
-            {TECHNIQUES.find((t) => t.id === filter)?.hint}
+            {t(`techniques.${filter}.hint`)}
           </p>
         ) : null}
       </section>
@@ -135,7 +138,7 @@ export function ElevationChangesPanel({
       <ul className="space-y-2.5">
         {visible.map((entry, idx) => {
           const techniques = resolveTechniques(entry.techniques);
-          const where = describePath(entry.field_path);
+          const where = describePath(entry.field_path, t);
           return (
             <li
               key={`${entry.field_path ?? idx}-${idx}`}
@@ -151,9 +154,9 @@ export function ElevationChangesPanel({
                 )}
                 {techniques.length ? (
                   <span className="flex flex-wrap gap-1">
-                    {techniques.map((t) => (
-                      <span key={t.id} title={t.hint} className="badge badge-brand">
-                        {t.label}
+                    {techniques.map((tech) => (
+                      <span key={tech.id} title={t(`techniques.${tech.id}.hint`)} className="badge badge-brand">
+                        {t(`techniques.${tech.id}.label`)}
                       </span>
                     ))}
                   </span>
@@ -164,9 +167,9 @@ export function ElevationChangesPanel({
                   direction of the change is unmistakable. */}
               <div className="mt-2.5">
                 <div className="rounded-lg bg-ink-50 px-3 py-2.5">
-                  <span className="label-meta block">原文</span>
+                  <span className="label-meta block">{t("changes.source")}</span>
                   <p className="mt-1 text-sm leading-relaxed text-ink-500 line-through decoration-ink-300 decoration-1">
-                    {entry.source_text?.trim() || "（原简历此处为空）"}
+                    {entry.source_text?.trim() || t("changes.emptySource")}
                   </p>
                 </div>
                 <div className="flex justify-center py-0.5" aria-hidden="true">
@@ -175,7 +178,7 @@ export function ElevationChangesPanel({
                   </svg>
                 </div>
                 <div className="rounded-lg bg-brand-50/70 px-3 py-2.5 ring-1 ring-inset ring-brand-100">
-                  <span className="label-meta block text-brand-500">优化后</span>
+                  <span className="label-meta block text-brand-500">{t("changes.written")}</span>
                   <p className="mt-1 text-sm leading-relaxed text-brand-900">
                     {entry.written_text?.trim() || "—"}
                   </p>
@@ -193,7 +196,7 @@ export function ElevationChangesPanel({
                     <path d="M8 1.2 15 14H1L8 1.2Zm-.8 4.3v4.3h1.6V5.5H7.2Zm0 5.4v1.6h1.6v-1.6H7.2Z" />
                   </svg>
                   <span className="leading-relaxed">
-                    面试会被追问这条，提前准备好具体过程和数据来源。
+                    {t("changes.defense")}
                   </span>
                 </div>
               ) : null}
@@ -204,7 +207,7 @@ export function ElevationChangesPanel({
 
       {!visible.length ? (
         <div className="card-sunken py-10 text-center">
-          <p className="text-sm text-ink-500">没有用到这个手段的改动。</p>
+          <p className="text-sm text-ink-500">{t("changes.noFiltered")}</p>
         </div>
       ) : null}
     </div>

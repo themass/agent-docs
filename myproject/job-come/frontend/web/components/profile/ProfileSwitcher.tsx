@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { Select } from "@/components/ui/Select";
@@ -12,6 +13,7 @@ type Props = {
 };
 
 export function ProfileSwitcher({ onSwitched, disabled = false }: Props) {
+  const t = useTranslations("workbench.profile.switcher");
   const { context, refresh } = useAuth();
   const [items, setItems] = useState<ProfileListItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -67,7 +69,7 @@ export function ProfileSwitcher({ onSwitched, disabled = false }: Props) {
         onClick={() => void onCreate()}
         className="btn btn-sm btn-secondary shrink-0"
       >
-        + 档案
+        {t("newProfile")}
       </button>
     );
   }
@@ -75,7 +77,7 @@ export function ProfileSwitcher({ onSwitched, disabled = false }: Props) {
   return (
     <div className="flex shrink-0 items-center gap-1">
       <label className="sr-only" htmlFor="profile-switcher">
-        当前档案
+        {t("currentAria")}
       </label>
       <Select
         id="profile-switcher"
@@ -87,7 +89,7 @@ export function ProfileSwitcher({ onSwitched, disabled = false }: Props) {
       >
         {items.map((p) => (
           <option key={p.id} value={p.id}>
-            {p.contact_name ?? `档案 ${p.id.slice(-4)}`}
+            {p.contact_name ?? t("nameFallback", { suffix: p.id.slice(-4) })}
           </option>
         ))}
       </Select>
@@ -96,7 +98,7 @@ export function ProfileSwitcher({ onSwitched, disabled = false }: Props) {
         disabled={busy || disabled}
         onClick={() => void onCreate()}
         className="btn btn-sm btn-secondary px-2"
-        title="新建档案"
+        title={t("newTitle")}
       >
         +
       </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 
 import { redeemMembershipCode, type Membership } from "@/lib/api/membership";
@@ -12,6 +13,7 @@ export function RedeemCodeForm({
   onRedeemed: (membership: Membership) => void;
   compact?: boolean;
 }) {
+  const t = useTranslations("workbench.membership");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,10 +28,10 @@ export function RedeemCodeForm({
     try {
       const membership = await redeemMembershipCode(code);
       setCode("");
-      setSuccess("兑换成功，会员已开通。");
+      setSuccess(t("redeemSuccess"));
       onRedeemed(membership);
     } catch (err) {
-      setError(userFacingApiError(err, "兑换失败，请稍后再试。"));
+      setError(userFacingApiError(err, t("redeemError")));
     } finally {
       setBusy(false);
     }
@@ -38,24 +40,24 @@ export function RedeemCodeForm({
   return (
     <form onSubmit={submit} className={compact ? "space-y-2" : "space-y-2.5"}>
       <label className="block">
-        <span className="label-meta mb-1.5 block">兑换码</span>
+        <span className="label-meta mb-1.5 block">{t("redeemLabel")}</span>
         <div className="flex gap-2">
           <input
             value={code}
             onChange={(event) => setCode(event.target.value)}
-            placeholder="例如 ABCD-EFGH-JKLM-NPQR"
+            placeholder={t("redeemPlaceholder")}
             autoComplete="off"
             spellCheck={false}
             className="field font-mono tracking-wider"
             disabled={busy}
           />
           <button type="submit" className="btn btn-sm btn-primary shrink-0" disabled={busy || !code.trim()}>
-            {busy ? "兑换中…" : "兑换"}
+            {busy ? t("redeeming") : t("redeem")}
           </button>
         </div>
       </label>
       <p className="text-xs leading-relaxed text-ink-500">
-        兑换码每个只能使用一次，大小写和横线都可以不填。
+        {t("redeemHint")}
       </p>
       {error ? (
         <p className="notice notice-warn text-xs" role="alert">

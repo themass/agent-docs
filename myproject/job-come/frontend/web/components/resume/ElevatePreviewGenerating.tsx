@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { PREVIEW_STAGES, type PreviewProgress } from "@/lib/preview-progress";
@@ -18,6 +19,7 @@ type Props = {
  * the empty structured tab does not read as a hang.
  */
 export function ElevatePreviewGenerating({ className = "", startedAt = null, onRetry, progress = {} }: Props) {
+  const t = useTranslations("workbench.resume.preview");
   const mountAt = useRef(Date.now());
   const effectiveStart = startedAt ?? mountAt.current;
 
@@ -41,7 +43,7 @@ export function ElevatePreviewGenerating({ className = "", startedAt = null, onR
       role="status"
       aria-live="polite"
       aria-busy="true"
-      aria-label="正在生成优化预览"
+      aria-label={t("title")}
     >
       <div className="elevate-generating-ripples" aria-hidden>
         <span />
@@ -81,10 +83,10 @@ export function ElevatePreviewGenerating({ className = "", startedAt = null, onR
         </span>
 
         <div className="w-full max-w-md">
-          <p className="text-sm font-semibold text-ink-900">正在生成优化预览</p>
+          <p className="text-sm font-semibold text-ink-900">{t("title")}</p>
           <p className="mt-1 text-xs tabular-nums text-brand-700">
-            已等待 {elapsedSec} 秒
-            {` · 已完成 ${completed}/${PREVIEW_STAGES.length} 项`}
+            {t("waiting", { seconds: elapsedSec })}
+            {t("completed", { completed, total: PREVIEW_STAGES.length })}
           </p>
 
           <ul className="mt-4 space-y-1.5 text-left">
@@ -93,7 +95,7 @@ export function ElevatePreviewGenerating({ className = "", startedAt = null, onR
               const active = progress[stage.id] === "running";
               return (
                 <li
-                  key={stage.label}
+                  key={stage.id}
                   className={`flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-xs leading-relaxed transition-colors ${
                     active
                       ? "bg-brand-50/90 font-medium text-brand-900 ring-1 ring-inset ring-brand-100"
@@ -105,7 +107,7 @@ export function ElevatePreviewGenerating({ className = "", startedAt = null, onR
                   <span className="mt-0.5 shrink-0 tabular-nums" aria-hidden>
                     {done ? "✓" : active ? "…" : "·"}
                   </span>
-                  <span>{stage.label}</span>
+                  <span>{t(`stages.${stage.id}`)}</span>
                 </li>
               );
             })}
@@ -113,15 +115,15 @@ export function ElevatePreviewGenerating({ className = "", startedAt = null, onR
 
           {verySlow && onRetry ? (
             <p className="mt-3 text-xs leading-relaxed text-ink-500">
-              若超过本次任务时限仍无结果，可
+              {t("retryPrefix")}
               <button
                 type="button"
                 onClick={onRetry}
                 className="mx-1 font-medium text-brand-700 underline-offset-2 hover:underline"
               >
-                重新生成
+                {t("retryLink")}
               </button>
-              一次。
+              {t("retrySuffix")}
             </p>
           ) : null}
         </div>

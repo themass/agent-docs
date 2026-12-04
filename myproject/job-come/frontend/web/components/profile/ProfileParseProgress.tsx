@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { ChangeEvent } from "react";
 
 import type { ProfileSource } from "@/lib/api/profile";
@@ -19,7 +20,8 @@ const ACCEPTED_RESUME_TYPES = ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp";
  * This deliberately avoids a percentage: the backend can choose a different extraction route.
  */
 export function ProfileParseProgress({ source, replacing = false, error, onFileSelected }: Props) {
-  const progress = parseProgressState(source?.parse_phase);
+  const t = useTranslations("workbench.profile.parse");
+  const progress = parseProgressState(source?.parse_phase, t);
   const waitSeconds = parseWaitSeconds(source);
 
   return (
@@ -28,7 +30,7 @@ export function ProfileParseProgress({ source, replacing = false, error, onFileS
       role="status"
       aria-live="polite"
       aria-busy="true"
-      aria-label="简历正在处理中"
+      aria-label={t("statusAria")}
     >
       <div className="h-0.5 bg-brand-100" aria-hidden>
         <div className="h-full w-2/3 origin-left animate-[parse-progress_2.4s_ease-in-out_infinite] bg-brand-600 motion-reduce:animate-none" />
@@ -50,18 +52,18 @@ export function ProfileParseProgress({ source, replacing = false, error, onFileS
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <h2 className="text-base font-semibold tracking-tight text-ink-900">
-                  正在为你整理职业档案
+                  {t("title")}
                 </h2>
                 <span className="badge badge-brand">
                   <span
                     className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-600 motion-reduce:animate-none"
                     aria-hidden
                   />
-                  后台处理中
+                  {t("badge")}
                 </span>
               </div>
               <p className="mt-1.5 text-sm text-ink-600">
-                正在处理：
+                {t("processingLabel")}
                 <span className="font-medium text-ink-900">{progress.currentLabel}</span>
               </p>
               {source?.file_name ? (
@@ -73,7 +75,7 @@ export function ProfileParseProgress({ source, replacing = false, error, onFileS
           </div>
 
           <label className="btn btn-sm btn-secondary shrink-0 cursor-pointer">
-            {replacing ? "上传中…" : "重新上传"}
+            {replacing ? t("reuploading") : t("reupload")}
             <input
               type="file"
               className="sr-only"
@@ -85,7 +87,7 @@ export function ProfileParseProgress({ source, replacing = false, error, onFileS
         </div>
 
         {/* Phase list. State is encoded by fill + icon, not colour alone. */}
-        <ol className="mt-5 grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-4" aria-label="简历处理步骤">
+        <ol className="mt-5 grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-4" aria-label={t("stepsAria")}>
           {progress.steps.map((step, index) => {
             const isCurrent = index === progress.currentStep;
             const isComplete = index < progress.currentStep;
@@ -129,11 +131,11 @@ export function ProfileParseProgress({ source, replacing = false, error, onFileS
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <p>
               {waitSeconds != null && waitSeconds >= 120
-                ? "本次处理时间较长，正在等待解析结果；完成或失败后会自动更新。"
-                : "正在按文档内容选择解析方式；文字版简历无需图片识别。完成后请核对可编辑草稿。"}
+                ? t("longWait")
+                : t("normalWait")}
             </p>
             {waitSeconds != null && waitSeconds >= 10 ? (
-              <p className="tabular-nums text-ink-500">已处理约 {waitSeconds} 秒</p>
+              <p className="tabular-nums text-ink-500">{t("elapsed", { seconds: waitSeconds })}</p>
             ) : null}
           </div>
 

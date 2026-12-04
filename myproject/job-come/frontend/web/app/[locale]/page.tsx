@@ -147,24 +147,26 @@ export default async function HomePage({
         </div>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-ink-900">{t("guidesTitle")}</h2>
-        <p className="text-sm leading-relaxed text-ink-600">
-          {t("guidesDescription")}
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {GUIDES.map((guide) => (
-            <Link
-              key={guide.slug}
-              href={`/guides/${guide.slug}`}
-              className="card flex flex-col gap-1.5 px-5 py-4 transition hover:border-brand-300"
-            >
-              <h3 className="text-sm font-medium text-ink-800">{guide.title}</h3>
-              <p className="flex-1 text-sm leading-relaxed text-ink-600">{guide.description}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
+      {locale === "zh-CN" ? (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold text-ink-900">{t("guidesTitle")}</h2>
+          <p className="text-sm leading-relaxed text-ink-600">
+            {t("guidesDescription")}
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {GUIDES.map((guide) => (
+              <Link
+                key={guide.slug}
+                href={`/guides/${guide.slug}`}
+                className="card flex flex-col gap-1.5 px-5 py-4 transition hover:border-brand-300"
+              >
+                <h3 className="text-sm font-medium text-ink-800">{guide.title}</h3>
+                <p className="flex-1 text-sm leading-relaxed text-ink-600">{guide.description}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="card space-y-3 px-5 py-4">
         <h2 className="text-sm font-semibold text-ink-900">{t("pricingTitle")}</h2>
