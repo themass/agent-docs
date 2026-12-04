@@ -1238,6 +1238,7 @@
     },
     "coach": {
       "dimensionEmpty": "No five-dimension score data yet",
+      "goUpload": "Upload a resume",
       "seoTitle": "Mock interviews",
       "seoDescription": "Practice mock interviews with Zhouka, build your question bank, review performance, and improve interview delivery and answer structure.",
       "seoKeywords": [

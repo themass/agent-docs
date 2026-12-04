@@ -36,6 +36,9 @@ import { useAuth } from "@/lib/auth/AuthProvider";
 function ResumeAgentInner() {
   const { context, loading, refresh } = useAuth();
   const t = useTranslations("workbench.resumeAgent");
+  // `computeWorkflowSteps` (lib/resume-workflow.ts) reads `workflow.*` from the
+  // shared profile namespace, so it must not be handed the page-local `t`.
+  const tWorkflow = useTranslations("workbench.profile");
   const productName = useTranslations("common")("productName");
   const buildByChatOpener = t("buildByChatOpener");
   const searchParams = useSearchParams();
@@ -148,8 +151,8 @@ function ResumeAgentInner() {
         hasExported,
         currentStep: isConfirmed ? studioStep : "review",
         uploadComplete,
-      }, t),
-    [profile, hasElevatePreview, hasExported, isConfirmed, studioStep, uploadComplete, t],
+      }, tWorkflow),
+    [profile, hasElevatePreview, hasExported, isConfirmed, studioStep, uploadComplete, tWorkflow],
   );
 
   const handleStepClick = useCallback(

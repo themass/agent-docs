@@ -21,7 +21,9 @@ const ACCEPTED_RESUME_TYPES = ".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp";
  */
 export function ProfileParseProgress({ source, replacing = false, error, onFileSelected }: Props) {
   const t = useTranslations("workbench.profile.parse");
-  const progress = parseProgressState(source?.parse_phase, t);
+  // `parseProgressState` resolves `parse.*` itself, so it needs the parent namespace.
+  const tp = useTranslations("workbench.profile");
+  const progress = parseProgressState(source?.parse_phase, tp);
   const waitSeconds = parseWaitSeconds(source);
 
   return (

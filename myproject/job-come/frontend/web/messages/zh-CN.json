@@ -1238,6 +1238,7 @@
     },
     "coach": {
       "dimensionEmpty": "暂无五维评分数据",
+      "goUpload": "去上传简历",
       "seoTitle": "模拟面试",
       "seoDescription": "与舟卡进行模拟面试练习，积累题库、复盘表现，提升面试表达与答题结构。",
       "seoKeywords": [

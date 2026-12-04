@@ -6,6 +6,8 @@ import { brandForLocale, PRODUCT_NAME, PRODUCT_NAME_EN } from "@/lib/brand";
 import { ApiError } from "@/lib/api/errors";
 import { userFacingApiError } from "@/lib/api/user-error";
 import { formatDateTime, formatNumber, formatShortDateTime } from "@/lib/datetime";
+import { parseProgressState } from "@/lib/profile-parse";
+import { computeWorkflowSteps } from "@/lib/resume-workflow";
 
 function collectShape(node: unknown, prefix = ""): Record<string, string> {
   const out: Record<string, string> = {};
@@ -86,6 +88,67 @@ describe("brandForLocale", () => {
     expect(enBrand.productName).toBe(PRODUCT_NAME_EN);
     expect(enBrand.ogLocale).toBe("en_US");
     expect(enBrand.documentTitleTemplate).toContain(PRODUCT_NAME_EN);
+  });
+});
+
+describe("helper namespaces", () => {
+  /**
+   * These helpers take a translator and resolve keys relative to the *parent*
+   * namespace (`workbench.profile`, `workbench.resume.photo`). A caller passing a
+   * narrower `t` (e.g. `workbench.profile.parse`) resolves to a key that does not
+   * exist and next-intl only logs MISSING_MESSAGE at runtime — the key-tree test
+   * above cannot see that mistake, so probe the helpers directly.
+   */
+  function missingKeysUnder(namespace: string, keys: string[]): string[] {
+    const root = (zhCN as Record<string, unknown>).workbench as Record<string, unknown>;
+    let node: unknown = root;
+    for (const part of namespace.split(".")) {
+      node = (node as Record<string, unknown>)?.[part];
+    }
+    const missing: string[] = [];
+    for (const key of keys) {
+      let leaf: unknown = node;
+      for (const part of key.split(".")) {
+        leaf =
+          leaf && typeof leaf === "object"
+            ? (leaf as Record<string, unknown>)[part]
+            : undefined;
+      }
+      if (typeof leaf !== "string") missing.push(`${namespace}.${key}`);
+    }
+    return missing;
+  }
+
+  test("workflow steps resolve under workbench.profile", () => {
+    const asked: string[] = [];
+    const probe = (key: string) => {
+      asked.push(key);
+      return key;
+    };
+    computeWorkflowSteps(
+      null,
+      { hasElevatePreview: false, hasExported: false, currentStep: "review", uploadComplete: false },
+      probe,
+    );
+    expect(asked.length).toBeGreaterThan(0);
+    expect(missingKeysUnder("profile", asked)).toEqual([]);
+  });
+
+  test("parse progress resolves under workbench.profile", () => {
+    const asked: string[] = [];
+    parseProgressState("failed", (key) => {
+      asked.push(key);
+      return key;
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    expect(missingKeysUnder("profile", asked)).toEqual([]);
+  });
+
+  test("coach empty-profile CTA and photo errors exist", () => {
+    expect(missingKeysUnder("coach", ["goUpload"])).toEqual([]);
+    expect(
+      missingKeysUnder("resume.photo", ["fileSizeError", "fileTypeError"]),
+    ).toEqual([]);
   });
 });
 
