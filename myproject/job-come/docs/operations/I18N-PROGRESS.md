@@ -84,5 +84,7 @@
 - 冒烟（生产）：`/` `/about` `/en/about` `/zh-TW/about` `/ja/about` `/ko/about` `/fr/about` `/es/about` `/de/about` `/guides` 均 200，`html lang` 各自正确；`/zh-CN/about`→`/about` 307；`/en/guides` `/ja/guides`→`/guides` 307；`/about` hreflang 8 语言 + `x-default`；sitemap 含 108 条 hreflang；`/fr/privacy` `/de/privacy` 显示译文提示
 - 新接口（生产）：`DELETE /api/v1/auth/account`、`POST /api/v1/notifications/push-tokens` 未登录均 401（已挂载、受鉴权保护）
 - 删号端到端：两个一次性 `jc-e2e-*` 账号登录 → `DELETE /auth/account` 返回 204 → 再登录 401；当日 e2e 账号数据已用 `scripts/jc-purge.py` 清理（176 行 + 2 个对象）
+- 删号补丁（同日）：`DELETE /auth/account` 在删行后 best-effort 删除对象存储 blob（commit `5f1b0115`），后端已重新发布；再次用一次性 `jc-e2e-del-*` 账号验证注册 200 → 登录 200 → 删号 204 → 再登录 401
 - Playwright（生产）：`z-i18n` + `a-auth` 15/15；`mobile` + `mobile-auth` 5 通过 1 跳过；`b-profile` `b-upload` `c-focus` `c-options` `c-rail` `m-isolation` `j-feedback` 全过，`d-export` 1 通过 2 失败（免费账号仅 1 次下载，第二个格式起 403 `download_quota_exhausted`；非回归），1 跳过
 - 已知缺口：推送需 EAS projectId，当前 App 构建下设置页明确显示“不可用”，真机投递未验证。对象存储 blob 已在删号时 best-effort 删除（ProfileSource / ExportJob / MediaUpload 三类 key，行提交后按 key 删；单个对象失败只记 warning，不回滚删号），无对象存储配置的环境下该步跳过
+- 已知缺口：`lib/api/user-error.ts` 的 API 错误 code 文案目前只有简体中文与英文两套；`zh-TW` 显示简体中文，ja/ko/fr/es/de 回落英文。页面文案本身 8 种 locale 全量翻译，此项只影响运行时错误提示
