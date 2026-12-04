@@ -10,7 +10,7 @@
 | Batch 1 | Worker-Backend | B1–B6 后端多语言 | **完成（commit 9a58bde4，pytest 194 全绿）** |
 | Batch 1 | Worker-Web-Core | A2–A6, A8–A10 共享 chrome / 公开页 / auth / metadata / datetime / 对称性测试 | **完成（commit 69a7099f，tsc 0 / vitest 134 / next build OK）** |
 | Batch 2 | Worker-Web-Workbench | A7 私有工作台全量 + A11 | **完成（commit 52acdd98，tsc 0 / vitest 134 / node 139 / build 89 页）** |
-| Batch 3 | 主会话 | 合并 → main → 生产部署 → 冒烟（C*） | 执行中 |
+| Batch 3 | 主会话 | 合并 → main → 生产部署 → 冒烟（C*） | **完成（main a35106e7，生产已上线）** |
 
 ## A. Web（frontend/web）
 
@@ -40,9 +40,19 @@
 ## C. 验证与部署
 
 - [x] C1 web: tsc + vitest + next build 全绿
-- [ ] C2 后端: backend venv 测试 + alembic upgrade 演练
-- [ ] C3 部署：app 机 publish.sh --deploy --restart
-- [ ] C4 冒烟：/ /about 200 中文不变；/en /en/about 200 英文；登录可用；e2e 两脚本重跑
+- [x] C2 后端: backend venv 测试 + alembic upgrade 演练
+- [x] C3 部署：app 机 publish.sh --deploy --restart
+- [x] C4 冒烟：/ /about 200 中文不变；/en /en/about 200 英文；登录可用；e2e 两脚本重跑
 - [ ] C5 ADR-013 状态 Proposed → Accepted — **已完成 2026-12-04**
 
 顺序：Batch 1 并行 → Batch 2 → C*。
+
+## 部署记录（2026-12-04）
+
+- 推送：`origin/main` → `a35106e7`（i18n 六次提交 rebase 到当时的 origin/main，零冲突）
+- 后端：`publish.sh --deploy -- --skip-frontend`（uv sync + alembic，无新迁移）
+- 前端：服务器可用内存仅 432MB，按 OPS-DEPLOYMENT 走异地构建：本机 `next build` → 打包 `.next`（67M）→ 服务器解压 → `npm ci`（354 包）→ `frontend.sh restart`
+- lockfile：npm 11 生成的 lock 与服务器 npm 10 不兼容（缺 `@swc/helpers@0.5.24`），用 npm 10 重新生成并提交
+- 生产日志抓到 `workbench.resumeAgent.workflow.*` 六个 MISSING_MESSAGE（helper 命名空间错配），已修复并补回归测试后重发
+- 冒烟：`/` `/about` `/en` `/en/about` `/admin/sessions` `/sitemap.xml` `/health` 均 200；`/zh-CN/about`→`/about` 307；`/en/guides`→`/guides` 307；hreflang 正确；英文页无中文关键词
+- e2e：`e2e_mock_interview.py`、`e2e_resume_coach.py` 生产全过（一次性 `jc-e2e-*` 账号）
