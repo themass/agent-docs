@@ -9,8 +9,8 @@
 | --- | --- | --- | --- |
 | Batch 1 | Worker-Backend | B1–B6 后端多语言 | **完成（commit 9a58bde4，pytest 194 全绿）** |
 | Batch 1 | Worker-Web-Core | A2–A6, A8–A10 共享 chrome / 公开页 / auth / metadata / datetime / 对称性测试 | **完成（commit 69a7099f，tsc 0 / vitest 134 / next build OK）** |
-| Batch 2 | Worker-Web-Workbench | A7 私有工作台全量 + A11 | 执行中 |
-| Batch 3 | 主会话 | 合并 → main → 生产部署 → 冒烟（C*） | 待 Batch 2 |
+| Batch 2 | Worker-Web-Workbench | A7 私有工作台全量 + A11 | **完成（commit 52acdd98，tsc 0 / vitest 134 / node 139 / build 89 页）** |
+| Batch 3 | 主会话 | 合并 → main → 生产部署 → 冒烟（C*） | 执行中 |
 
 ## A. Web（frontend/web）
 
@@ -20,11 +20,11 @@
 - [x] A4 auth 页抽取+英文：login / register / forgot / reset / verify / change-password — Batch 1
 - [x] A5 metadata 按 locale：brand.ts 增 locale 感知（title/description/OG locale），layout metadata 本地化 — Batch 1
 - [x] A6 sitemap：英文增量进 alternates；hreflang 正确；英文页 AdSense 置空 — Batch 1
-- [ ] A7 私有工作台页抽取+英文（体量最大，按路由分批）：resume-agent coach-agent apply-agent applications interviews mock mock-reports resume-versions settings bank jobs campaign feedback — Batch 2
+- [x] A7 私有工作台页抽取+英文（体量最大，按路由分批）：resume-agent coach-agent apply-agent applications interviews mock mock-reports resume-versions settings bank jobs campaign feedback — Batch 2
 - [x] A8 日期/数字按 locale：`toLocaleString("zh-CN")` 收口；lib/datetime.ts locale 参数化 — Batch 1
 - [x] A9 防漏翻：messages/{zh-CN,en}.json 对称性测试进 vitest — Batch 1
 - [x] A10 错误 code→文案：lib/api/user-error.ts 按 locale 映射 — Batch 1
-- [ ] A11 e2e：playwright 中文断言文件适配（先公开面，私有面随 A7）— Batch 2
+- [x] A11 e2e：playwright 中文断言文件适配（先公开面，私有面随 A7）— Batch 2
 
 ## B. 后端（backend/server）——ADR-013 §7 欠账 + 多语言内容轴
 
@@ -39,7 +39,7 @@
 
 ## C. 验证与部署
 
-- [ ] C1 web: tsc + vitest + next build 全绿
+- [x] C1 web: tsc + vitest + next build 全绿
 - [ ] C2 后端: backend venv 测试 + alembic upgrade 演练
 - [ ] C3 部署：app 机 publish.sh --deploy --restart
 - [ ] C4 冒烟：/ /about 200 中文不变；/en /en/about 200 英文；登录可用；e2e 两脚本重跑
