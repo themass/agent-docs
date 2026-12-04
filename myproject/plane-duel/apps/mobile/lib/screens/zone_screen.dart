@@ -49,30 +49,30 @@ class _ZoneScreenState extends State<ZoneScreen> {
     return ListView(
       padding: const EdgeInsets.all(pdSpace4),
       children: [
-        Text('${presetLabels[preset]}专区', style: pdTitle),
+        Text(app.tr('zone.title', {'preset': app.tr('preset.$preset')}), style: pdTitle),
         const SizedBox(height: pdSpace2),
-        Text('缺的座位由电脑补上，随时可退出。', style: pdCaption),
+        Text(app.tr('zone.botFill'), style: pdCaption),
         const SizedBox(height: pdSpace4),
         // 专区唯一英雄动作 = 开始匹配（人机/好友房降为次级）
         FilledButton(
           style: pdMainButton(),
           onPressed: () => app.send({'type': 'queueJoin', 'capacity': capacity, 'preset': preset}),
-          child: const Text('开始匹配'),
+          child: Text(app.tr('zone.start')),
         ),
         const SizedBox(height: pdSpace3),
         OutlinedButton(
           style: pdGhostButton(),
           onPressed: () => app.send({'type': 'createPractice', 'capacity': capacity, 'preset': preset}),
-          child: const Text('人机练习 · 不计段位'),
+          child: Text('${app.tr('zone.practiceTitle')} · ${app.tr('waiting.practice')}'),
         ),
         const SizedBox(height: pdSpace3),
         OutlinedButton(
           style: pdGhostButton(),
           onPressed: _createFriendRoom,
-          child: const Text('创建好友房'),
+          child: Text(app.tr('zone.createFriends')),
         ),
         const SizedBox(height: pdSpace6),
-        Text('公开房间', style: pdTitle),
+        Text(app.tr('zone.publicRoom'), style: pdTitle),
         const SizedBox(height: pdSpace3),
         _roomList(context, capacity),
       ],
@@ -85,21 +85,21 @@ class _ZoneScreenState extends State<ZoneScreen> {
           children: [
             const RadarSweep(),
             const SizedBox(height: pdSpace6),
-            Text('正在匹配…', style: pdTitle),
+            Text(app.tr('zone.matching'), style: pdTitle),
             const SizedBox(height: pdSpace2),
-            Text('在桌 ${q.waiting} 人 · 还缺 ${q.humansNeeded} 人', style: pdCaption),
+            Text(app.tr('zone.queueAt', {'waiting': q.waiting, 'needed': q.humansNeeded}), style: pdCaption),
             if (q.ticket != null) ...[
               const SizedBox(height: pdSpace2),
-              Text('门票局（金币入场）', style: pdCaption.copyWith(color: pdWarn)),
+              Text(app.tr('zone.ticketGame'), style: pdCaption.copyWith(color: pdWarn)),
             ],
             const SizedBox(height: pdSpace6),
             OutlinedButton(
               style: pdGhostButton(),
               onPressed: () => app.send({'type': 'queueLeave'}),
-              child: const Text('取消排队'),
+              child: Text(app.tr('zone.cancelQueue')),
             ),
             const SizedBox(height: pdSpace2),
-            Text('随时可退', style: pdCaption),
+            Text(app.tr('zone.anytimeQuit'), style: pdCaption),
           ],
         ),
       );
@@ -110,14 +110,14 @@ class _ZoneScreenState extends State<ZoneScreen> {
           children: [
             const Icon(Icons.hourglass_empty, color: pdWarn, size: 40),
             const SizedBox(height: pdSpace3),
-            Text('匹配超时', style: pdTitle),
+            Text(app.tr('zone.matchTimeout'), style: pdTitle),
             const SizedBox(height: pdSpace2),
-            Text('缺的座位可由电脑补上：再来一局试试人机练习。', style: pdCaption),
+            Text(app.tr('zone.botFillAgain'), style: pdCaption),
             const SizedBox(height: pdSpace4),
             FilledButton(
               style: pdMainButton(),
               onPressed: () => app.send({'type': 'queueJoin', 'capacity': 3, 'preset': preset}),
-              child: const Text('再试一次'),
+              child: Text(app.tr('common.retry')),
             ),
           ],
         ),
@@ -133,7 +133,7 @@ class _ZoneScreenState extends State<ZoneScreen> {
     if (entries.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: pdSpace4),
-        child: Text('暂时没有公开房间，开个好友房？', style: pdCaption),
+        child: Text(app.tr('zone.noPublic'), style: pdCaption),
       );
     }
     return Column(
@@ -144,12 +144,12 @@ class _ZoneScreenState extends State<ZoneScreen> {
             child: ListTile(
               tileColor: pdBgCard,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(pdRadiusCard), side: const BorderSide(color: pdStroke)),
-              title: Text((e['nickname'] ?? '房间').toString(), style: pdBody),
-              subtitle: Text('${e['seats'] ?? 0}/${e['capacity'] ?? capacity} 人', style: pdCaption),
+              title: Text((e['nickname'] ?? app.tr('zone.publicRoom')).toString(), style: pdBody),
+              subtitle: Text(app.tr('zone.seatsOf', {'seats': e['seats'] ?? 0, 'total': e['capacity'] ?? capacity}), style: pdCaption),
               trailing: FilledButton(
                 style: pdPrimaryButton(),
                 onPressed: () => app.send({'type': 'joinListed', 'tableId': e['tableId']}),
-                child: const Text('加入'),
+                child: Text(app.tr('zone.join')),
               ),
             ),
           ),

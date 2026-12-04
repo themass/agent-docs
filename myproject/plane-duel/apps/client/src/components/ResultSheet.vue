@@ -4,7 +4,8 @@
  * 对局中离开的人不在这里——他们没打完，服务器直接把他们踢出对局。
  */
 import { computed, watch } from 'vue'
-import { COIN_REASON_LABELS, TIERS, type GameResult } from '@plane-duel/shared'
+import { type GameResult } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import { fx, haptics } from '../fx/fx'
 import type { GameStore } from '../net/store'
 import type { SocketHandle } from '../net/socket'
@@ -33,7 +34,7 @@ watch(
 
 const seatOf = (playerId: string): number => s.table!.seats.findIndex((x) => x?.playerId === playerId)
 const nickOf = (playerId: string): string => {
-  const nick = s.table!.seats.find((x) => x?.playerId === playerId)?.nickname ?? '玩家'
+  const nick = s.table!.seats.find((x) => x?.playerId === playerId)?.nickname ?? t('common.player')
   return botIds.value.has(playerId) ? `🤖 ${nick}` : nick
 }
 
@@ -42,7 +43,7 @@ const coinFlash = computed(() => s.coinFlash)
 const coinNote = computed(() => {
   const f = coinFlash.value
   if (!f) return null
-  return `金币 ${f.delta > 0 ? '+' : ''}${f.delta} · ${COIN_REASON_LABELS[f.reason]}`
+  return t('result.coinDelta', { sign: f.delta > 0 ? '+' : '', delta: Math.abs(f.delta) }) + ' · ' + t(`coinReason.${f.reason}`)
 })
 
 /** §6.5 结算逐名翻牌：每名 120ms stagger（reduced-motion 下样式里直列，动画关掉） */
@@ -50,21 +51,21 @@ const FLAP_STAGGER_MS = 120
 
 /** 出局轮次为空时：只有第 1 名才是"存活"（对决的输家也没有出局轮次，但并非存活） */
 function roundText(r: { rank: number; eliminatedRound: number | null }): string {
-  if (r.eliminatedRound !== null) return `第 ${r.eliminatedRound} 轮`
-  return r.rank === 1 ? '存活' : '—'
+  if (r.eliminatedRound !== null) return t('result.roundN', { n: r.eliminatedRound })
+  return r.rank === 1 ? t('result.alive') : '—'
 }
 
 function reasonText(): string {
   if (!result.value) return ''
   switch (result.value.reason) {
     case 'head':
-      return '机头被击中'
+      return t('result.headHit')
     case 'allPlanes':
-      return '全部飞机被击落'
+      return t('result.reason.destroyed')
     case 'forfeit':
-      return '对手掉线或中途离开'
+      return t('result.left')
     case 'lastStanding':
-      return '最后存活'
+      return t('result.lastStanding')
   }
 }
 
@@ -85,9 +86,9 @@ function leave() {
   <div v-if="result" class="overlay" role="dialog" aria-live="polite">
     <div class="sheet">
       <h2 :class="myRank === 1 ? 'win' : 'lose'">
-        {{ myRank === 1 ? '胜利' : `第 ${myRank} 名` }}
+        {{ myRank === 1 ? t('result.win') : t('result.rankN', { n: myRank ?? '—' }) }}
       </h2>
-      <p class="muted">{{ reasonText() }} · {{ total }} 人</p>
+      <p class="muted">{{ reasonText() }} · {{ t('result.headCount', { n: total }) }}</p>
 
       <ol class="ranking">
         <li
@@ -100,26 +101,26 @@ function leave() {
           <span class="rank">{{ r.rank }}</span>
           <span class="dot" :style="{ '--seat': ['#0f7fa5', '#4472c4', '#a05cc4', '#e07b2f'][seatOf(r.playerId) >= 0 ? seatOf(r.playerId) : 0] }" aria-hidden="true" />
           <span class="nick">{{ nickOf(r.playerId) }}</span>
-          <span class="stat muted">{{ roundText(r) }} · 命中 {{ r.hits }}</span>
+          <span class="stat muted">{{ roundText(r) }} · {{ t('result.hitsN', { n: r.hits }) }}</span>
         </li>
       </ol>
 
-      <p v-if="withBots" class="bots-note muted">本局有电脑参与，不计段位</p>
+      <p v-if="withBots" class="bots-note muted">{{ t('result.botsUnranked') }}</p>
       <p v-else-if="store.state.rankFlash" class="rank-note" :class="store.state.rankFlash.delta > 0 ? 'up' : store.state.rankFlash.delta < 0 ? 'down' : ''">
         {{
           store.state.rankFlash.delta > 0
-            ? `段位 +1 星 · ${TIERS[store.state.rankFlash.tier]} ${store.state.rankFlash.stars}★`
+            ? t('result.starUp', { tier: t(`rank.tier.${store.state.rankFlash.tier}`), stars: store.state.rankFlash.stars })
             : store.state.rankFlash.delta < 0
-              ? `段位 −1 星 · ${TIERS[store.state.rankFlash.tier]} ${store.state.rankFlash.stars}★`
-              : '保星成功（连败保护或垫底保护）'
+              ? t('result.starDown', { tier: t(`rank.tier.${store.state.rankFlash.tier}`), stars: store.state.rankFlash.stars })
+              : t('result.starSaved')
         }}
       </p>
       <!-- P4：金币行（完成局 +5 / 门票奖励 / 门票退款）；票费在排队时就扣了，这里只报"这局挣了多少" -->
       <p v-if="coinNote" class="coin-note" :class="coinFlash && coinFlash.delta > 0 ? 'up' : 'down'">{{ coinNote }}</p>
 
-      <button v-if="!s.roomClosed" class="btn primary" @click="rematch">再来一局</button>
-      <button v-if="!s.roomClosed" class="btn ghost" @click="emit('dismiss')">查看等候室</button>
-      <button class="btn" :class="s.roomClosed ? 'primary' : 'ghost'" @click="leave">返回大厅</button>
+      <button v-if="!s.roomClosed" class="btn primary" @click="rematch">{{ t('result.again') }}</button>
+      <button v-if="!s.roomClosed" class="btn ghost" @click="emit('dismiss')">{{ t('result.viewWaiting') }}</button>
+      <button class="btn" :class="s.roomClosed ? 'primary' : 'ghost'" @click="leave">{{ t('result.toLobby') }}</button>
     </div>
   </div>
 </template>

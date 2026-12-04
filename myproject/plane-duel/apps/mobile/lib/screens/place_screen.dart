@@ -59,19 +59,19 @@ class _PlaceScreenState extends State<PlaceScreen> {
       children: [
         Row(
           children: [
-            Expanded(child: Text('摆放你的飞机', style: pdTitle)),
-            Text('房间号 ${app.store.state.table?.roomCode ?? ''}', style: pdCaption),
+            Expanded(child: Text(app.tr('place.title'), style: pdTitle)),
+            Text('${app.tr('lobby.roomCode')} ${app.store.state.table?.roomCode ?? ''}', style: pdCaption),
           ],
         ),
         const SizedBox(height: pdSpace3),
         BoardGrid(boardSize: _boardSize, planes: placed),
         const SizedBox(height: pdSpace4),
         if (submitted)
-          Text('已就绪，等待其他玩家…', style: pdCaption.copyWith(color: pdOk))
+          Text(app.tr('common.readyWait'), style: pdCaption.copyWith(color: pdOk))
         else
           Row(
             children: [
-              OutlinedButton(style: pdGhostButton(), onPressed: _reroll, child: const Text('换一种摆法')),
+              OutlinedButton(style: pdGhostButton(), onPressed: _reroll, child: Text(app.tr('place.rearrange'))),
               const SizedBox(width: pdSpace3),
               Expanded(
                 // 摆放页英雄动作 = 就绪（金色），换摆法降为次级
@@ -81,13 +81,13 @@ class _PlaceScreenState extends State<PlaceScreen> {
                     'type': 'placePlane',
                     'planes': [for (final c in _draft ?? const <Cell>[]) {'row': c.row, 'col': c.col}],
                   }),
-                  child: const Text('就绪'),
+                  child: Text(app.tr('place.ready')),
                 ),
               ),
             ],
           ),
         const SizedBox(height: pdSpace3),
-        TextButton(onPressed: () => app.send({'type': 'leaveRoom'}), child: const Text('离开房间')),
+        TextButton(onPressed: () => app.send({'type': 'leaveRoom'}), child: Text(app.tr('place.leave'))),
       ],
     );
   }

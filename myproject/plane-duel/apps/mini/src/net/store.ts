@@ -79,39 +79,28 @@ const initial = (): GameState => ({
   campaign: null,
 })
 
-const ERROR_TEXT: Record<string, string> = {
-  ROOM_NOT_FOUND: '房间不存在',
-  ROOM_FULL: '房间已满',
-  REPEAT_SHOT: '这一格已经打过了',
-  INVALID_PLACEMENT: '飞机必须完整放在棋盘内',
-  PAUSED: '对手掉线中，请稍候',
-  ALREADY_IN_ROOM: '对局进行中，不能再开新局',
-  BAD_TOKEN: '身份校验失败，请刷新页面',
-  NOT_HOST: '只有房主可以修改规则',
-  ROOM_IN_GAME: '对局进行中',
-  NOT_IN_QUEUE: '你不在排队中',
-  BAD_RULES: '规则不合法',
-  OUT_OF_RANGE: '超出棋盘范围',
-  WRONG_PHASE: '现在不能这样操作',
-  NOT_IN_ROOM: '你不在房间中',
-  TARGET_NOT_FOUND: '该玩家不在房间中',
-  TARGET_READY: '对方已准备，不能移出',
-  BANNED: '你已被移出该房间，不能再加入',
-  STALE_RULES: '房主刚修改了规则，请确认后再准备',
-  NOT_ENOUGH_COINS: '金币不足，先打一局攒点吧',
-  DAILY_TICKET_LIMIT: '今天门票局次数已用完',
-  AD_LIMIT: '今天的广告奖励次数已用完',
+/**
+ * 错误 → 词条 key（i18n 2026-12-04，与 apps/client/net/store.ts 同口径）：
+ * store 不再持有文案，只存 key，渲染层 t(state.error)。
+ * key 命名 = 服务端 GameErrorCode 原文（协议 code-first），加 err. 前缀；
+ * 客户端本地事件用 room.* / lobby.* 等命名空间。
+ * NOT_YOUR_TURN 按模式细分：混战里"还没轮到你"其实是"这轮你已经打过一炮"。
+ */
+function errorKey(code: string, mode: string | undefined): string {
+  if (code === 'NOT_YOUR_TURN') return mode === 'melee' ? 'err.NOT_YOUR_TURN_MELEE' : 'err.NOT_YOUR_TURN'
+  // QUOTA_EXCEEDED 服务端一码两用（门票局上限/广告奖励上限）：落到中性词条"今天的次数已用完"。
+  if (code === 'QUOTA_EXCEEDED') return 'err.QUOTA_EXCEEDED'
+  // 旧别名（本次迁移前 socket-mp 可能映射出的历史口径）按语义映射到细分词条
+  if (code === 'NOT_ENOUGH_COINS') return 'err.BALANCE_LOW'
+  if (code === 'DAILY_TICKET_LIMIT') return 'err.QUOTA_EXCEEDED_TICKET'
+  if (code === 'AD_LIMIT') return 'err.QUOTA_EXCEEDED_AD'
+  return `err.${code}`
 }
 
 const resultKey = (t: TableView | null): string => JSON.stringify(t?.lastResult ?? null)
 
 export function createGameStore() {
   const state = reactive<GameState>(initial())
-
-  function errorText(code: string): string {
-    if (code === 'NOT_YOUR_TURN') return state.game?.mode === 'melee' ? '本轮你已开过炮' : '还没轮到你'
-    return ERROR_TEXT[code] ?? '操作失败'
-  }
 
   function apply(m: ServerMessage): void {
     switch (m.type) {
@@ -169,7 +158,7 @@ export function createGameStore() {
         // 服务端已释放座位：本地回大厅，并留下"被移出"的提示
         resetToLobby()
         state.kicked = true
-        state.error = '你已被房主移出房间'
+        state.error = 'room.kicked'
         return
       case 'playerOut': {
         // 中途出局（掉线判负/离开）：立即标死并清掉"已开炮"，避免卡在等待态
@@ -305,7 +294,7 @@ export function createGameStore() {
         }
         return
       case 'error':
-        state.error = errorText(m.code)
+        state.error = errorKey(m.code, state.game?.mode)
         return
       case 'campaignState':
         state.campaign = { levels: m.levels, next: m.next }

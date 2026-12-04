@@ -4,7 +4,8 @@
  * 底部显示当日配额余量（§廿二.2），让玩家对"今天还能拿多少"有数。
  */
 import { computed, onMounted } from 'vue'
-import { COIN, COIN_REASON_LABELS } from '@plane-duel/shared'
+import { COIN } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import type { GameStore } from '../net/store'
 import type { SocketHandle } from '../net/socket'
 
@@ -43,32 +44,32 @@ onMounted(refresh)
 </script>
 
 <template>
-  <div class="overlay" role="dialog" aria-label="金币账本">
+  <div class="overlay" role="dialog" :aria-label="t('coins.title')">
     <div class="sheet">
       <div class="head">
-        <h2>金币</h2>
+        <h2>{{ t('coins.title2') }}</h2>
         <span class="bal">◎ {{ cl?.balance ?? s.coins }}</span>
       </div>
 
       <ul v-if="cl && cl.entries.length" class="rows">
         <li v-for="e in cl.entries" :key="e.id" :class="{ gain: e.delta > 0 }">
           <span class="icon" :class="e.reason" aria-hidden="true">{{ reasonIcon(e.reason) }}</span>
-          <span class="why">{{ COIN_REASON_LABELS[e.reason] }}</span>
+          <span class="why">{{ t(`coinReason.${e.reason}`) }}</span>
           <span class="when muted">{{ hhmm(e.at) }}</span>
           <span class="delta" :class="e.delta > 0 ? 'up' : 'down'">{{ e.delta > 0 ? `+${e.delta}` : e.delta }}</span>
         </li>
       </ul>
-      <p v-else-if="cl" class="muted">还没有金币流水。</p>
-      <p v-else class="muted">正在加载账本…</p>
+      <p v-else-if="cl" class="muted">{{ t('coins.noLedger') }}</p>
+      <p v-else class="muted">{{ t('coins.loadingLedger') }}</p>
 
       <div v-if="daily" class="caps muted small">
-        <span>完成对局 {{ daily.gameGrants }}/{{ COIN.DAILY_GAME_MAX }}</span>
-        <span>门票局 {{ daily.ticketPlays }}/{{ COIN.DAILY_TICKET_MAX }}</span>
-        <span>今日净增 {{ Math.max(daily.netGain, 0) }}/{{ COIN.NET_GAIN_MAX }}</span>
+        <span>{{ t('coins.capGame', { used: daily.gameGrants, max: COIN.DAILY_GAME_MAX }) }}</span>
+        <span>{{ t('coins.capTicket', { used: daily.ticketPlays, max: COIN.DAILY_TICKET_MAX }) }}</span>
+        <span>{{ t('coins.capNet', { used: Math.max(daily.netGain, 0), max: COIN.NET_GAIN_MAX }) }}</span>
       </div>
 
-      <button type="button" class="btn ghost" @click="refresh">刷新</button>
-      <button class="btn primary" @click="emit('close')">关闭</button>
+      <button type="button" class="btn ghost" @click="refresh">{{ t('common.refresh') }}</button>
+      <button class="btn primary" @click="emit('close')">{{ t('common.close') }}</button>
     </div>
   </div>
 </template>

@@ -4,8 +4,9 @@
  * → 四专区卡（2/3/4 人 + 好友房展开房号输入）。token 全走 styles.css 的 --pd-*。
  * 上次选择持久化在 localStorage（换设备/清缓存回 2 人）。
  */
-import { onMounted, ref } from 'vue'
-import { checkinBarText, sanitizeNickname, type CheckinView } from '@plane-duel/shared'
+import { computed, onMounted, ref } from 'vue'
+import { sanitizeNickname, type CheckinView } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import type { GameStore } from '../net/store'
 import type { SocketHandle } from '../net/socket'
 import { getVpnToken, saveNickname } from '../net/socket'
@@ -13,6 +14,7 @@ import { fetchCheckin, postCheckin } from '../net/http'
 import RankCard from '../components/RankCard.vue'
 import CoinBar from '../components/CoinBar.vue'
 import ZoneThumb from '../components/ZoneThumb.vue'
+import LangButton from '../components/LangButton.vue'
 import { fx } from '../fx/fx'
 
 const props = defineProps<{ store: GameStore; socket: SocketHandle }>()
@@ -74,7 +76,7 @@ function enterZone(c: 2 | 3 | 4) {
 function joinRoom() {
   const c = code.value.trim()
   if (!/^\d{6}$/.test(c)) {
-    s.error = '请输入 6 位数字房间号'
+    s.error = 'lobby.roomCodeRule'
     return
   }
   fx.play('tap')
@@ -99,12 +101,9 @@ function commitNick() {
   props.socket.send({ type: 'setNickname', nickname: name })
 }
 
-const ZONES = [
-  { capacity: 2 as const, title: '2 人对决', sub: '轮流开炮 · 先击落对方机头者胜' },
-  { capacity: 3 as const, title: '3 人混战', sub: '同时开炮 · 一炮打所有人' },
-  { capacity: 4 as const, title: '4 人混战', sub: '同时开炮 · 最后存活者胜' },
-]
-const LAST_TITLE = ZONES.find(z => z.capacity === lastCapacity.value)?.title ?? '2 人对决'
+const ZONES = [2 as const, 3 as const, 4 as const]
+const zoneTitle = (c: 2 | 3 | 4) => (c === 2 ? t('lobby.zone2') : t(`lobby.zone${c}`))
+const LAST_TITLE = computed(() => zoneTitle(lastCapacity.value))
 </script>
 
 <template>
@@ -112,24 +111,25 @@ const LAST_TITLE = ZONES.find(z => z.capacity === lastCapacity.value)?.title ?? 
     <!-- 顶部条：昵称改名 + 金币条 + 静音（§6.5 金币条在顶） -->
     <div class="topbar">
       <button v-if="!editingNick" type="button" class="nick-btn" @click="startEditNick">
-        {{ s.nickname || '…' }} <span class="muted small">改名</span>
+        {{ s.nickname || '…' }} <span class="muted small">{{ t('lobby.rename') }}</span>
       </button>
       <div v-else class="nick-edit">
         <input
           v-model="nickDraft"
           class="nick-input"
           maxlength="12"
-          aria-label="昵称"
+          :aria-label="t('common.nickname')"
           @keyup.enter="commitNick"
         />
-        <button type="button" class="btn primary nick-ok" @click="commitNick">好</button>
+        <button type="button" class="btn primary nick-ok" @click="commitNick">{{ t('common.ok') }}</button>
       </div>
       <div class="spacer" />
+      <LangButton />
       <CoinBar :store="props.store" @open="emit('coin')" />
       <button
         type="button"
         class="sound-btn"
-        :aria-label="muted ? '开启音效' : '静音'"
+        :aria-label="muted ? t('aria.soundOn') : t('aria.soundOff')"
         :aria-pressed="muted"
         @click="muted = !muted; fx.setMuted(muted)"
       >
@@ -147,30 +147,36 @@ const LAST_TITLE = ZONES.find(z => z.capacity === lastCapacity.value)?.title ?? 
       @click="doCheckin"
     >
       <span class="ck-mark" aria-hidden="true">{{ checkin.canCheckin ? '📅' : '✅' }}</span>
-      <span class="ck-text">{{ checkinBarText(checkin) }}</span>
+      <span class="ck-text">{{
+        !checkin.canCheckin
+          ? t('checkin.doneBar', { streak: checkin.streak, next: checkin.nextReward })
+          : checkin.streak <= 0
+            ? t('checkin.firstBar', { next: checkin.nextReward })
+            : t('checkin.streakBar', { streak: checkin.streak, next: checkin.nextReward })
+      }}</span>
     </button>
 
     <RankCard :store="props.store" @open="emit('profile')" @rank-list="emit('rankList')" />
 
     <!-- 主按钮：上次档位一键开局（§6.4 按压 0.97 + 光泽扫过在 .btn.primary） -->
     <button type="button" class="btn primary hero-go" @click="enterZone(lastCapacity)">
-      <span class="hero-title">开始对决</span>
-      <span class="hero-sub">上次：{{ LAST_TITLE }}</span>
+      <span class="hero-title">{{ t('lobby.heroCta') }}</span>
+      <span class="hero-sub">{{ t('lobby.heroSub', { title: LAST_TITLE }) }}</span>
     </button>
 
     <!-- 四专区卡（§6.5）：三模式 + 好友房（展开房号输入） -->
     <div class="zones">
       <button
         v-for="z in ZONES"
-        :key="z.capacity"
+        :key="z"
         type="button"
         class="zone-card"
-        @click="enterZone(z.capacity)"
+        @click="enterZone(z)"
       >
         <!-- 微型棋盘预览：装饰用（标准棋盘底，机位标记 = 对手数），参数在专区页选档位时给全 -->
-        <ZoneThumb :size="10" :planes="z.capacity - 1" />
-        <span class="zone-title">{{ z.title }}</span>
-        <span class="zone-sub muted">{{ z.sub }}</span>
+        <ZoneThumb :size="10" :planes="z - 1" />
+        <span class="zone-title">{{ zoneTitle(z) }}</span>
+        <span class="zone-sub muted">{{ t(`lobby.zone${z}Sub`) }}</span>
         <span class="zone-go" aria-hidden="true">›</span>
       </button>
 
@@ -180,33 +186,33 @@ const LAST_TITLE = ZONES.find(z => z.capacity === lastCapacity.value)?.title ?? 
         :aria-expanded="roomOpen"
         @click="roomOpen = !roomOpen"
       >
-        <span class="zone-title">好友房</span>
-        <span class="zone-sub muted">6 位房号 · 和朋友开黑</span>
+        <span class="zone-title">{{ t('lobby.friends') }}</span>
+        <span class="zone-sub muted">{{ t('lobby.friendsSub') }}</span>
         <span class="zone-go" aria-hidden="true">{{ roomOpen ? '⌄' : '›' }}</span>
       </button>
 
       <!-- 闯关入口（ops §5.5）：单人 PvE 打电脑，章→关递进解锁 -->
       <button type="button" class="zone-card" @click="emit('campaign')">
-        <span class="zone-title">闯关</span>
-        <span class="zone-sub muted">打电脑 · 一关一关解锁</span>
+        <span class="zone-title">{{ t('lobby.campaign') }}</span>
+        <span class="zone-sub muted">{{ t('lobby.campaignSub') }}</span>
         <span class="zone-go" aria-hidden="true">›</span>
       </button>
     </div>
 
     <div v-if="roomOpen" class="card">
-      <label class="sr-only" for="room-code">房间号</label>
+      <label class="sr-only" for="room-code">{{ t('lobby.roomCode') }}</label>
       <input
         id="room-code"
         class="input"
         inputmode="numeric"
         maxlength="6"
-        placeholder="6 位房间号"
+        :placeholder="t('lobby.roomCodePlaceholder')"
         :value="code"
-        aria-label="房间号"
+        :aria-label="t('lobby.roomCode')"
         @input="onCodeInput"
         @keyup.enter="joinRoom"
       />
-      <button type="button" class="btn" :disabled="code.length !== 6" @click="joinRoom">加入好友房</button>
+      <button type="button" class="btn" :disabled="code.length !== 6" @click="joinRoom">{{ t('lobby.joinRoom') }}</button>
     </div>
   </section>
 </template>

@@ -6,11 +6,12 @@
  */
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { TIERS, tierLabel, type GameSummary } from '@plane-duel/shared'
+import { type GameSummary } from '@plane-duel/shared'
 import { ensureSession, destroySession } from '../../net/session'
 import { fetchRecent } from '../../net/api-mp'
 import { getVpnToken } from '../../net/socket-mp'
 import { useAwayGuard } from '../../use-route-guard'
+import { t } from '../../i18n/locale'
 
 const { store, socket } = ensureSession()
 const s = store.state
@@ -48,17 +49,17 @@ onShow(() => {
   if (tab.value === 'rank' && stale.value) refreshRank()
 })
 
-const MODE_TEXT = { duel: '对决', melee: '混战', campaign: '闯关' } as const
-const PRESET_TEXT: Record<string, string> = { beginner: '入门', standard: '标准', advanced: '进阶', expert: '高手' }
+const modeText = (m: string): string => t(`me.${m}`)
+const presetText = (id: string): string => t(`preset.${id}`)
 
 function timeText(at: number): string {
   const d = new Date(at)
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function pickTab(t: 'me' | 'rank'): void {
-  tab.value = t
-  if (t === 'rank' && stale.value) refreshRank()
+function pickTab(v: 'me' | 'rank'): void {
+  tab.value = v
+  if (v === 'rank' && stale.value) refreshRank()
 }
 
 function logout(): void {
@@ -70,52 +71,50 @@ function logout(): void {
 <template>
   <view class="me">
     <view class="tabs">
-      <view class="tab" :class="{ on: tab === 'me' }" @tap="pickTab('me')">战绩</view>
-      <view class="tab" :class="{ on: tab === 'rank' }" @tap="pickTab('rank')">段位榜</view>
+      <view class="tab" :class="{ on: tab === 'me' }" @tap="pickTab('me')">{{ t('me.recordTab') }}</view>
+      <view class="tab" :class="{ on: tab === 'rank' }" @tap="pickTab('rank')">{{ t('rank.list') }}</view>
     </view>
 
     <!-- 战绩段 -->
     <block v-if="tab === 'me'">
       <view v-if="p" class="head">
-        <text class="tier">{{ TIERS[p.rank.tier] ?? tierLabel(p.rank.tier) }}</text>
+        <text class="tier">{{ t(`rank.tier.${p.rank.tier}`) }}</text>
         <text class="muted">
-          第 {{ p.season }} 赛季 · {{ p.rank.stars }} 星
-          <text v-if="p.rank.lossStreak > 0" class="warn"> · 连败 {{ p.rank.lossStreak }}</text>
+          {{ t('rank.seasonN', { n: p.season }) }} · {{ t('rank.stars', { stars: p.rank.stars }) }}
+          <text v-if="p.rank.lossStreak > 0" class="warn"> · {{ t('rank.lossStreakShort', { n: p.rank.lossStreak }) }}</text>
         </text>
       </view>
 
       <view v-if="p" class="stats">
-        <view class="stat"><text class="num">{{ p.stats.wins }}</text><text class="muted small">胜</text></view>
-        <view class="stat"><text class="num">{{ p.stats.losses }}</text><text class="muted small">负</text></view>
-        <view class="stat"><text class="num">{{ p.stats.streak }}</text><text class="muted small">连胜</text></view>
-        <view class="stat"><text class="num">{{ p.stats.totalHits }}</text><text class="muted small">总命中</text></view>
+        <view class="stat"><text class="num">{{ p.stats.wins }}</text><text class="muted small">{{ t('me.wins') }}</text></view>
+        <view class="stat"><text class="num">{{ p.stats.losses }}</text><text class="muted small">{{ t('me.losses') }}</text></view>
+        <view class="stat"><text class="num">{{ p.stats.streak }}</text><text class="muted small">{{ t('me.streak') }}</text></view>
+        <view class="stat"><text class="num">{{ p.stats.totalHits }}</text><text class="muted small">{{ t('me.totalHits') }}</text></view>
       </view>
       <text v-if="p" class="muted small center">
-        历史最高：{{ TIERS[p.stats.bestTier] ?? tierLabel(p.stats.bestTier) }} {{ p.stats.bestStars }} 星 · 计分
-        {{ p.stats.scoringGames }} 局
+        {{ t('me.bestLine', { tier: t(`rank.tier.${p.stats.bestTier}`), stars: p.stats.bestStars, games: p.stats.scoringGames }) }}
       </text>
 
       <view class="card">
         <view v-for="g in recent" :key="g.id" class="row" :class="{ win: g.win }">
-          <text class="res" :class="{ win: g.win }">{{ g.win ? '胜' : '负' }}</text>
+          <text class="res" :class="{ win: g.win }">{{ g.win ? t('me.wins') : t('me.losses') }}</text>
           <view class="grow">
-            <text class="desc">{{ MODE_TEXT[g.mode] }}{{ g.capacity }}人 · {{ PRESET_TEXT[g.preset] ?? g.preset }} · 第
-              {{ g.rank }} 名 · 命中 {{ g.hits }}</text>
+            <text class="desc">{{ modeText(g.mode) }}{{ t('zone.peopleN', { n: g.capacity }) }} · {{ presetText(g.preset) }} · {{ t('result.rankN', { n: g.rank }) }} · {{ t('result.hitsN', { n: g.hits }) }}</text>
             <text class="when muted">{{ timeText(g.at) }}</text>
           </view>
           <text class="delta" :class="g.delta > 0 ? 'up' : g.delta < 0 ? 'down' : ''">{{ g.delta > 0 ? `+${g.delta}` : g.delta }}</text>
         </view>
-        <text v-if="recent.length === 0" class="muted small">还没有战绩。去排一局吧。</text>
+        <text v-if="recent.length === 0" class="muted small">{{ t('me.recentEmpty') }}</text>
       </view>
 
-      <button class="btn ghost logout" @tap="logout">退出登录</button>
+      <button class="btn ghost logout" @tap="logout">{{ t('common.logout') }}</button>
     </block>
 
     <!-- 段位榜段 -->
     <block v-else>
       <view class="head between">
-        <text class="h2">段位榜 <text class="muted small">第 {{ rl?.season ?? '…' }} 赛季</text></text>
-        <text class="refresh muted" @tap="refreshRank">{{ rl === null ? '加载中…' : stale ? '刷新' : '刚刚更新' }}</text>
+        <text class="h2">{{ t('rank.list') }} <text class="muted small">{{ rl ? t('rankList.season', { season: rl.season }) : '…' }}</text></text>
+        <text class="refresh muted" @tap="refreshRank">{{ rl === null ? t('common.loading') : stale ? t('common.refresh') : t('me.updatedJust') }}</text>
       </view>
       <view class="card">
         <view
@@ -126,13 +125,13 @@ function logout(): void {
         >
           <text class="pos" :class="{ top: e.pos <= 3 }">{{ e.pos }}</text>
           <text class="nick grow">{{ e.nickname }}</text>
-          <text class="tier-cell">{{ TIERS[e.tier] ?? tierLabel(e.tier) }} {{ e.stars }}★</text>
-          <text class="muted small">{{ e.wins }} 胜</text>
+          <text class="tier-cell">{{ t(`rank.tier.${e.tier}`) }} {{ e.stars }}★</text>
+          <text class="muted small">{{ t('rank.winsN', { n: e.wins }) }}</text>
         </view>
         <text v-if="rl && (rl.entries?.length ?? 0) === 0" class="muted small">
-          本赛季还没有计分局上榜。打赢一局不计电脑的对局就能上榜。
+          {{ t('rankList.empty') }}
         </text>
-        <text v-if="!rl" class="muted small">正在加载榜单…</text>
+        <text v-if="!rl" class="muted small">{{ t('rankList.loading') }}</text>
       </view>
     </block>
   </view>

@@ -116,7 +116,7 @@ describe('Java v1 协议适配层', () => {
     sock.close()
   })
 
-  it('错误码收敛映射：QUOTA_EXCEEDED 按 message 分广告/门票，BALANCE_LOW → NOT_ENOUGH_COINS', () => {
+  it('错误码直通（i18n 2026-12-04）：不再按中文 message 猜语义', () => {
     const sock = connectSocket({ url: 'ws://x', playerId: 'p1', nickname: () => 'nick' })
     FakeWS.instances[0]!.open()
     const got: { type: string; code?: string }[] = []
@@ -124,7 +124,8 @@ describe('Java v1 协议适配层', () => {
     FakeWS.instances[0]!.emit('error', { code: 'QUOTA_EXCEEDED', message: '今日广告奖励次数已用完' })
     FakeWS.instances[0]!.emit('error', { code: 'QUOTA_EXCEEDED', message: '今天门票局次数已用完' })
     FakeWS.instances[0]!.emit('error', { code: 'BALANCE_LOW', message: '金币不足' })
-    expect(got.map((g) => g.code)).toEqual(['AD_LIMIT', 'DAILY_TICKET_LIMIT', 'NOT_ENOUGH_COINS'])
+    // 细分文案交给词条层（err.QUOTA_EXCEEDED 中性 + 上下文 key），socket 层只搬 code
+    expect(got.map((g) => g.code)).toEqual(['QUOTA_EXCEEDED', 'QUOTA_EXCEEDED', 'BALANCE_LOW'])
     sock.close()
   })
 

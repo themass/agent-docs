@@ -5,6 +5,7 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "cases": "tsx tool/export-cases/index.mjs",
+    "i18n": "tsx tool/export-i18n/index.mjs",
     "parity": "tsx tool/export-cases/index.mjs && cd apps/mobile && flutter test test/rules_parity_test.dart"
   },
   "devDependencies": {

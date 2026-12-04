@@ -10,7 +10,9 @@
  */
 import { computed, onUnmounted, ref } from 'vue'
 import ScrambleTitle from '../components/ScrambleTitle.vue'
+import LangButton from '../components/LangButton.vue'
 import { findpass, login, register, resetpass } from '../net/auth'
+import { LOCALE_LABELS, locale, nextLocale, t } from '../i18n/locale'
 
 const props = defineProps<{
   /** 场景文案：首次进入 / 登录已过期（过期覆盖层复用本页） */
@@ -69,8 +71,8 @@ const clearTip = () => {
 }
 
 const heading = computed(() => {
-  if (mode.value === 'reset') return '重置密码'
-  return props.title ?? '登录飞机对决'
+  if (mode.value === 'reset') return t('login.reset')
+  return props.title ?? t('login.title')
 })
 
 /* ---- 模式切换 ---- */
@@ -93,7 +95,7 @@ function backToLogin() {
 async function submitLogin() {
   if (busy.value) return
   if (!name.value.trim() || !pwd.value) {
-    error.value = '请输入账号和密码'
+    error.value = t('login.fillAccount')
     return
   }
   busy.value = true
@@ -102,7 +104,7 @@ async function submitLogin() {
     await login(name.value.trim(), pwd.value)
     emit('loggedIn')
   } catch (e) {
-    error.value = e instanceof Error && e.message ? e.message : '登录失败，请稍后再试'
+    error.value = e instanceof Error && e.message ? t(e.message) : t('login.fail')
   } finally {
     busy.value = false
   }
@@ -111,11 +113,11 @@ async function submitLogin() {
 async function submitRegister() {
   if (busyReg.value) return
   if (!name.value.trim() || !regPwd.value || !regRePwd.value) {
-    error.value = '请填写账号和密码'
+    error.value = t('login.fillAccount')
     return
   }
   if (regPwd.value !== regRePwd.value) {
-    error.value = '两次输入的密码不一致'
+    error.value = t('login.pwMismatch')
     return
   }
   busyReg.value = true
@@ -125,7 +127,7 @@ async function submitRegister() {
     await register(name.value.trim(), regPwd.value, regRePwd.value, regEmail.value.trim())
     emit('loggedIn')
   } catch (e) {
-    error.value = e instanceof Error && e.message ? e.message : '注册失败，请稍后再试'
+    error.value = e instanceof Error && e.message ? t(e.message) : t('login.registerFail')
   } finally {
     busyReg.value = false
   }
@@ -134,7 +136,7 @@ async function submitRegister() {
 async function sendCode() {
   if (busySend.value || countdown.value > 0) return
   if (!rpEmail.value.trim()) {
-    error.value = '请输入邮箱'
+    error.value = t('login.fillEmail')
     return
   }
   busySend.value = true
@@ -142,11 +144,11 @@ async function sendCode() {
   try {
     await findpass(rpEmail.value.trim())
     // 服务端不区分邮箱是否绑定，文案与成功语义保持一致
-    notice.value = '若邮箱已绑定账号，验证码已发送，请查收'
+    notice.value = t('login.codeSentHint')
     startCountdown()
     resetStep.value = 2
   } catch (e) {
-    error.value = e instanceof Error && e.message ? e.message : '发送失败，请稍后再试'
+    error.value = e instanceof Error && e.message ? t(e.message) : t('login.sendFail')
   } finally {
     busySend.value = false
   }
@@ -155,11 +157,11 @@ async function sendCode() {
 async function submitReset() {
   if (busyReset.value) return
   if (!rpCode.value.trim() || !rpPwd.value || !rpRePwd.value) {
-    error.value = '请填写验证码和新密码'
+    error.value = t('login.fillResetFields')
     return
   }
   if (rpPwd.value !== rpRePwd.value) {
-    error.value = '两次输入的密码不一致'
+    error.value = t('login.pwMismatch')
     return
   }
   busyReset.value = true
@@ -170,10 +172,10 @@ async function submitReset() {
     name.value = rpEmail.value.trim() || name.value
     pwd.value = ''
     mode.value = 'login'
-    notice.value = '密码已重置，请登录'
+    notice.value = t('login.resetDone')
     error.value = ''
   } catch (e) {
-    error.value = e instanceof Error && e.message ? e.message : '重置失败，请稍后再试'
+    error.value = e instanceof Error && e.message ? t(e.message) : t('login.resetFail')
   } finally {
     busyReset.value = false
   }
@@ -190,6 +192,9 @@ function onSubmit() {
 <template>
   <div class="gate">
     <form class="card" @submit.prevent="onSubmit">
+      <div class="lang-slot">
+        <LangButton />
+      </div>
       <div class="emblem" aria-hidden="true">
         <span v-for="i in 9" :key="i" :class="{ head: i === 5 }" />
       </div>
@@ -206,7 +211,7 @@ function onSubmit() {
           :aria-selected="mode === 'login'"
           @click="switchTab('login')"
         >
-          登录
+          {{ t('login.submit') }}
         </button>
         <button
           type="button"
@@ -216,7 +221,7 @@ function onSubmit() {
           :aria-selected="mode === 'register'"
           @click="switchTab('register')"
         >
-          注册
+          {{ t('login.registerTab') }}
         </button>
       </div>
 
@@ -225,7 +230,7 @@ function onSubmit() {
       <!-- ===== 登录 ===== -->
       <template v-if="mode === 'login'">
         <label class="field">
-          <span class="label">账号</span>
+          <span class="label">{{ t('login.account') }}</span>
           <input
             v-model="name"
             class="field-input"
@@ -238,7 +243,7 @@ function onSubmit() {
           />
         </label>
         <label class="field">
-          <span class="label">密码</span>
+          <span class="label">{{ t('login.password') }}</span>
           <input
             v-model="pwd"
             class="field-input"
@@ -252,17 +257,17 @@ function onSubmit() {
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button type="submit" class="btn primary" :disabled="busy">
-          {{ busy ? '登录中…' : '登录' }}
+          {{ busy ? t('login.submitting') : t('login.submit') }}
         </button>
-        <button type="button" class="link" @click="goReset">忘记密码？</button>
+        <button type="button" class="link" @click="goReset">{{ t('login.forgotQ') }}</button>
         <!-- 三端开工：微信绑定说明文案位（小程序/App 用 wxlogin；H5 登录后档案里 wxbind） -->
-        <p class="wx-note">微信小程序 / App 可用微信一键登录；<br />账号互通——登录后在档案页可绑定微信。</p>
+        <p class="wx-note">{{ t('login.wxNote') }}</p>
       </template>
 
       <!-- ===== 注册 ===== -->
       <template v-else-if="mode === 'register'">
         <label class="field">
-          <span class="label">用户名</span>
+          <span class="label">{{ t('login.username') }}</span>
           <input
             v-model="name"
             class="field-input"
@@ -275,7 +280,7 @@ function onSubmit() {
           />
         </label>
         <label class="field">
-          <span class="label">密码</span>
+          <span class="label">{{ t('login.password') }}</span>
           <input
             v-model="regPwd"
             class="field-input"
@@ -288,7 +293,7 @@ function onSubmit() {
           />
         </label>
         <label class="field">
-          <span class="label">确认密码</span>
+          <span class="label">{{ t('login.confirmPassword') }}</span>
           <input
             v-model="regRePwd"
             class="field-input"
@@ -301,7 +306,7 @@ function onSubmit() {
           />
         </label>
         <label class="field">
-          <span class="label">邮箱</span>
+          <span class="label">{{ t('login.email') }}</span>
           <input
             v-model="regEmail"
             class="field-input"
@@ -309,21 +314,21 @@ function onSubmit() {
             name="email"
             autocomplete="email"
             enterkeyhint="go"
-            placeholder="可选，用于找回密码"
+            :placeholder="t('login.emailOptional')"
             @input="clearTip()"
           />
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button type="submit" class="btn primary" :disabled="busyReg">
-          {{ busyReg ? '注册中…' : '注册并进入游戏' }}
+          {{ busyReg ? t('login.registering') : t('login.registerDo') }}
         </button>
       </template>
 
       <!-- ===== 找回密码 step1：邮箱发验证码 ===== -->
       <template v-else-if="resetStep === 1">
-        <p class="tip">填写注册时留的邮箱，我们给它发验证码。</p>
+        <p class="tip">{{ t('login.resetStep1Hint') }}</p>
         <label class="field">
-          <span class="label">邮箱</span>
+          <span class="label">{{ t('login.email') }}</span>
           <input
             v-model="rpEmail"
             class="field-input"
@@ -337,16 +342,16 @@ function onSubmit() {
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button type="submit" class="btn primary" :disabled="busySend || countdown > 0">
-          {{ countdown > 0 ? `验证码已发送（${countdown}s 后可重发）` : busySend ? '发送中…' : '发送验证码' }}
+          {{ countdown > 0 ? t('login.codeSentBusy', { countdown }) : busySend ? t('login.sending') : t('login.sendCode') }}
         </button>
-        <button type="button" class="link" @click="backToLogin">返回登录</button>
+        <button type="button" class="link" @click="backToLogin">{{ t('login.back') }}</button>
       </template>
 
       <!-- ===== 找回密码 step2：验证码 + 新密码 ===== -->
       <template v-else>
-        <p class="tip">验证码已发到 {{ rpEmail }}，有效期很短，尽快填写。</p>
+        <p class="tip">{{ t('login.resetStep2Hint', { email: rpEmail }) }}</p>
         <label class="field">
-          <span class="label">验证码</span>
+          <span class="label">{{ t('login.code') }}</span>
           <input
             v-model="rpCode"
             class="field-input"
@@ -357,13 +362,13 @@ function onSubmit() {
             pattern="\d{6}"
             maxlength="6"
             enterkeyhint="next"
-            placeholder="6 位验证码"
+            :placeholder="t('login.codePlaceholder')"
             required
             @input="clearTip()"
           />
         </label>
         <label class="field">
-          <span class="label">新密码</span>
+          <span class="label">{{ t('login.newPassword') }}</span>
           <input
             v-model="rpPwd"
             class="field-input"
@@ -376,7 +381,7 @@ function onSubmit() {
           />
         </label>
         <label class="field">
-          <span class="label">确认新密码</span>
+          <span class="label">{{ t('login.confirmNew') }}</span>
           <input
             v-model="rpRePwd"
             class="field-input"
@@ -390,7 +395,7 @@ function onSubmit() {
         </label>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <button type="submit" class="btn primary" :disabled="busyReset">
-          {{ busyReset ? '重置中…' : '重置密码' }}
+          {{ busyReset ? t('login.resetting') : t('login.reset') }}
         </button>
         <button
           type="button"
@@ -398,7 +403,7 @@ function onSubmit() {
           :disabled="countdown > 0"
           @click="resetStep = 1; clearTip()"
         >
-          {{ countdown > 0 ? `重新发送（${countdown}s）` : '重新发送验证码' }}
+          {{ countdown > 0 ? t('login.resend', { countdown: countdown + t('login.countdownSuffix') }) : t('login.resendNow') }}
         </button>
       </template>
     </form>
@@ -437,6 +442,11 @@ function onSubmit() {
   grid-template-columns: repeat(3, 14px);
   gap: 3px;
   justify-self: center;
+}
+.lang-slot {
+  display: flex;
+  justify-content: flex-end;
+  margin: -10px -6px 0 0;
 }
 .emblem span {
   width: 14px;

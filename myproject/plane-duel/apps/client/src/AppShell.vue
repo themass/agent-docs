@@ -20,6 +20,7 @@ import CoinSheet from './components/CoinSheet.vue'
 import { createGameStore } from './net/store'
 import { connectSocket, defaultWsUrl, getNickname, getPlayerId } from './net/socket'
 import { leaveOnRoomClosed, routeView } from './route'
+import { t } from './i18n/locale'
 
 const emit = defineEmits<{
   /** 登录过期（从未认证成功 + 重连触顶）：App 层清内存态并弹回登录视图 */
@@ -78,7 +79,7 @@ watch(
     if (leaveOnRoomClosed(s)) {
       store.resetToLobby()
       zone.value = null
-      s.error = '房间已关闭'
+      s.error = 'room.closed'
     }
   },
 )
@@ -98,11 +99,11 @@ const pausedOverlay = computed(
 const connText = computed(() => {
   switch (socket.status.value) {
     case 'connecting':
-      return '正在连接服务器…'
+      return t('conn.connecting')
     case 'closed':
-      return '连接已断开，正在重连…'
+      return t('conn.reconnecting')
     case 'superseded':
-      return '你已在其他页面或设备上登录，本页已停止'
+      return t('conn.superseded')
     default:
       return null
   }
@@ -156,7 +157,7 @@ const connText = computed(() => {
     @leave="leaveResult"
   />
   <section v-else class="placeholder">
-    <p>对局进行中…</p>
+    <p>{{ t('duel.inProgress') }}</p>
   </section>
 
   <!-- 弹层在 v-else-if 链之外：插在链中间会把 v-else 接错（占位段会常驻） -->
@@ -168,12 +169,12 @@ const connText = computed(() => {
   <div v-if="pausedOverlay" class="overlay" role="alertdialog" aria-live="polite">
     <div class="sheet">
       <div class="radar" aria-hidden="true" />
-      <p>对手已掉线，等待重连…</p>
-      <p class="muted small">计时已暂停。30 秒未回则判你获胜</p>
+      <p>{{ t('duel.pausedLong') }}</p>
+      <p class="muted small">{{ t('duel.pausedNote') }}</p>
     </div>
   </div>
 
-  <div v-if="s.error" class="toast" role="status">{{ s.error }}</div>
+  <div v-if="s.error" class="toast" role="status">{{ t(s.error) }}</div>
 </template>
 
 <style scoped>

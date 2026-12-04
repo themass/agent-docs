@@ -18,6 +18,7 @@ class CoinsScreen extends StatefulWidget {
 }
 
 class _CoinsScreenState extends State<CoinsScreen> {
+  AppState get app => widget.app;
   bool _adBusy = false;
 
   @override
@@ -34,9 +35,9 @@ class _CoinsScreenState extends State<CoinsScreen> {
     super.dispose();
   }
 
-  void _toast(String msg) {
+  void _toast(String msgKey) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(widget.app.tr(msgKey))));
   }
 
   /// App 腿两段式（Task 29）：ad.start 拿 challenge → 平台激励视频看完 →
@@ -49,24 +50,16 @@ class _CoinsScreenState extends State<CoinsScreen> {
     if (mounted) setState(() => _adBusy = false);
     switch (outcome) {
       case AdOutcome.rewarded:
-        _toast('奖励到账中…'); // 余额由 coins.now 刷新
+        _toast('coins.rewardPending'); // 余额由 coins.now 刷新
       default:
         break; // 其余分支 AdService 内已 toast
     }
   }
 
-  String _reasonLabel(String reason) => switch (reason) {
-        'login' => '每日登录',
-        'game' => '对局奖励',
-        'ticket-fee' => '门票',
-        'ticket-refund' => '门票退还',
-        'ticket-win' => '门票局胜利',
-        'ad-reward' => '广告奖励',
-        'season-grant' => '赛季发放',
-        'checkin' => '每日打卡',
-        'campaign' => '闯关奖励',
-        _ => reason,
-      };
+  /// 账本 reason → 词条（i18n 2026-12-04，与 H5/mini 同口径）：
+  /// 'ad-reward' 是旧 jar 的历史口径，映射到 coinReason.ad。
+  String _reasonLabel(String reason) =>
+      widget.app.tr('coinReason.${reason == 'ad-reward' ? 'ad' : reason}');
 
   @override
   Widget build(BuildContext context) {
@@ -99,27 +92,27 @@ class _CoinsScreenState extends State<CoinsScreen> {
               OutlinedButton(
                 style: pdGhostButton(),
                 onPressed: _adBusy ? null : _watchAd,
-                child: Text(_adBusy ? '广告播放中…' : '看视频 +$coinAdGrant'),
+                child: Text(_adBusy ? app.tr('coins.adBusy') : app.tr('coins.watchAd', {'amount': coinAdGrant})),
               ),
             ],
           ),
         ),
         const SizedBox(height: pdSpace4),
         if (daily != null) ...[
-          Text('今日', style: pdTitle),
+          Text(app.tr('coins.today'), style: pdTitle),
           const SizedBox(height: pdSpace3),
-          _quotaRow('对局奖励', daily.gameGrants, coinDailyGameMax),
-          _quotaRow('门票局', daily.ticketPlays, coinDailyTicketMax),
-          _quotaRow('广告奖励', daily.adGrants, coinAdDailyMax),
-          _quotaRow('当日净收益上限', daily.netGain, coinNetGainMax),
+          _quotaRow(app.tr('coins.quotaGame'), daily.gameGrants, coinDailyGameMax),
+          _quotaRow(app.tr('coins.quotaTicket'), daily.ticketPlays, coinDailyTicketMax),
+          _quotaRow(app.tr('coins.quotaAd'), daily.adGrants, coinAdDailyMax),
+          _quotaRow(app.tr('coins.quotaNet'), daily.netGain, coinNetGainMax),
         ],
         const SizedBox(height: pdSpace6),
-        Text('流水', style: pdTitle),
+        Text(app.tr('coins.ledger'), style: pdTitle),
         const SizedBox(height: pdSpace3),
         if (ledger == null)
-          Text('账本加载中…', style: pdCaption)
+          Text(app.tr('coins.ledgerLoading'), style: pdCaption)
         else if (ledger.entries.isEmpty)
-          Text('暂无记录', style: pdCaption)
+          Text(app.tr('common.none'), style: pdCaption)
         else
           for (final e in ledger.entries)
             Padding(
@@ -139,7 +132,7 @@ class _CoinsScreenState extends State<CoinsScreen> {
               ),
             ),
         const SizedBox(height: pdSpace6),
-        Text('每日任务 · 即将上线', style: pdCaption), // L3 预留
+        Text(app.tr('coins.tasksSoon'), style: pdCaption), // L3 预留
       ],
     );
   }

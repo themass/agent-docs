@@ -219,7 +219,7 @@ void main() {
     expect(s.state.table, null);
     expect(s.state.game, null);
     expect(s.state.kicked, true);
-    expect(s.state.error, '你已被房主移出房间');
+    expect(s.state.error, 'room.kicked');
     expect(s.state.playerId, 'me');
   });
 
@@ -293,18 +293,27 @@ void main() {
     expect(s.state.roomClosed, false);
   });
 
-  test('错误文案：码表 + NOT_YOUR_TURN 按模式区分', () {
+  test('错误 → 词条 key（i18n 2026-12-04，与 H5/mini store 同口径）', () {
     final s = GameStore();
     s.apply({'type': 'error', 'code': 'ROOM_FULL', 'message': ''});
-    expect(s.state.error, '房间已满');
+    expect(s.state.error, 'err.ROOM_FULL');
     s.apply({'type': 'error', 'code': 'SOMETHING_ELSE', 'message': ''});
-    expect(s.state.error, '操作失败');
+    expect(s.state.error, 'err.SOMETHING_ELSE');
     final d = withGame(duelGameJson());
     d.apply({'type': 'error', 'code': 'NOT_YOUR_TURN', 'message': ''});
-    expect(d.state.error, '还没轮到你');
+    expect(d.state.error, 'err.NOT_YOUR_TURN');
     final m = withGame(meleeGameJson());
     m.apply({'type': 'error', 'code': 'NOT_YOUR_TURN', 'message': ''});
-    expect(m.state.error, '本轮你已开过炮');
+    expect(m.state.error, 'err.NOT_YOUR_TURN_MELEE');
+    // QUOTA_EXCEEDED 一码两用 → 中性词条；旧别名 → 细分词条
+    s.apply({'type': 'error', 'code': 'QUOTA_EXCEEDED', 'message': ''});
+    expect(s.state.error, 'err.QUOTA_EXCEEDED');
+    s.apply({'type': 'error', 'code': 'DAILY_TICKET_LIMIT', 'message': ''});
+    expect(s.state.error, 'err.QUOTA_EXCEEDED_TICKET');
+    s.apply({'type': 'error', 'code': 'AD_LIMIT', 'message': ''});
+    expect(s.state.error, 'err.QUOTA_EXCEEDED_AD');
+    s.apply({'type': 'error', 'code': 'NOT_ENOUGH_COINS', 'message': ''});
+    expect(s.state.error, 'err.BALANCE_LOW');
   });
 
   test('gameOver 收尾对局视图（phase=finished、清 deadline）', () {

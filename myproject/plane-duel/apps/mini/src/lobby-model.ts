@@ -4,6 +4,7 @@
  */
 
 import { BOT_ID_PREFIX } from '@plane-duel/shared'
+import { t } from './i18n/locale'
 import type { RoomListEntry, SeatView, TableView } from '@plane-duel/shared'
 import { ruleSummary } from './rule-editor-model'
 
@@ -19,7 +20,7 @@ export type RoomListRow = {
 export function roomListRows(entries: readonly RoomListEntry[]): RoomListRow[] {
   return entries.map((e) => ({
     tableId: e.tableId,
-    title: `${e.hostNickname} 的房间`,
+    title: t('roomList.hostRoom', { nick: e.hostNickname }),
     summary: ruleSummary(e.rules),
     seatsText: `${e.seated}/${e.capacity}`,
     full: e.seated >= e.capacity,
@@ -35,12 +36,12 @@ export function roomListRows(entries: readonly RoomListEntry[]): RoomListRow[] {
 export function botFillText(q: { waiting: number; humansNeeded: number; botFillAt: number | null }, now: number): string | null {
   if (q.humansNeeded > 0) {
     const humans = q.waiting + q.humansNeeded
-    return `等待真人 ${q.waiting}/${humans}`
+    return t('bot.waitHumans', { waiting: q.waiting, total: humans })
   }
   if (q.botFillAt === null) return null
   const remain = q.botFillAt - now
-  if (remain <= 0) return '正在由电脑补位…'
-  return `${Math.ceil(remain / 1000)} 秒后由电脑补位（对局会标注 🤖）`
+  if (remain <= 0) return t('bot.filling')
+  return t('bot.fillIn', { seconds: Math.ceil(remain / 1000) })
 }
 
 /** 座位显示名：电脑加 🤖 前缀（spec §20.4：对局里必须能看出是电脑）。 */
@@ -54,10 +55,10 @@ export function hasBots(table: TableView): boolean {
 }
 
 /** 混战对手状态（M2）：出局最优先，其次本轮已提交，再次在线思考中，最后掉线。 */
-export function peerStatus(o: { alive: boolean; submitted: boolean; connected: boolean }): '出局' | '✓' | '思考中' | '掉线' {
-  if (!o.alive) return '出局'
+export function peerStatus(o: { alive: boolean; submitted: boolean; connected: boolean }): string {
+  if (!o.alive) return t('melee.out')
   if (o.submitted) return '✓'
-  return o.connected ? '思考中' : '掉线'
+  return o.connected ? t('melee.thinking') : t('common.offline')
 }
 
 /** 房主可移出的座位：好友房、等候中、非自己、非电脑、还没准备（spec §20.6）。 */

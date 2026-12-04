@@ -19,7 +19,7 @@ class WaitingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = app.store.state.table;
     if (t == null) {
-      return const Center(child: Text('不在房间中', style: pdCaption));
+      return Center(child: Text(app.tr('room.notInRoom'), style: pdCaption));
     }
     final me = app.store.state.playerId;
     final seat = t.seats.where((s) => s != null && s.playerId == me).firstOrNull;
@@ -34,7 +34,7 @@ class WaitingScreen extends StatelessWidget {
               child: InkWell(
                 onTap: () {
                   Clipboard.setData(ClipboardData(text: t.roomCode));
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('房间号已复制')));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(app.tr('common.copied'))));
                 },
                 child: Container(
                   padding: const EdgeInsets.all(pdSpace4),
@@ -45,7 +45,7 @@ class WaitingScreen extends StatelessWidget {
                       const SizedBox(width: pdSpace3),
                       const Icon(Icons.copy_rounded, size: 16, color: pdInkSoft),
                       const SizedBox(width: pdSpace2),
-                      Expanded(child: Text('点房间号复制，发给朋友一起玩', style: pdCaption, overflow: TextOverflow.ellipsis)),
+                      Expanded(child: Text(app.tr('waiting.copyHint'), style: pdCaption, overflow: TextOverflow.ellipsis)),
                     ],
                   ),
                 ),
@@ -55,10 +55,10 @@ class WaitingScreen extends StatelessWidget {
         ),
         if (practice) ...[
           const SizedBox(height: pdSpace2),
-          Text('练习 · 不计段位', style: pdCaption.copyWith(color: pdWarn)),
+          Text(app.tr('waiting.practice'), style: pdCaption.copyWith(color: pdWarn)),
         ],
         const SizedBox(height: pdSpace6),
-        Text('座位', style: pdTitle),
+        Text(app.tr('common.seats'), style: pdTitle),
         const SizedBox(height: pdSpace3),
         for (var i = 0; i < t.seats.length; i++)
           Padding(
@@ -75,27 +75,28 @@ class WaitingScreen extends StatelessWidget {
                 onPressed: seat == null
                     ? null
                     : () => app.send({'type': 'setReady', 'ready': !(seat.ready), 'rulesVersion': t.rulesVersion}),
-                child: Text(seat != null && seat.ready ? '取消准备' : '就绪'),
+                child: Text(seat != null && seat.ready ? app.tr('common.unready') : app.tr('common.ready')),
               ),
             ),
             const SizedBox(width: pdSpace3),
             OutlinedButton(
               style: pdGhostButton(),
               onPressed: () => app.send({'type': 'leaveRoom'}),
-              child: const Text('离开房间'),
+              child: Text(app.tr('common.leaveRoom')),
             ),
           ],
         ),
         const SizedBox(height: pdSpace6),
-        Text('规则', style: pdTitle),
+        Text(app.tr('common.rules'), style: pdTitle),
         const SizedBox(height: pdSpace2),
         Text(
-          '${t.rules['boardSize']}×${t.rules['boardSize']} · ${t.rules['planeCount']} 机 · ${t.rules['turnSeconds']}s/回合${t.rules['hintAllowed'] == true ? ' · 提示开' : ''}',
+          app.tr('waiting.rulesLine', {'size': t.rules['boardSize'], 'planes': t.rules['planeCount'], 'seconds': t.rules['turnSeconds']}) +
+              (t.rules['hintAllowed'] == true ? ' · ${app.tr('rules.hintOn')}' : ''),
           style: pdCaption,
         ),
         if (t.seats.any((s) => s != null && s.bot)) ...[
           const SizedBox(height: pdSpace2),
-          Text('本桌有电脑 🤖', style: pdCaption),
+          Text(app.tr('waiting.botAtTable'), style: pdCaption),
         ],
         if (_isHost(t)) ...[
           const SizedBox(height: pdSpace3),
@@ -104,10 +105,10 @@ class WaitingScreen extends StatelessWidget {
               OutlinedButton(
                 style: pdGhostButton(),
                 onPressed: () => app.send({'type': 'setListed', 'listed': !t.listed}),
-                child: Text(t.listed ? '取消公开' : '公开到房间列表'),
+                child: Text(t.listed ? app.tr('waiting.unpublish') : app.tr('waiting.publish')),
               ),
               const SizedBox(width: pdSpace3),
-              OutlinedButton(style: pdGhostButton(), onPressed: () => _editRules(context, t), child: const Text('改规则')),
+              OutlinedButton(style: pdGhostButton(), onPressed: () => _editRules(context, t), child: Text(app.tr('waiting.editRules'))),
             ],
           ),
         ],
@@ -120,7 +121,7 @@ class WaitingScreen extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(pdSpace3),
         decoration: pdCard(),
-        child: Row(children: [Icon(Icons.person_outline, color: pdInkSoft, size: 18), const SizedBox(width: pdSpace3), Text('空位', style: pdCaption)]),
+        child: Row(children: [Icon(Icons.person_outline, color: pdInkSoft, size: 18), const SizedBox(width: pdSpace3), Text(app.tr('common.emptySeat'), style: pdCaption)]),
       );
     }
     return Container(
@@ -130,14 +131,14 @@ class WaitingScreen extends StatelessWidget {
         children: [
           Icon(seat.bot ? Icons.smart_toy_outlined : Icons.person_outline, size: 18, color: seat.bot ? pdWarn : pdInkSoft),
           const SizedBox(width: pdSpace3),
-          Expanded(child: Text(seat.nickname + (seat.playerId == app.store.state.playerId ? '（我）' : ''), style: pdBody)),
-          if (!seat.connected) Text('掉线', style: pdCaption.copyWith(color: pdWarn)),
-          if (seat.ready) Text('已准备', style: pdCaption.copyWith(color: pdOk)),
+          Expanded(child: Text(seat.nickname + (seat.playerId == app.store.state.playerId ? app.tr('common.me') : ''), style: pdBody)),
+          if (!seat.connected) Text(app.tr('common.offline'), style: pdCaption.copyWith(color: pdWarn)),
+          if (seat.ready) Text(app.tr('common.readyDone'), style: pdCaption.copyWith(color: pdOk)),
           if (_isHost(t) && !seat.ready && !seat.bot) ...[
             const SizedBox(width: pdSpace3),
             IconButton(
               icon: const Icon(Icons.person_remove_alt_1_outlined, size: 18, color: pdKill),
-              tooltip: '移出',
+              tooltip: app.tr('seat.kick'),
               onPressed: () => app.send({'type': 'kick', 'playerId': seat.playerId}),
             ),
           ],
@@ -164,21 +165,21 @@ class WaitingScreen extends StatelessWidget {
           });
           return AlertDialog(
             backgroundColor: pdBgCard,
-            title: const Text('改规则', style: pdTitle),
+            title: Text(app.tr('waiting.editRules'), style: pdTitle),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _stepper('棋盘', boardSize, boardMin, boardMax, (v) => setPopup(() => boardSize = v)),
+                _stepper(app.tr('waiting.boardSize'), boardSize, boardMin, boardMax, (v) => setPopup(() => boardSize = v)),
                 _stepper(
-                    '飞机数',
+                    app.tr('waiting.planeCount'),
                     planeCount,
                     1,
                     // 与 JS 同式：((0.3*n)*n/9) 的 floor
                     ((0.3 * boardSize) * boardSize / 9).floor().clamp(1, 6),
                     (v) => setPopup(() => planeCount = v)),
                 const SizedBox(height: pdSpace2),
-                Text('回合时限', style: pdCaption),
+                Text(app.tr('waiting.turnSeconds'), style: pdCaption),
                 Wrap(
                   spacing: pdSpace2,
                   children: [
@@ -192,15 +193,15 @@ class WaitingScreen extends StatelessWidget {
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text('允许提示', style: pdBody),
+                  title: Text(app.tr('waiting.hintAllow'), style: pdBody),
                   value: hint,
                   onChanged: (v) => setPopup(() => hint = v),
                 ),
-                if (check.rules == null) Text(check.reason ?? '规则不合法', style: pdCaption.copyWith(color: pdKill)),
+                if (check.rules == null) Text(check.reason == null ? app.tr('waiting.rulesInvalid') : app.tr(check.reason!), style: pdCaption.copyWith(color: pdKill)),
               ],
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(context), child: Text(app.tr('common.cancel'))),
               FilledButton(
                 onPressed: check.rules != null
                     ? () {
@@ -212,7 +213,7 @@ class WaitingScreen extends StatelessWidget {
                       }
                     : null,
                 style: pdPrimaryButton(),
-                child: const Text('保存'),
+                child: Text(app.tr('common.save')),
               ),
             ],
           );

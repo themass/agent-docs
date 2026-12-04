@@ -8,6 +8,7 @@ import { computed, ref } from 'vue'
 import RuleEditor from '../components/RuleEditor.vue'
 import SeatList from '../components/SeatList.vue'
 import { hasBots } from '../lobby-model'
+import { t } from '../i18n/locale'
 import { ruleSummary } from '../rule-editor-model'
 import type { RuleSet } from '@plane-duel/shared'
 import type { GameStore } from '../net/store'
@@ -57,7 +58,7 @@ async function copyCode() {
   if (!table.value) return
   try {
     await navigator.clipboard?.writeText(table.value.roomCode)
-    s.error = '房间号已复制'
+    s.error = 'common.copied'
   } catch {
     // 剪贴板不可用就什么也不做
   }
@@ -67,38 +68,38 @@ async function copyCode() {
 <template>
   <section v-if="table" class="waiting">
     <header v-if="isPractice" class="code-block">
-      <div class="label">人机练习</div>
-      <div class="practice-title">练习 · 不计段位</div>
+      <div class="label">{{ t('zone.practiceTitle') }}</div>
+      <div class="practice-title">{{ t('waiting.practice') }}</div>
     </header>
     <header v-else class="code-block">
-      <div class="label">房间号</div>
-      <button type="button" class="code" :aria-label="`复制房间号 ${table.roomCode}`" @click="copyCode">
+      <div class="label">{{ t('lobby.roomCode') }}</div>
+      <button type="button" class="code" :aria-label="t('aria.copyCode', { code: table.roomCode })" @click="copyCode">
         {{ table.roomCode }}
       </button>
-      <div class="muted small">点房间号复制，发给朋友一起玩</div>
+      <div class="muted small">{{ t('waiting.copyHint') }}</div>
     </header>
 
-    <p v-if="withBots" class="bots-note">本桌有电脑 🤖<span v-if="table.kind === 'match'"> · 对局不计段位</span></p>
+    <p v-if="withBots" class="bots-note">{{ t('waiting.botAtTable') }}<span v-if="table.kind === 'match'"> · {{ t('waiting.matchUnranked') }}</span></p>
 
     <SeatList :seats="table.seats" :host-id="table.hostId" :you-id="youId" :table="table" @kick="kick" />
 
     <div class="card">
-      <h2>规则</h2>
+      <h2>{{ t('common.rules') }}</h2>
       <p class="summary">{{ ruleSummary(table.rules) }}</p>
       <button v-if="canEditRules && !editing" type="button" class="btn ghost" @click="editing = true">
-        修改规则
+        {{ t('waiting.editRules') }}
       </button>
-      <RuleEditor v-if="editing" :rules="table.rules" submit-label="保存规则" @submit="saveRules" />
+      <RuleEditor v-if="editing" :rules="table.rules" :submit-label="t('common.saveRules')" @submit="saveRules" />
       <label v-if="isHost && table.kind === 'friend'" class="listed-row">
-        <span>公开到房间列表</span>
+        <span>{{ t('zone.publicList') }}</span>
         <input type="checkbox" class="switch" :checked="table.listed" @change="toggleListed" />
       </label>
     </div>
 
     <button type="button" class="btn" :class="ready ? 'ghost' : 'primary'" @click="toggleReady">
-      {{ ready ? '取消准备' : '准备' }}
+      {{ ready ? t('common.unready') : t('common.ready') }}
     </button>
-    <button type="button" class="btn ghost" @click="leave">离开房间</button>
+    <button type="button" class="btn ghost" @click="leave">{{ t('common.leaveRoom') }}</button>
   </section>
 </template>
 

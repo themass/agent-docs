@@ -5,6 +5,7 @@
  */
 import { computed, onMounted } from 'vue'
 import { TIERS } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import type { GameStore } from '../net/store'
 import type { SocketHandle } from '../net/socket'
 
@@ -28,12 +29,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="overlay" role="dialog" aria-label="段位榜">
+  <div class="overlay" role="dialog" :aria-label="t('rank.list')">
     <div class="sheet">
       <div class="head">
-        <h2>段位榜 <span class="muted small">第 {{ rl?.season ?? '…' }} 赛季</span></h2>
+        <h2>{{ t('rank.list') }} <span class="muted small">{{ rl ? t('rankList.season', { season: rl.season }) : '…' }}</span></h2>
         <button type="button" class="refresh" :disabled="!stale" @click="refresh">
-          {{ rl === null ? '加载中…' : stale ? '刷新' : '刚刚更新' }}
+          {{ rl === null ? t('common.loading') : stale ? t('common.refresh') : t('me.updatedJust') }}
         </button>
       </div>
 
@@ -41,14 +42,14 @@ onMounted(() => {
         <li v-for="e in rl.entries" :key="e.pos" :class="{ top: e.pos <= 3, me: e.nickname === s.nickname }">
           <span class="pos">{{ e.pos }}</span>
           <span class="nick">{{ e.nickname }}</span>
-          <span class="tier">{{ TIERS[e.tier] }} {{ e.stars }}★</span>
-          <span class="wins muted">{{ e.wins }} 胜</span>
+          <span class="tier">{{ t(`rank.tier.${e.tier}`) }} {{ e.stars }}★</span>
+          <span class="wins muted">{{ t('rank.winsN', { n: e.wins }) }}</span>
         </li>
       </ol>
-      <p v-else-if="rl" class="muted">本赛季还没有计分局上榜。打赢一局不计电脑的对局就能上榜。</p>
-      <p v-else class="muted">正在加载榜单…</p>
+      <p v-else-if="rl" class="muted">{{ t('rankList.empty') }}</p>
+      <p v-else class="muted">{{ t('rankList.loading') }}</p>
 
-      <button class="btn primary" @click="emit('close')">关闭</button>
+      <button class="btn primary" @click="emit('close')">{{ t('common.close') }}</button>
     </div>
   </div>
 </template>

@@ -2,7 +2,10 @@
 /// apps/client/src/net/auth.ts 直译（fetch → dio，localStorage → flutter_secure_storage）。
 ///
 /// 契约：全部 POST + application/json，统一 JsonResult {errno, data, error}；
-/// HTTP 非 2xx 或 errno !== 0 一律抛错（优先透出服务端中文文案）。
+/// HTTP 非 2xx 或 errno !== 0 一律抛错。message 面（i18n 2026-12-04，与 shared
+/// i18n/legacy.ts、H5 auth.ts、mini api-mp.ts 同口径）：服务端固定中文经
+/// kServerLoginErrors（pnpm i18n 生成）换成词条 key；未知文案原样透传；
+/// 无文案抛 fallback key（login.fail 等）——渲染层 tr()。
 ///
 /// 红线：token 绝不进页面 URL，也不写日志——只进 secure storage 与 WS 握手参数。
 library;
@@ -10,6 +13,7 @@ library;
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../i18n/strings.dart';
 import 'api.dart';
 
 const String vpnTokenKey = 'plane-duel:vpnToken';
@@ -60,17 +64,21 @@ class AuthClient {
     }
     if (res.statusCode != 200) throw AuthFailure('HTTP ${res.statusCode}');
     final body = (res.data as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
-    if (body['errno'] != 0) throw AuthFailure((body['error'] as String?) ?? fallback);
+    if (body['errno'] != 0) throw AuthFailure(_serverError(body['error'] as String?, fallback));
     return body;
   }
 
   static const String _apiBase = defaultApiBase;
 
+  /// 服务端固定中文 → 词条 key（对表 shared legacy；未命中原样，t()/tr() 兜底显示原文）。
+  static String _serverError(String? error, String fallback) =>
+      error == null ? fallback : (kServerLoginErrors[error] ?? error);
+
   /// 登录成功即写入 secure storage 并返回 {token, name}；失败抛错（带服务端文案）。
   Future<LoginResult> login(String name, String pwd) async {
-    final body = await _post('/login', {'name': name, 'pwd': pwd}, '登录失败');
+    final body = await _post('/login', {'name': name, 'pwd': pwd}, 'login.fail');
     final data = body['data'];
-    if (data == null) throw AuthFailure((body['error'] as String?) ?? '登录失败');
+    if (data == null) throw AuthFailure(_serverError(body['error'] as String?, 'login.fail'));
     final d = (data as Map).cast<String, dynamic>();
     final result = LoginResult(token: d['token'] as String, name: d['name'] as String);
     _token = result.token;
@@ -80,14 +88,14 @@ class AuthClient {
 
   /// 注册新账号；email 可空串。成功后自动 login 直接进游戏；注册失败不会发起登录。
   Future<LoginResult> register(String name, String pwd, String rePwd, String email) async {
-    await _post('/register', {'name': name, 'pwd': pwd, 'rePwd': rePwd, 'email': email}, '注册失败，请稍后再试');
+    await _post('/register', {'name': name, 'pwd': pwd, 'rePwd': rePwd, 'email': email}, 'login.registerFail');
     return login(name, pwd);
   }
 
   /// 找回密码 step1：向邮箱发验证码。服务端刻意不区分邮箱是否绑定账号（防枚举）。
-  Future<void> findpass(String email) => _post('/findpass', {'email': email}, '发送失败，请稍后再试');
+  Future<void> findpass(String email) => _post('/findpass', {'email': email}, 'login.sendFail');
 
   /// 找回密码 step2：验证码 + 新密码；失败透出服务端文案。
   Future<void> resetpass(String email, String code, String pwd, String rePwd) =>
-      _post('/resetpass', {'email': email, 'code': code, 'pwd': pwd, 'rePwd': rePwd}, '重置失败，请稍后再试');
+      _post('/resetpass', {'email': email, 'code': code, 'pwd': pwd, 'rePwd': rePwd}, 'login.resetFail');
 }

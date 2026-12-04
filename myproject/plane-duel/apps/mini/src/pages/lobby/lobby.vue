@@ -5,12 +5,14 @@
  * 金币明细 / 个人战绩 / 段位榜入口跳 Task 21 的页面。
  */
 import { computed, onMounted, ref } from 'vue'
-import { checkinBarText, TIERS, sanitizeNickname, starCap, type CheckinView } from '@plane-duel/shared'
+import { sanitizeNickname, starCap, type CheckinView } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
 import { fetchCheckin, postCheckin } from '../../net/api-mp'
 import { getItem, setItem } from '../../net/storage-mp'
 import { VPN_TOKEN_KEY } from '../../config'
 import { useRouteGuard } from '../../use-route-guard'
+import { t } from '../../i18n/locale'
+import LangButton from '../../components/LangButton.vue'
 
 const { store, socket } = ensureSession()
 const s = store.state
@@ -23,12 +25,9 @@ function readLast(): 2 | 3 | 4 {
 }
 const lastCapacity = ref<2 | 3 | 4>(readLast())
 
-const ZONES = [
-  { capacity: 2 as const, title: '2 人对决', sub: '轮流开炮 · 先击落对方机头者胜' },
-  { capacity: 3 as const, title: '3 人混战', sub: '同时开炮 · 一炮打所有人' },
-  { capacity: 4 as const, title: '4 人混战', sub: '同时开炮 · 最后存活者胜' },
-]
-const LAST_TITLE = computed(() => ZONES.find((z) => z.capacity === lastCapacity.value)?.title ?? '2 人对决')
+const ZONES = [2 as const, 3 as const, 4 as const]
+const zoneTitle = (c: 2 | 3 | 4) => (c === 2 ? t('lobby.zone2') : t(`lobby.zone${c}`))
+const LAST_TITLE = computed(() => zoneTitle(lastCapacity.value))
 
 function enterZone(c: 2 | 3 | 4) {
   lastCapacity.value = c
@@ -51,7 +50,7 @@ function onCodeInput(e: { detail: { value: string } }) {
 }
 function joinRoom() {
   if (!/^\d{6}$/.test(code.value)) {
-    s.error = '请输入 6 位数字房间号'
+    s.error = 'lobby.roomCodeRule'
     return
   }
   socket.send({ type: 'joinRoom', roomCode: code.value })
@@ -73,7 +72,7 @@ function commitNick() {
   socket.send({ type: 'setNickname', nickname: name })
 }
 
-const tierText = computed(() => (s.profile ? TIERS[s.profile.rank.tier] ?? `段位${s.profile.rank.tier}` : ''))
+const tierText = computed(() => (s.profile ? t(`rank.tier.${s.profile.rank.tier}`) : ''))
 const starList = computed(() => {
   if (!s.profile) return []
   const cap = starCap(s.profile.rank.tier)
@@ -111,13 +110,14 @@ function openCampaign() {
     <view class="topbar">
       <view v-if="!editingNick" class="nick-btn" @tap="startEditNick">
         <text>{{ s.nickname || '…' }}</text>
-        <text class="muted small"> 改名</text>
+        <text class="muted small"> {{ t('lobby.rename') }}</text>
       </view>
       <view v-else class="nick-edit">
-        <input v-model="nickDraft" class="field-input" :maxlength="12" placeholder="昵称" @confirm="commitNick" />
-        <button class="btn primary nick-ok" @tap="commitNick">好</button>
+        <input v-model="nickDraft" class="field-input" :maxlength="12" :placeholder="t('common.nickname')" @confirm="commitNick" />
+        <button class="btn primary nick-ok" @tap="commitNick">{{ t('common.ok') }}</button>
       </view>
       <view class="spacer" />
+      <LangButton />
       <view class="coin-bar" @tap="openCoins">
         <text class="coin">◎</text>
         <text class="num">{{ s.coins }}</text>
@@ -133,7 +133,13 @@ function openCampaign() {
       @tap="doCheckin"
     >
       <text class="ck-mark">{{ checkin.canCheckin ? '📅' : '✅' }}</text>
-      <text class="ck-text">{{ checkinBarText(checkin) }}</text>
+      <text class="ck-text">{{
+        !checkin.canCheckin
+          ? t('checkin.doneBar', { streak: checkin.streak, next: checkin.nextReward })
+          : checkin.streak <= 0
+            ? t('checkin.firstBar', { next: checkin.nextReward })
+            : t('checkin.streakBar', { streak: checkin.streak, next: checkin.nextReward })
+      }}</text>
     </view>
 
     <view v-if="s.profile" class="rank-card">
@@ -142,42 +148,42 @@ function openCampaign() {
         <view class="stars">
           <text v-for="(on, i) in starList" :key="i" class="star" :class="{ on }" />
         </view>
-        <text class="meta muted">第 {{ s.profile.season }} 赛季 · {{ s.profile.stats.wins }} 胜</text>
+        <text class="meta muted">{{ t('rank.seasonN', { n: s.profile.season }) }} · {{ t('rank.winsN', { n: s.profile.stats.wins }) }}</text>
         <text class="go">›</text>
       </view>
-      <button class="board-btn" @tap="openMe('rank')">段位榜</button>
+      <button class="board-btn" @tap="openMe('rank')">{{ t('rank.list') }}</button>
     </view>
 
     <button class="btn primary hero-go" @tap="enterZone(lastCapacity)">
-      <text class="hero-title">开始对决</text>
-      <text class="hero-sub">上次：{{ LAST_TITLE }}</text>
+      <text class="hero-title">{{ t('lobby.heroCta') }}</text>
+      <text class="hero-sub">{{ t('lobby.heroSub', { title: LAST_TITLE }) }}</text>
     </button>
 
     <view class="zones">
       <view v-for="z in ZONES" :key="z.capacity" class="zone-card" @tap="enterZone(z.capacity)">
-        <text class="zone-title">{{ z.title }}</text>
-        <text class="zone-sub muted">{{ z.sub }}</text>
+        <text class="zone-title">{{ zoneTitle(z.capacity) }}</text>
+        <text class="zone-sub muted">{{ t(`lobby.zone${z.capacity}Sub`) }}</text>
         <text class="zone-go">›</text>
       </view>
       <view class="zone-card" @tap="roomOpen = !roomOpen">
-        <text class="zone-title">好友房</text>
-        <text class="zone-sub muted">6 位房号 · 和朋友开黑</text>
+        <text class="zone-title">{{ t('lobby.friends') }}</text>
+        <text class="zone-sub muted">{{ t('lobby.friendsSub') }}</text>
         <text class="zone-go">{{ roomOpen ? '⌄' : '›' }}</text>
       </view>
       <!-- 闯关入口（ops §5.5） -->
       <view class="zone-card" @tap="openCampaign">
-        <text class="zone-title">闯关</text>
-        <text class="zone-sub muted">打电脑 · 一关一关解锁</text>
+        <text class="zone-title">{{ t('lobby.campaign') }}</text>
+        <text class="zone-sub muted">{{ t('lobby.campaignSub') }}</text>
         <text class="zone-go">›</text>
       </view>
     </view>
 
     <view v-if="roomOpen" class="card row">
-      <input class="field-input grow" type="number" :maxlength="6" placeholder="6 位房间号" :value="code" @input="onCodeInput" @confirm="joinRoom" />
-      <button class="btn" :disabled="code.length !== 6" @tap="joinRoom">加入</button>
+      <input class="field-input grow" type="number" :maxlength="6" :placeholder="t('lobby.roomCodePlaceholder')" :value="code" @input="onCodeInput" @confirm="joinRoom" />
+      <button class="btn" :disabled="code.length !== 6" @tap="joinRoom">{{ t('lobby.joinRoom') }}</button>
     </view>
 
-    <view v-if="s.error" class="toast">{{ s.error }}</view>
+    <view v-if="s.error" class="toast">{{ t(s.error) }}</view>
   </view>
 </template>
 

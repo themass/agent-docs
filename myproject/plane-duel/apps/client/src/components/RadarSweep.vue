@@ -5,6 +5,7 @@
  * prefers-reduced-motion：扫描线静止（信息"正在匹配"由 aria-label 与文案承载，
  * 动画只是氛围——Review Focus #5 双编码同族纪律）。
  */
+import { t } from '../i18n/locale'
 </script>
 
 <template>
@@ -12,7 +13,7 @@
     class="radar"
     viewBox="0 0 64 64"
     role="img"
-    aria-label="正在匹配"
+    :aria-label="t('zone.matching')"
   >
     <!-- 棋盘缩略图：8×8 海面网格（§6.1 海面网格线色） -->
     <rect x="4" y="4" width="56" height="56" rx="4" class="sea" />

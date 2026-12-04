@@ -11,6 +11,7 @@
  */
 import { computed, onMounted } from 'vue'
 import { CAMPAIGN_LEVELS, campaignGroups } from '@plane-duel/shared'
+import { t } from '../i18n/locale'
 import type { GameStore } from '../net/store'
 import type { SocketHandle } from '../net/socket'
 
@@ -33,23 +34,23 @@ function startLevel(seq: number) {
 <template>
   <section class="campaign">
     <header class="head">
-      <button type="button" class="back" aria-label="返回大厅" @click="emit('back')">‹</button>
-      <h1>闯关</h1>
+      <button type="button" class="back" :aria-label="t('aria.backLobby')" @click="emit('back')">‹</button>
+      <h1>{{ t('campaign.title') }}</h1>
       <span class="spacer" aria-hidden="true" />
     </header>
 
     <div class="brief card">
       <span class="badge" aria-hidden="true">✈</span>
       <span class="brief-text">
-        <strong>飞行训练</strong>
-        <small class="muted">逐关挑战，成为王牌飞行员</small>
+        <strong>{{ t('campaign.briefTitle') }}</strong>
+        <small class="muted">{{ t('campaign.briefSub') }}</small>
       </span>
       <span class="brief-count">{{ clearedCount }}/{{ CAMPAIGN_LEVELS.length }}</span>
     </div>
 
     <div v-for="g in groups" :key="g.chapter" class="chapter">
       <h2 class="chapter-title">
-        第 {{ g.chapter }} 章
+        {{ t('campaign.chapterN', { n: g.chapter }) }}
         <span class="chapter-track" aria-hidden="true">
           <span
             class="chapter-fill"
@@ -66,7 +67,7 @@ function startLevel(seq: number) {
             class="level"
             :class="item.state"
             :disabled="item.state === 'locked'"
-            :aria-label="`${item.level.label} · ${{ locked: '锁定', available: '可打', cleared: '已通关' }[item.state]}`"
+            :aria-label="t('campaign.levelN', { n: item.level.seq }) + ' · ' + t(item.state === 'cleared' ? 'campaign.cleared' : item.state === 'locked' ? 'campaign.locked' : 'campaign.available')"
             @click="startLevel(item.level.seq)"
           >
             <span class="lv-num">{{ item.level.seq }}</span>
@@ -84,7 +85,7 @@ function startLevel(seq: number) {
       </div>
     </div>
 
-    <p class="muted small">严格解锁：打赢上一关才开下一关；输不惩罚，可重打。每关奖励只发一次。</p>
+    <p class="muted small">{{ t('campaign.strictRule') }}</p>
   </section>
 </template>
 

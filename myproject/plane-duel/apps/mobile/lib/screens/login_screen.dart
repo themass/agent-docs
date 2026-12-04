@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../widgets/lang_button.dart';
 import '../net/auth.dart';
 import '../theme.dart';
 import '../widgets/flight_illustration.dart';
@@ -68,10 +69,10 @@ class _LoginScreenState extends State<LoginScreen> {
       onDone?.call();
     } on AuthFailure catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.message); // 一律透出服务端中文文案
+      setState(() => _error = e.message); // 服务端文案（AuthFailure 兜底已给词条 key，渲染层 tr()）
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = '网络异常，请稍后再试');
+      setState(() => _error = 'login.networkErr');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -85,8 +86,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final heading = switch (_mode) {
-      _Mode.reset => '重置密码',
-      _ => widget.expired ? '登录已过期，请重新登录' : '登录飞机对决',
+      _Mode.reset => widget.app.tr('login.reset'),
+      _ => widget.expired ? widget.app.tr('login.expired') : widget.app.tr('login.title'),
     };
     return Scaffold(
       body: SafeArea(
@@ -100,8 +101,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   const FlightIllustration(),
                   const SizedBox(height: pdSpace2),
-                  Text('飞机对决', textAlign: TextAlign.center, style: pdDisplay.copyWith(letterSpacing: 3)),
-                  const Text('布阵 · 探索 · 击落', textAlign: TextAlign.center, style: pdCaption),
+                  Text(widget.app.tr('app.name'), textAlign: TextAlign.center, style: pdDisplay.copyWith(letterSpacing: 3)),
+                  Text(widget.app.tr('app.tagline'), textAlign: TextAlign.center, style: pdCaption),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: LangButton(app: widget.app),
+                  ),
                   const SizedBox(height: pdSpace6),
                   Container(
                     padding: const EdgeInsets.all(pdSpace4),
@@ -116,12 +121,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: pdSpace3),
                           Semantics(
                             liveRegion: true,
-                            child: Text(_error, style: pdCaption.copyWith(color: pdKill)),
+                            child: Text(widget.app.tr(_error), style: pdCaption.copyWith(color: pdKill)),
                           ),
                         ],
                         if (_notice.isNotEmpty) ...[
                           const SizedBox(height: pdSpace3),
-                          Text(_notice, style: pdCaption.copyWith(color: pdOk)),
+                          Text(widget.app.tr(_notice), style: pdCaption.copyWith(color: pdOk)),
                         ],
                       ],
                     ),
@@ -139,58 +144,62 @@ class _LoginScreenState extends State<LoginScreen> {
     switch (_mode) {
       case _Mode.login:
         return [
-          _field(_name, '用户名'),
+          _field(_name, widget.app.tr('login.username')),
           const SizedBox(height: pdSpace3),
-          _field(_pwd, '密码', secret: true, onSubmit: _doLogin),
+          _field(_pwd, widget.app.tr('login.password'), secret: true, onSubmit: _doLogin),
           const SizedBox(height: pdSpace4),
-          FilledButton(onPressed: _busy ? null : _doLogin, style: pdMainButton(), child: Text(_busy ? '登录中…' : '登录')),
+          FilledButton(onPressed: _busy ? null : _doLogin, style: pdMainButton(), child: Text(widget.app.tr(_busy ? 'login.submitting' : 'login.submit'))),
           const SizedBox(height: pdSpace3),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // spaceBetween 在 en/ko 长文案下会溢出（375pt 屏实测）：Wrap 兜底换行
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: pdSpace2,
             children: [
-              TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.register; _clear(); }), child: const Text('注册新账号')),
-              TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.reset; _resetStep = 1; _clear(); }), child: const Text('忘记密码')),
+              TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.register; _clear(); }), child: Text(widget.app.tr('login.register'))),
+              TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.reset; _resetStep = 1; _clear(); }), child: Text(widget.app.tr('login.forgot'))),
             ],
           ),
         ];
       case _Mode.register:
         return [
-          _field(_name, '用户名'),
+          _field(_name, widget.app.tr('login.username')),
           const SizedBox(height: pdSpace3),
-          _field(_pwd, '密码', secret: true),
+          _field(_pwd, widget.app.tr('login.password'), secret: true),
           const SizedBox(height: pdSpace3),
-          _field(_rePwd, '确认密码', secret: true),
+          _field(_rePwd, widget.app.tr('login.confirmPassword'), secret: true),
           const SizedBox(height: pdSpace3),
-          _field(_email, '邮箱（可选，用于找回密码）'),
+          _field(_email, widget.app.tr('login.emailOptional')),
           const SizedBox(height: pdSpace4),
-          FilledButton(onPressed: _busy ? null : _doRegister, style: pdPrimaryButton(), child: Text(_busy ? '注册中…' : '注册并登录')),
+          FilledButton(onPressed: _busy ? null : _doRegister, style: pdPrimaryButton(), child: Text(widget.app.tr(_busy ? 'login.registering' : 'login.registerDo'))),
           const SizedBox(height: pdSpace3),
-          TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.login; _clear(); }), child: const Text('返回登录')),
+          TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.login; _clear(); }), child: Text(widget.app.tr('login.back'))),
         ];
       case _Mode.reset:
         if (_resetStep == 1) {
           return [
-            _field(_email, '注册邮箱'),
+            _field(_email, widget.app.tr('login.email')),
             const SizedBox(height: pdSpace4),
             FilledButton(
               onPressed: _busy || _countdown > 0 ? null : _doFindpass,
               style: pdPrimaryButton(),
-              child: Text(_countdown > 0 ? '重新发送（$_countdown）' : '发送验证码'),
+              child: Text(_countdown > 0
+                  ? widget.app.tr('login.resend', {'countdown': '${_countdown}s'})
+                  : widget.app.tr('login.sendCode')),
             ),
             const SizedBox(height: pdSpace3),
-            TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.login; _clear(); }), child: const Text('返回登录')),
+            TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.login; _clear(); }), child: Text(widget.app.tr('login.back'))),
           ];
         }
         return [
-          _field(_code, '验证码'),
+          _field(_code, widget.app.tr('login.code')),
           const SizedBox(height: pdSpace3),
-          _field(_pwd, '新密码', secret: true),
+          _field(_pwd, widget.app.tr('login.newPassword'), secret: true),
           const SizedBox(height: pdSpace3),
-          _field(_rePwd, '确认新密码', secret: true),
+          _field(_rePwd, widget.app.tr('login.confirmNew'), secret: true),
           const SizedBox(height: pdSpace4),
-          FilledButton(onPressed: _busy ? null : _doResetpass, style: pdPrimaryButton(), child: Text(_busy ? '重置中…' : '重置密码')),
+          FilledButton(onPressed: _busy ? null : _doResetpass, style: pdPrimaryButton(), child: Text(widget.app.tr(_busy ? 'login.resetting' : 'login.reset'))),
           const SizedBox(height: pdSpace3),
-          TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.login; _resetStep = 1; _clear(); }), child: const Text('返回登录')),
+          TextButton(onPressed: _busy ? null : () => setState(() { _mode = _Mode.login; _resetStep = 1; _clear(); }), child: Text(widget.app.tr('login.back'))),
         ];
     }
   }
@@ -215,7 +224,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void _doRegister() {
     if (_busy) return;
     if (_pwd.text != _rePwd.text) {
-      setState(() => _error = '两次输入的密码不一致');
+      setState(() => _error = 'login.pwMismatch');
       return;
     }
     _run(() async {
@@ -230,7 +239,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _startCountdown();
       setState(() {
         _resetStep = 2;
-        _notice = '验证码已发送（若邮箱未绑定账号也不会提示，防枚举）';
+        _notice = 'login.codeSent';
       });
     });
   }
@@ -238,7 +247,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void _doResetpass() {
     if (_busy) return;
     if (_pwd.text != _rePwd.text) {
-      setState(() => _error = '两次输入的密码不一致');
+      setState(() => _error = 'login.pwMismatch');
       return;
     }
     _run(() async {
@@ -246,7 +255,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _mode = _Mode.login;
         _pwd.clear();
-        _notice = '密码已重置，请登录';
+        _notice = 'login.resetDone';
       });
     });
   }

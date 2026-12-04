@@ -7,11 +7,11 @@ class AuthFlag {
   bool authed = false;
 }
 
-String mapErrorCode(String code, String message) {
-  // protocol.md 的有意收敛：旧码表里没有的按语义映射回旧词表，视图文案不用改
+String mapErrorCode(String code) {
+  // i18n（2026-12-04，与 client/socket.ts 同口径）：code 直通，文案由渲染层按 err.<code>
+  // 取词条——旧版这里用 message.contains('广告') 猜 QUOTA_EXCEEDED 的语义，
+  // 服务端换语言/改文案就断。上下文细分（门票 vs 广告）改由 store 看请求来源。
   if (code == 'UNKNOWN_CMD') return 'UNKNOWN_TYPE';
-  if (code == 'BALANCE_LOW') return 'NOT_ENOUGH_COINS';
-  if (code == 'QUOTA_EXCEEDED') return message.contains('广告') ? 'AD_LIMIT' : 'DAILY_TICKET_LIMIT';
   return code;
 }
 
@@ -151,7 +151,7 @@ List<Map<String, dynamic>> fromEvt(String evt, Map<String, dynamic> d, AuthFlag 
     case 'error':
       final message = (d['message'] ?? '') as String;
       return [
-        {'type': 'error', 'code': mapErrorCode((d['code'] ?? '') as String, message), 'message': message}
+        {'type': 'error', 'code': mapErrorCode((d['code'] ?? '') as String), 'message': message}
       ];
     default:
       return const []; // 未映射事件忽略（与 H5 一致：console.warn 只在 dev 有意义）

@@ -15,6 +15,7 @@ import { createBoardPainter, LABEL_COL_H, LABEL_ROW_W, PAD, CELL_GAP, type Paint
 import { needsTwoStep } from '../../place-model'
 import { peerStatus, seatLabel } from '../../lobby-model'
 import { useRouteGuard } from '../../use-route-guard'
+import { t } from '../../i18n/locale'
 
 const { store, socket } = ensureSession()
 const s = store.state
@@ -46,7 +47,7 @@ const opponent = computed(() => game.value.others[0])
 const opponentSeat = computed(() =>
   opponent.value === undefined ? null : (table.value.seats.find((x) => x?.playerId === opponent.value!.playerId) ?? null),
 )
-const opponentNick = computed(() => (opponentSeat.value === null ? '对手' : seatLabel(opponentSeat.value)))
+const opponentNick = computed(() => (opponentSeat.value === null ? t('versus') : seatLabel(opponentSeat.value)))
 const withBots = computed(() => table.value.seats.some((x) => x !== null && x.bot))
 const myTurn = computed(() => game.value.phase === 'playing' && game.value.turn === s.playerId)
 const twoStep = computed(() => needsTwoStep(rules.value, 'duel'))
@@ -56,7 +57,7 @@ const duelHints = computed(() =>
 
 // ---------- 混战 ----------
 const seatOf = (playerId: string): number => table.value.seats.findIndex((x) => x?.playerId === playerId)
-const nickOf = (playerId: string): string => table.value.seats.find((x) => x?.playerId === playerId)?.nickname ?? '玩家'
+const nickOf = (playerId: string): string => table.value.seats.find((x) => x?.playerId === playerId)?.nickname ?? t('common.player')
 const isBot = (playerId: string): boolean => {
   const seat = table.value.seats.find((x) => x?.playerId === playerId)
   return seat !== undefined && seat !== null && seat.bot
@@ -227,7 +228,7 @@ watch(
 )
 onUnload(() => clock !== undefined && clearInterval(clock))
 
-const statusText = computed(() => (paused.value ? '对手掉线，等待重连' : myTurn.value ? '轮到你开炮' : '对手瞄准中…'))
+const statusText = computed(() => (paused.value ? t('duel.reconnecting') : myTurn.value ? t('duel.yourTurn') : t('duel.aiming')))
 function colLabel(c: number): string {
   return 'ABCDEFGHIJKLMNOP'[c] ?? String(c + 1)
 }
@@ -240,18 +241,18 @@ function pickFocus(id: string | null): void {
   <view class="play">
     <!-- 顶栏：对决显示回合状态，混战显示轮次 -->
     <view class="bar" :class="{ mine: isDuel && myTurn }">
-      <text class="status">{{ isDuel ? statusText : `第 ${game.round ?? 1} 轮` }}</text>
+      <text class="status">{{ isDuel ? statusText : t('melee.roundN', { n: game.round ?? 1 }) }}</text>
       <text v-if="!paused" class="count" :class="{ warn: remain <= 5 }">{{ remain }}s</text>
-      <text v-else class="muted">已暂停</text>
+      <text v-else class="muted">{{ t('duel.paused') }}</text>
     </view>
 
     <text v-if="withBots" class="bots-note">
-      {{ table.kind === 'practice' ? '人机练习 · 不计段位' : '本局有电脑补位 · 不计段位' }}
+      {{ table.kind === 'practice' ? t('zone.practiceNote') : t('duel.botsMatch') }}
     </text>
 
     <!-- 混战：对手切换 -->
     <scroll-view v-if="!isDuel" scroll-x class="tabs">
-      <view class="tab" :class="{ on: focus === null }" @tap="pickFocus(null)">全部</view>
+      <view class="tab" :class="{ on: focus === null }" @tap="pickFocus(null)">{{ t('melee.all') }}</view>
       <view
         v-for="o in opponents"
         :key="o.playerId"
@@ -261,7 +262,7 @@ function pickFocus(id: string | null): void {
       >
         <view class="dot" :style="{ background: o.color }" />
         <text>{{ o.nickname }}</text>
-        <text class="meta muted">{{ o.alive ? `${o.planesDestroyed}/${rules.planeCount}` : '出局' }}</text>
+        <text class="meta muted">{{ o.alive ? `${o.planesDestroyed}/${rules.planeCount}` : t('melee.out') }}</text>
       </view>
     </scroll-view>
 
@@ -271,15 +272,15 @@ function pickFocus(id: string | null): void {
         <text class="board-title">
           {{
             isDuel
-              ? `敌方海域 · ${opponentNick} · ${opponent?.planesDestroyed ?? 0}/${rules.planeCount} 已击落`
+              ? t('duel.enemyBoard', { nick: opponentNick, destroyed: opponent?.planesDestroyed ?? 0, total: rules.planeCount })
               : focus === null
-                ? '目标棋盘 · 一炮打所有人'
-                : `只看 ${nickOf(focus)}`
+                ? t('melee.boardMerged')
+                : t('melee.boardFocus', { nick: nickOf(focus) })
           }}
         </text>
         <view v-if="rules.hintAllowed" class="hint-toggle" @tap="hintOn = !hintOn">
           <view class="check" :class="{ on: hintOn }" />
-          <text>推理提示</text>
+          <text>{{ t('duel.hintToggle') }}</text>
         </view>
       </view>
       <view class="stage" :style="{ height: Math.ceil(geom.h) + 'px' }">
@@ -309,10 +310,10 @@ function pickFocus(id: string | null): void {
     </view>
 
     <button v-if="selected" class="btn primary fire" @tap="confirmFire">
-      开炮 {{ colLabel(selected.col) }}{{ selected.row + 1 }}
+      {{ t('duel.fireAt', { cell: colLabel(selected.col) + (selected.row + 1) }) }}
     </button>
-    <text v-else-if="!isDuel && submitted" class="muted center">已开炮，等待其他人…</text>
-    <text v-else-if="!isDuel && iAmAlive" class="muted center">点一格选中，再按「开炮」</text>
+    <text v-else-if="!isDuel && submitted" class="muted center">{{ t('duel.firedWait') }}</text>
+    <text v-else-if="!isDuel && iAmAlive" class="muted center">{{ t('duel.tapThenFire') }}</text>
 
     <view v-if="!isDuel" class="peers">
       <view v-for="o in opponents.filter((x) => x.alive)" :key="o.playerId" class="peer">
@@ -324,9 +325,9 @@ function pickFocus(id: string | null): void {
     <!-- 我方海域 -->
     <view class="block own">
       <view class="title-row">
-        <text class="board-title">我方海域 · 剩 {{ rules.planeCount - game.you.planesDestroyed }} 架</text>
+        <text class="board-title">{{ t('duel.ownBoard', { left: rules.planeCount - game.you.planesDestroyed }) }}</text>
         <text v-if="isDuel && game.you.incoming.length" class="muted">
-          对手上一炮：{{ colLabel(game.you.incoming.at(-1)!.col) }}{{ game.you.incoming.at(-1)!.row + 1 }}
+          {{ t('duel.lastShot', { cell: colLabel(game.you.incoming.at(-1)!.col) + (game.you.incoming.at(-1)!.row + 1) }) }}
         </text>
       </view>
       <view class="stage small" :style="{ height: Math.ceil(geom.h * 0.72) + 'px' }">
@@ -335,8 +336,8 @@ function pickFocus(id: string | null): void {
     </view>
 
     <view v-if="!isDuel && !iAmAlive" class="out">
-      <text>你已出局，可继续观看</text>
-      <button class="btn ghost" @tap="leave">返回大厅</button>
+      <text>{{ t('duel.youOut') }}</text>
+      <button class="btn ghost" @tap="leave">{{ t('result.toLobby') }}</button>
     </view>
   </view>
 </template>

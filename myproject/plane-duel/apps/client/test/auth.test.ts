@@ -63,14 +63,14 @@ describe('登录接口（auth.ts）', () => {
     expect(getToken()).toBe('')
   })
 
-  it('errno!==0 且无 error 文案：回退固定文案', async () => {
+  it('errno!==0 且无 error 文案：抛词条 key（i18n：渲染层 t() 翻译）', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonRes({ errno: 1, data: null, error: null })))
-    await expect(login('a', 'b')).rejects.toThrow('登录失败')
+    await expect(login('a', 'b')).rejects.toThrow('login.fail')
   })
 
   it('errno===0 但 data 为 null：同样视为失败', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonRes({ errno: 0, data: null, error: null })))
-    await expect(login('a', 'b')).rejects.toThrow('登录失败')
+    await expect(login('a', 'b')).rejects.toThrow('login.fail')
   })
 
   it('HTTP 非 2xx：抛 HTTP <status>', async () => {
@@ -133,12 +133,12 @@ describe('注册/找回密码接口（auth.ts）', () => {
     expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body!).email).toBe('a@b.com')
   })
 
-  it('register 失败（如"用户名已存在"）：透出服务端文案，且不再发起 login', async () => {
+  it('register 失败（如"用户名已存在"）：已知中文→词条 key，且不再发起 login', async () => {
     const fetchMock = vi.fn(
       async () => jsonRes({ errno: 1003, data: null, error: '用户名已存在' }),
     )
     vi.stubGlobal('fetch', fetchMock)
-    await expect(register('dup', 'p', 'p', '')).rejects.toThrow('用户名已存在')
+    await expect(register('dup', 'p', 'p', '')).rejects.toThrow('login.nameTaken')
     expect(fetchMock).toHaveBeenCalledTimes(1) // 注册失败即停，不尝试登录
     expect(getToken()).toBe('')
   })
@@ -175,16 +175,16 @@ describe('注册/找回密码接口（auth.ts）', () => {
     expect(JSON.parse(init!.body!)).toEqual({ email: 'a@b.com', code: '123456', pwd: 'npw', rePwd: 'npw' })
   })
 
-  it('resetpass 失败（如"验证码已过期"）：透出服务端文案', async () => {
+  it('resetpass 失败（如"验证码已过期"）：已知中文→词条 key', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => jsonRes({ errno: 2, data: null, error: '验证码已过期，请重新获取' })))
-    await expect(resetpass('a@b.com', '123456', 'npw', 'npw')).rejects.toThrow('验证码已过期，请重新获取')
+    await expect(resetpass('a@b.com', '123456', 'npw', 'npw')).rejects.toThrow('login.codeExpired')
   })
 
-  it('errno!==0 且无 error 文案：回各自兜底中文', async () => {
+  it('errno!==0 且无 error 文案：抛各自兜底词条 key', async () => {
     const fail = vi.fn(async () => jsonRes({ errno: 1, data: null, error: null }))
     vi.stubGlobal('fetch', fail)
-    await expect(register('a', 'b', 'b', '')).rejects.toThrow('注册失败，请稍后再试')
-    await expect(findpass('a@b.com')).rejects.toThrow('发送失败，请稍后再试')
-    await expect(resetpass('a@b.com', '1', 'p', 'p')).rejects.toThrow('重置失败，请稍后再试')
+    await expect(register('a', 'b', 'b', '')).rejects.toThrow('login.registerFail')
+    await expect(findpass('a@b.com')).rejects.toThrow('login.sendFail')
+    await expect(resetpass('a@b.com', '1', 'p', 'p')).rejects.toThrow('login.resetFail')
   })
 })

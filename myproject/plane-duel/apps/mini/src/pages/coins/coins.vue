@@ -6,11 +6,12 @@
  */
 import { computed, ref } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
-import { COIN, COIN_REASON_LABELS } from '@plane-duel/shared'
+import { COIN } from '@plane-duel/shared'
 import { ensureSession } from '../../net/session'
 import { useAwayGuard } from '../../use-route-guard'
 import { REWARDED_AD_UNIT_ID } from '../../config'
 import { watchRewarded, type RewardOutcome } from '../../ads/rewarded'
+import { t } from '../../i18n/locale'
 
 const { store, socket } = ensureSession()
 const s = store.state
@@ -47,7 +48,7 @@ async function watchAd(): Promise<void> {
         challengeCb = cb
         return () => (challengeCb = null)
       },
-      toast: (msg) => uni.showToast({ title: msg, icon: 'none' }),
+      toast: (msgKey) => uni.showToast({ title: t(msgKey), icon: 'none' }),
     },
     Date.now(),
   )
@@ -89,32 +90,32 @@ function reasonIcon(reason: string): string {
 <template>
   <view class="coins">
     <view class="head">
-      <text class="h1">金币</text>
+      <text class="h1">{{ t('coins.title2') }}</text>
       <text class="bal">◎ {{ cl?.balance ?? s.coins }}</text>
     </view>
 
     <view class="card">
       <view v-for="e in cl?.entries ?? []" :key="e.id" class="row">
         <view class="icon" :class="e.reason">{{ reasonIcon(e.reason) }}</view>
-        <text class="why">{{ COIN_REASON_LABELS[e.reason] ?? e.reason }}</text>
+        <text class="why">{{ t(`coinReason.${e.reason}`) }}</text>
         <text class="when muted">{{ hhmm(e.at) }}</text>
         <text class="delta" :class="e.delta > 0 ? 'up' : 'down'">{{ e.delta > 0 ? `+${e.delta}` : e.delta }}</text>
       </view>
-      <text v-if="cl && (cl.entries?.length ?? 0) === 0" class="muted small">还没有金币流水。</text>
-      <text v-if="!cl" class="muted small">正在加载账本…</text>
+      <text v-if="cl && (cl.entries?.length ?? 0) === 0" class="muted small">{{ t('coins.noLedger') }}</text>
+      <text v-if="!cl" class="muted small">{{ t('coins.loadingLedger') }}</text>
     </view>
 
     <button class="btn primary ad-btn" :disabled="adBusy" @tap="watchAd">
-      {{ adBusy ? '加载中…' : '▶ 看广告得金币' }}
+      {{ adBusy ? t('common.loading') : t('ad.watch') }}
     </button>
 
     <view v-if="daily" class="caps muted">
-      <text>完成对局 {{ daily.gameGrants }}/{{ COIN.DAILY_GAME_MAX }}</text>
-      <text>门票局 {{ daily.ticketPlays }}/{{ COIN.DAILY_TICKET_MAX }}</text>
-      <text>今日净增 {{ Math.max(daily.netGain, 0) }}/{{ COIN.NET_GAIN_MAX }}</text>
+      <text>{{ t('coins.capGame', { used: daily.gameGrants, max: COIN.DAILY_GAME_MAX }) }}</text>
+      <text>{{ t('coins.capTicket', { used: daily.ticketPlays, max: COIN.DAILY_TICKET_MAX }) }}</text>
+      <text>{{ t('coins.capNet', { used: Math.max(daily.netGain, 0), max: COIN.NET_GAIN_MAX }) }}</text>
     </view>
 
-    <button class="btn ghost" @tap="refresh">刷新</button>
+    <button class="btn ghost" @tap="refresh">{{ t('common.refresh') }}</button>
   </view>
 </template>
 
