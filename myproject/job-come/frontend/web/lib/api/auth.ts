@@ -1,3 +1,5 @@
+import type { ReplyLocale } from "@/lib/locale";
+
 import { apiJson } from "./client";
 
 export type UserContext = {
@@ -26,7 +28,7 @@ export type AuthSuccess = {
 };
 
 export type Account = UserContext & {
-  locale: "zh-CN" | "en-US";
+  locale: ReplyLocale;
   default_elevation_level: "conservative" | "standard" | "elevated";
 };
 
@@ -50,6 +52,14 @@ export function register(body: RegisterBody): Promise<AuthSuccess> {
 
 export async function logout(): Promise<void> {
   await apiJson<void>("/auth/logout", { method: "POST" });
+}
+
+/** Irreversible: deletes the account and every row owned by it. */
+export function deleteAccount(body: { password: string }): Promise<void> {
+  return apiJson<void>("/auth/account", {
+    method: "DELETE",
+    body: JSON.stringify(body),
+  });
 }
 
 export function forgotPassword(body: { email: string }): Promise<{ message: string }> {

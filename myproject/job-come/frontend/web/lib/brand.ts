@@ -35,11 +35,24 @@ export type BrandForLocale = {
   tagline: string;
   description: string;
   aboutIntro: string;
-  ogLocale: "zh_CN" | "en_US";
+  ogLocale: string;
 };
 
 export function brandForLocale(locale: string): BrandForLocale {
-  if (locale === "en") {
+  if (locale === "zh-TW") {
+    return {
+      productName: PRODUCT_NAME,
+      documentTitle: DOCUMENT_TITLE,
+      documentTitleTemplate: DOCUMENT_TITLE_TEMPLATE,
+      tagline: PRODUCT_TAGLINE,
+      description:
+        "舟卡（JobCome）幫助知識工作者整理職涯檔案、最佳化履歷、媒合職缺、模擬面試與複盤，從容走向下一份更好的工作。",
+      aboutIntro:
+        "舟卡（JobCome）是 sspacee 打造的專業履歷最佳化助手：幫你梳理職涯經歷、依職缺重新包裝表達、對齊目標公司的招募語言，陪你把每一次投遞都準備到位，劍指 Offer。",
+      ogLocale: "zh_TW",
+    };
+  }
+  if (locale !== "zh-CN") {
     return {
       productName: PRODUCT_NAME_EN,
       documentTitle: `${PRODUCT_NAME_EN} · ${PRODUCT_NAME}`,

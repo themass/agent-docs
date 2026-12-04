@@ -41,7 +41,7 @@ const PRIVATE_ROUTE_DIRS: readonly string[] = [
   "resume-agent", "coach-agent", "apply-agent", "applications", "interviews",
   "mock", "mock-reports", "resume-versions", "settings", "bank", "admin", "auth",
 ];
-const LOCALES: readonly string[] = ["zh-CN", "en"];
+const LOCALES: readonly string[] = ["zh-CN", "zh-TW", "en", "ja", "ko", "fr", "es", "de"];
 
 function privateSources(dir: string): string[] {
   return [`/${dir}/:path*`, ...LOCALES.map((locale) => `/${locale}/${dir}/:path*`)];
@@ -53,10 +53,10 @@ const nextConfig: NextConfig = {
   // Export review has its own 180s client watchdog; the proxy must not be the shorter deadline.
   experimental: { proxyTimeout: 300_000 },
   async headers() {
-    return PRIVATE_ROUTE_DIRS.map((dir) => ({
-      source: `/${dir}/:path*`,
-      headers: [{ key: "Cache-Control", value: "private, no-store" }],
-    }));
+    const noStore = [{ key: "Cache-Control", value: "private, no-store" }];
+    return PRIVATE_ROUTE_DIRS.flatMap((dir) =>
+      privateSources(dir).map((source) => ({ source, headers: noStore })),
+    );
   },
   async rewrites() {
     return [

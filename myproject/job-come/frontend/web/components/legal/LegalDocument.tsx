@@ -1,7 +1,8 @@
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { LEGAL_DRAFT, LEGAL_UPDATED } from "@/lib/legal";
+import { legalTranslationNotice } from "@/lib/locale";
 
 export type LegalSection = {
   title: string;
@@ -21,6 +22,8 @@ export function LegalDocument({
   updatedAt?: string;
 }) {
   const t = useTranslations("legal");
+  const locale = useLocale();
+  const translationNotice = legalTranslationNotice(locale);
   return (
     <article className="mx-auto min-h-0 w-full max-w-4xl flex-1 overflow-y-auto">
       <header className="mb-6">
@@ -31,6 +34,11 @@ export function LegalDocument({
         {LEGAL_DRAFT ? (
           <p className="notice notice-warn mt-4 text-xs leading-relaxed" role="note">
             {t("draftNotice")}
+          </p>
+        ) : null}
+        {translationNotice ? (
+          <p className="mt-3 text-xs leading-relaxed text-ink-500" role="note">
+            {translationNotice}
           </p>
         ) : null}
         {intro ? <div className="mt-4 text-sm leading-relaxed text-ink-600">{intro}</div> : null}

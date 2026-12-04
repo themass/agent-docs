@@ -3,7 +3,8 @@
 import { describe, expect, test } from "vitest";
 
 import { ALL_GUIDES, GUIDES, guideBySlug, guideUrl } from "@/lib/seo/content";
-import { PUBLIC_SITEMAP_PATHS } from "@/lib/seo/site";
+import { UI_LOCALES } from "@/lib/locale";
+import { PUBLIC_SITEMAP_PATHS, SITE_URL, localeAlternates, localeUrl } from "@/lib/seo/site";
 
 /**
  * Guards on the content-cluster data, written against the two failure modes this site
@@ -79,6 +80,32 @@ test("sitemap.ts emits exactly the product pages plus the guide cluster", async 
   }
   expect(urls.some((u) => u.endsWith("/guides"))).toBeTruthy();
   expect(urls.some((u) => /\/$/.test(u))).toBeTruthy();
+});
+
+test("every UI locale is advertised for every sitemap page", async () => {
+  const { default: sitemap } = await import("@/app/sitemap");
+  const productEntries = sitemap().filter((entry) => entry.alternates?.languages);
+  expect(productEntries.length).toBe(PUBLIC_SITEMAP_PATHS.length);
+  for (const entry of productEntries) {
+    const languages = entry.alternates?.languages as Record<string, string>;
+    expect(Object.keys(languages).sort()).toEqual([...UI_LOCALES, "x-default"].sort());
+    // The default locale's alternate IS the unprefixed URL — no self-referencing
+    // /zh-CN duplicate that would compete with the indexed page.
+    expect(languages["zh-CN"]).toBe(entry.url);
+  }
+});
+
+test("localeUrl prefixes every non-default locale and never the default", () => {
+  expect(localeUrl("/about", "zh-CN")).toBe(`${SITE_URL}/about`);
+  expect(localeUrl("/", "zh-CN")).toBe(`${SITE_URL}/`);
+  for (const locale of UI_LOCALES) {
+    if (locale === "zh-CN") continue;
+    expect(localeUrl("/about", locale)).toBe(`${SITE_URL}/${locale}/about`);
+    expect(localeUrl("/", locale)).toBe(`${SITE_URL}/${locale}`);
+  }
+  const alternates = localeAlternates("/about");
+  expect(alternates["x-default"]).toBe(`${SITE_URL}/about`);
+  expect(alternates.ja).toBe(`${SITE_URL}/ja/about`);
 });
 
 /**

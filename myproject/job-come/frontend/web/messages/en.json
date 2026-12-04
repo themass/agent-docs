@@ -22,7 +22,8 @@
     "guest": "Guest",
     "login": "Sign in",
     "switchToEnglish": "English",
-    "switchToChinese": "中文"
+    "switchToChinese": "中文",
+    "switchLanguage": "Language"
   },
   "nav": {
     "agents": {
@@ -953,7 +954,15 @@
       "securitySection": "Sign-in security",
       "securityHint": "Updating your password regularly improves account security.",
       "changePassword": "Change password",
-      "logout": "Sign out"
+      "logout": "Sign out",
+      "dangerZone": "Danger zone",
+      "deleteAccountHint": "This permanently deletes your account, profiles, resumes, applications, interview sessions and reports. It cannot be undone.",
+      "deletePasswordLabel": "Confirm your password",
+      "deletePasswordPlaceholder": "Current password",
+      "deleteButton": "Permanently delete account",
+      "deleting": "Deleting…",
+      "deleteError": "Could not delete the account. Check your password and try again.",
+      "deletePasswordRequired": "Enter your password to continue."
     },
     "campaign": {
       "seoTitle": "Job change campaign board",

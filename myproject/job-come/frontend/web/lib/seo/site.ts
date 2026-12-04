@@ -5,6 +5,7 @@ import {
   PRODUCT_NAME_EN,
   ZHOUKA_NAME,
 } from "@/lib/brand";
+import { UI_LOCALES, isChineseLocale } from "@/lib/locale";
 
 /** Canonical site origin — set in production (e.g. https://www.jobcome.com). */
 export const SITE_URL =
@@ -122,30 +123,43 @@ export type PageSeoInput = {
 
 export function localeUrl(path: string, locale = "zh-CN"): string {
   const normalized = path.startsWith("/") ? path : `/${path}`;
-  if (locale === "en") {
-    return `${SITE_URL}/en${normalized === "/" ? "" : normalized}`;
+  if (locale === "zh-CN") {
+    // Keep the root's trailing slash: it is the canonical form search engines have
+    // seen since launch, and changing it would rewrite the one URL with the most
+    // inbound links for no benefit.
+    return `${SITE_URL}${normalized}`;
   }
-  return `${SITE_URL}${normalized}`;
+  return `${SITE_URL}/${locale}${normalized === "/" ? "" : normalized}`;
+}
+
+/**
+ * hreflang map for a path: every UI locale plus `x-default` pointing at the
+ * unprefixed Chinese URL. Search engines need each language to be reciprocal —
+ * generated in one place so a page cannot advertise a locale it does not serve.
+ */
+export function localeAlternates(path: string): Record<string, string> {
+  const languages: Record<string, string> = {};
+  for (const locale of UI_LOCALES) {
+    languages[locale] = localeUrl(path, locale);
+  }
+  languages["x-default"] = localeUrl(path, "zh-CN");
+  return languages;
 }
 
 export function pageMetadata(input: PageSeoInput): Metadata {
   const locale = input.locale ?? "zh-CN";
   const brand = brandForLocale(locale);
   const url = localeUrl(input.path, locale);
-  const zhUrl = localeUrl(input.path, "zh-CN");
-  const enUrl = localeUrl(input.path, "en");
   const keywords =
-    input.keywords ?? (locale === "en" ? SITE_KEYWORDS_EN : SITE_KEYWORDS_ZH);
+    input.keywords ??
+    (isChineseLocale(locale) ? [...SITE_KEYWORDS_ZH] : [...SITE_KEYWORDS_EN]);
   return {
     title: input.title,
     description: input.description,
-    keywords: [...keywords],
+    keywords,
     alternates: {
       canonical: url,
-      languages: {
-        "zh-CN": zhUrl,
-        en: enUrl,
-      },
+      languages: localeAlternates(input.path),
     },
     robots: input.noIndex
       ? { index: false, follow: false }
@@ -208,6 +222,14 @@ const FEATURE_LIST_ZH = [
   "岗位 JD 匹配与模拟面试",
 ];
 
+const FEATURE_LIST_ZH_TW = [
+  "上傳 PDF / Word / 圖片履歷並解析為結構化檔案",
+  "AI 改寫履歷表述，依職缺重新組織內容",
+  "調整履歷排版格式，一鍵匯出 PDF 或 Word",
+  "履歷 PDF 轉 Word、Word 轉 PDF 格式轉換",
+  "職缺 JD 媒合與模擬面試",
+];
+
 const FEATURE_LIST_EN = [
   "Upload a PDF, Word, or image resume and parse it into a structured profile",
   "AI rewrites resume wording and reorganizes content for a target role",
@@ -223,9 +245,12 @@ const FEATURE_LIST_EN = [
  */
 export function rootJsonLd(locale: string = "zh-CN") {
   const brand = brandForLocale(locale);
-  const isEn = locale === "en";
+  const features = isChineseLocale(locale)
+    ? locale === "zh-TW"
+      ? FEATURE_LIST_ZH_TW
+      : FEATURE_LIST_ZH
+    : FEATURE_LIST_EN;
   const description = brand.description;
-  const features = isEn ? FEATURE_LIST_EN : FEATURE_LIST_ZH;
   return {
     "@context": "https://schema.org",
     "@graph": [

@@ -1,6 +1,7 @@
 import type { AgentSessionListItem } from "@/lib/api/agent";
 import { AGENTS } from "@/lib/agents";
 import { formatDateTime } from "@/lib/datetime";
+import { isChineseLocale } from "@/lib/locale";
 
 /** Agent panel header: keep the subtitle line to one short label (narrow rail). */
 export const AGENT_HEADER_LABEL_MAX = 6;
@@ -27,8 +28,10 @@ export function sessionListTitle(
   const title = session.title?.trim();
   if (title) return title;
   const agent = AGENTS.find((a) => a.roleId === session.role_id);
-  if (!agent) return locale === "en" ? "Agent chat" : "智能体对话";
-  return locale === "en" ? `${AGENT_NAME_EN[agent.nameKey] ?? "Agent"} chat` : `${agent.name}对话`;
+  if (!agent) return isChineseLocale(locale) ? "智能体对话" : "Agent chat";
+  return isChineseLocale(locale)
+    ? `${agent.name}对话`
+    : `${AGENT_NAME_EN[agent.nameKey] ?? "Agent"} chat`;
 }
 
 /** Secondary line: time only (id is dev-only). */
@@ -42,10 +45,10 @@ export function sessionHeaderSubtitle(
   firstUserLine?: string | null,
   locale = "zh-CN",
 ): string {
-  if (!sessionId) return locale === "en" ? "New chat" : "新对话";
+  if (!sessionId) return isChineseLocale(locale) ? "新对话" : "New chat";
   const fromApi = sessions.find((s) => s.id === sessionId)?.title?.trim();
   if (fromApi) return truncateAgentHeaderLabel(fromApi);
   const local = firstUserLine?.trim().replace(/\s+/g, " ");
   if (local) return truncateAgentHeaderLabel(local);
-  return locale === "en" ? "New chat" : "新对话";
+  return isChineseLocale(locale) ? "新对话" : "New chat";
 }

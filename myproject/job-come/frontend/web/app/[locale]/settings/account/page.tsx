@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { userFacingApiError } from "@/lib/api/user-error";
 
 import {
+  deleteAccount,
   getAccount,
   logout,
   resendVerification,
@@ -18,6 +19,7 @@ import {
   type Account,
 } from "@/lib/api/auth";
 import { useAuth } from "@/lib/auth/AuthProvider";
+import { REPLY_LOCALES, REPLY_LOCALE_META, isReplyLocale } from "@/lib/locale";
 
 function errorMessage(error: unknown, fallback: string, locale: string) {
   return userFacingApiError(error, fallback, locale);
@@ -38,6 +40,8 @@ export default function AccountSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [resending, setResending] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (context?.actor !== "user") return;
@@ -125,6 +129,25 @@ export default function AccountSettingsPage() {
     router.push("/auth/login");
   }
 
+  async function removeAccount(event: FormEvent) {
+    event.preventDefault();
+    if (!deletePassword) {
+      setError(t("deletePasswordRequired"));
+      return;
+    }
+    setDeleting(true);
+    setNotice(null);
+    setError(null);
+    try {
+      await deleteAccount({ password: deletePassword });
+      await refresh();
+      router.push("/");
+    } catch (err) {
+      setError(errorMessage(err, t("deleteError"), locale));
+      setDeleting(false);
+    }
+  }
+
   const verified = account?.email_verified ?? context.user?.email_verified;
 
   return (
@@ -168,10 +191,16 @@ export default function AccountSettingsPage() {
             <Select
               className="mt-1.5 w-full"
               value={accountLocale}
-              onChange={(event) => setAccountLocale(event.target.value as Account["locale"])}
+              onChange={(event) => {
+                const next = event.target.value;
+                if (isReplyLocale(next)) setAccountLocale(next);
+              }}
             >
-              <option value="zh-CN">{t("languageZh")}</option>
-              <option value="en-US">{t("languageEn")}</option>
+              {REPLY_LOCALES.map((code) => (
+                <option key={code} value={code}>
+                  {REPLY_LOCALE_META[code].nativeName}
+                </option>
+              ))}
             </Select>
           </label>
           <label className="block">
@@ -268,6 +297,35 @@ export default function AccountSettingsPage() {
             {t("logout")}
           </button>
         </div>
+      </section>
+
+      <section className="card card-pad border border-danger-200">
+        <h2 className="text-base font-semibold text-danger-700">{t("dangerZone")}</h2>
+        <p className="mt-1 max-w-prose text-sm leading-relaxed text-ink-600">
+          {t("deleteAccountHint")}
+        </p>
+        <form className="mt-4 space-y-3" onSubmit={removeAccount}>
+          <label className="block max-w-sm">
+            <span className="text-sm font-medium text-ink-800">
+              {t("deletePasswordLabel")}
+            </span>
+            <input
+              className="field mt-1.5"
+              type="password"
+              autoComplete="current-password"
+              value={deletePassword}
+              onChange={(event) => setDeletePassword(event.target.value)}
+              placeholder={t("deletePasswordPlaceholder")}
+            />
+          </label>
+          <button
+            className="btn btn-md btn-danger"
+            disabled={deleting || !deletePassword}
+            type="submit"
+          >
+            {deleting ? t("deleting") : t("deleteButton")}
+          </button>
+        </form>
       </section>
     </div>
   );

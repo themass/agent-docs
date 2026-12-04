@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
 import { Link } from "@/i18n/navigation";
 import { brandForLocale } from "@/lib/brand";
+import { isChineseLocale } from "@/lib/locale";
 import {
   faqJsonLd,
   pageMetadata,
@@ -45,10 +46,9 @@ export async function generateMetadata({
     description: t("seoDescription"),
     path: "/resume-template",
     locale,
-    keywords:
-      locale === "en"
-        ? [...SITE_KEYWORDS_FORMAT_EN]
-        : [...SITE_KEYWORDS_FORMAT_ZH],
+    keywords: isChineseLocale(locale)
+      ? [...SITE_KEYWORDS_FORMAT_ZH]
+      : [...SITE_KEYWORDS_FORMAT_EN],
   });
 }
 

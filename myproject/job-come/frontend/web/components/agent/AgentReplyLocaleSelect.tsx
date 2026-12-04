@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import type { AgentReplyLocale } from "@/lib/agent-locale";
+import { REPLY_LOCALES, REPLY_LOCALE_META, isReplyLocale } from "@/lib/locale";
 import { Select } from "@/components/ui/Select";
 
 type Props = {
@@ -19,12 +20,18 @@ export function AgentReplyLocaleSelect({ value, onChange, disabled }: Props) {
       <Select
         value={value}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value === "en-US" ? "en-US" : "zh-CN")}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (isReplyLocale(next)) onChange(next);
+        }}
         selectClassName="h-7 py-0 pl-2 text-xs font-medium shadow-none"
         title={t("title")}
       >
-        <option value="zh-CN">{t("zh")}</option>
-        <option value="en-US">{t("en")}</option>
+        {REPLY_LOCALES.map((code) => (
+          <option key={code} value={code}>
+            {REPLY_LOCALE_META[code].nativeName}
+          </option>
+        ))}
       </Select>
     </label>
   );

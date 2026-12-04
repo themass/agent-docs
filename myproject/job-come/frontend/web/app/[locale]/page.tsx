@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { PageJsonLd } from "@/components/seo/PageJsonLd";
 import { Link } from "@/i18n/navigation";
 import { ANALYTICS_EVENT } from "@/lib/analytics";
+import { DEFAULT_UI_LOCALE, isChineseLocale } from "@/lib/locale";
 import { GUIDES } from "@/lib/seo/content";
 import {
   FREE_DOWNLOADS_PER_ACCOUNT,
@@ -43,7 +44,7 @@ export async function generateMetadata({
       description,
       path: "/",
       locale,
-      keywords: locale === "en" ? [...SITE_KEYWORDS_EN] : [...SITE_KEYWORDS_ZH],
+      keywords: isChineseLocale(locale) ? [...SITE_KEYWORDS_ZH] : [...SITE_KEYWORDS_EN],
     }),
     title: { absolute: title },
   };
@@ -147,7 +148,7 @@ export default async function HomePage({
         </div>
       </section>
 
-      {locale === "zh-CN" ? (
+      {locale === DEFAULT_UI_LOCALE ? (
         <section className="space-y-3">
           <h2 className="text-sm font-semibold text-ink-900">{t("guidesTitle")}</h2>
           <p className="text-sm leading-relaxed text-ink-600">

@@ -12,7 +12,15 @@ import { AuthProvider } from "@/lib/auth/AuthProvider";
 import { NotificationProvider } from "@/lib/notifications/NotificationProvider";
 
 import { brandForLocale, PRODUCT_NAME_EN } from "@/lib/brand";
-import { rootJsonLd, SITE_KEYWORDS_EN, SITE_KEYWORDS_ZH, SITE_URL } from "@/lib/seo/site";
+import { isChineseLocale } from "@/lib/locale";
+import {
+  localeAlternates,
+  localeUrl,
+  rootJsonLd,
+  SITE_KEYWORDS_EN,
+  SITE_KEYWORDS_ZH,
+  SITE_URL,
+} from "@/lib/seo/site";
 import { googleVerification, verificationMeta } from "@/lib/seo/verification";
 import { routing } from "@/i18n/routing";
 
@@ -25,7 +33,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const brand = brandForLocale(locale);
-  const url = locale === "en" ? `${SITE_URL}/en` : SITE_URL;
+  const url = localeUrl("/", locale);
 
   return {
     metadataBase: new URL(SITE_URL),
@@ -34,14 +42,11 @@ export async function generateMetadata({
       template: brand.documentTitleTemplate,
     },
     description: brand.description,
-    keywords: locale === "en" ? [...SITE_KEYWORDS_EN] : [...SITE_KEYWORDS_ZH],
+    keywords: isChineseLocale(locale) ? [...SITE_KEYWORDS_ZH] : [...SITE_KEYWORDS_EN],
     applicationName: brand.productName,
     alternates: {
       canonical: url,
-      languages: {
-        "zh-CN": SITE_URL,
-        en: `${SITE_URL}/en`,
-      },
+      languages: localeAlternates("/"),
     },
     openGraph: {
       title: brand.documentTitle,

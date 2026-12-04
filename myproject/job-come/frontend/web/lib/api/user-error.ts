@@ -4,6 +4,7 @@ import {
   USER_SERVICE_UNAVAILABLE,
   USER_UNREACHABLE,
 } from "@/lib/api/errors";
+import { isChineseLocale } from "@/lib/locale";
 
 export {
   USER_NETWORK_ERROR,
@@ -189,7 +190,7 @@ function looksTechnical(message: string): boolean {
 }
 
 function statusFallback(status: number, fallback: string, locale = "zh-CN"): string {
-  if (locale === "en") {
+  if (!isChineseLocale(locale)) {
     if (status === 401) return "Please sign in.";
     if (status === 403) return "You do not have permission to perform this action.";
     if (status === 404) return "The requested resource was not found.";
@@ -215,7 +216,7 @@ export function userFacingApiError(
   fallback?: string,
   locale = "zh-CN",
 ): string {
-  const isEn = locale === "en";
+  const isEn = !isChineseLocale(locale);
   const resolvedFallback =
     fallback ?? (isEn ? "Operation failed. Please try again." : "操作失败，请稍后重试。");
   const codeMap = isEn ? CODE_MESSAGES_EN : CODE_MESSAGES;
@@ -271,7 +272,7 @@ export function userFacingApiError(
 
 /** Resume export domain hints on top of generic sanitizer. */
 export function userFacingExportError(error: unknown, locale = "zh-CN"): string {
-  const isEn = locale === "en";
+  const isEn = !isChineseLocale(locale);
   const raw = error instanceof Error ? error.message : "";
   if (/no resume draft|no bilingual draft/i.test(raw)) {
     return isEn
@@ -289,7 +290,7 @@ export function userFacingExportError(error: unknown, locale = "zh-CN"): string 
  * Sanitizer for an agent **error** string — a failure message, never a reply.
  */
 export function userFacingAgentMessage(text: string, locale = "zh-CN"): string {
-  const isEn = locale === "en";
+  const isEn = !isChineseLocale(locale);
   const trimmed = text.trim();
   if (!trimmed) return trimmed;
   if (!isEn && !looksTechnical(trimmed) && !looksForeign(trimmed)) {
@@ -322,7 +323,7 @@ export function userFacingAssistantText(text: string, locale = "zh-CN"): string 
   const trimmed = text.trim();
   if (!trimmed) return trimmed;
   if (ASSISTANT_LEAK_MARKERS.some((re) => re.test(trimmed))) {
-    return locale === "en"
+    return !isChineseLocale(locale)
       ? "JobCome couldn't complete this reply. Please rephrase and try again."
       : "舟卡没能完成这次回复，请换个说法再试一次。";
   }
@@ -331,7 +332,7 @@ export function userFacingAssistantText(text: string, locale = "zh-CN"): string 
 
 /** Elevate / bilingual preview. */
 export function userFacingElevateError(error: unknown, locale = "zh-CN"): string {
-  const isEn = locale === "en";
+  const isEn = !isChineseLocale(locale);
   if (error instanceof DOMException && error.name === "AbortError") {
     return isEn
       ? "Generation timed out and was cancelled. Click Regenerate to try again."

@@ -56,6 +56,17 @@ describe("private route cache policy", () => {
     expect(value ?? "").not.toMatch(/s-maxage/);
   });
 
+  test.each(PRIVATE)(
+    "the prefixed locale variant of %s is never shared-cacheable",
+    async (path) => {
+      for (const locale of ["en", "ja", "de"]) {
+        const value = await headerFor(`/${locale}${path}`);
+        expect(value, `/${locale}${path} must set Cache-Control`).toBeDefined();
+        expect(value).toContain("no-store");
+      }
+    },
+  );
+
   test("the public SEO pages keep shared caching", async () => {
     for (const path of ["/", "/about", "/resume-template", "/resume-format", "/guides/x"]) {
       const value = await headerFor(path);

@@ -181,6 +181,9 @@ h1, h2, h3, h4 {
   .btn-success {
     @apply bg-success-600 text-white shadow-xs hover:bg-success-700;
   }
+  .btn-danger {
+    @apply bg-danger-600 text-white shadow-xs hover:bg-danger-700 active:bg-danger-900;
+  }
 
   /* --- Form controls ----------------------------------------------------- */
   .field {

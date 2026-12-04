@@ -22,7 +22,8 @@
     "guest": "访客",
     "login": "登录",
     "switchToEnglish": "English",
-    "switchToChinese": "中文"
+    "switchToChinese": "中文",
+    "switchLanguage": "切换语言"
   },
   "nav": {
     "agents": {
@@ -953,7 +954,15 @@
       "securitySection": "登录安全",
       "securityHint": "定期更新密码可以提升账户安全性。",
       "changePassword": "修改密码",
-      "logout": "退出登录"
+      "logout": "退出登录",
+      "dangerZone": "危险操作",
+      "deleteAccountHint": "此操作会永久删除你的账户、档案、简历、申请记录、面试场次与报告，且无法恢复。",
+      "deletePasswordLabel": "确认密码",
+      "deletePasswordPlaceholder": "当前密码",
+      "deleteButton": "永久删除账户",
+      "deleting": "正在删除…",
+      "deleteError": "删除失败，请检查密码后重试。",
+      "deletePasswordRequired": "请输入密码后继续。"
     },
     "campaign": {
       "seoTitle": "跳槽战役看板",

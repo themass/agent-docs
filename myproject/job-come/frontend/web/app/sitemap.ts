@@ -1,7 +1,12 @@
 import type { MetadataRoute } from "next";
 
 import { ALL_GUIDES, guideUrl } from "@/lib/seo/content";
-import { PUBLIC_SITEMAP_PATHS, SITE_URL } from "@/lib/seo/site";
+import {
+  localeAlternates,
+  localeUrl,
+  PUBLIC_SITEMAP_PATHS,
+  SITE_URL,
+} from "@/lib/seo/site";
 
 /**
  * Product routes come from `PUBLIC_SITEMAP_PATHS`; guides come from the same data the
@@ -11,15 +16,12 @@ import { PUBLIC_SITEMAP_PATHS, SITE_URL } from "@/lib/seo/site";
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
   const entries: MetadataRoute.Sitemap = PUBLIC_SITEMAP_PATHS.map((entry) => ({
-    url: `${SITE_URL}${entry.path}`,
+    url: localeUrl(entry.path, "zh-CN"),
     lastModified,
     changeFrequency: entry.changeFrequency,
     priority: entry.priority,
     alternates: {
-      languages: {
-        "zh-CN": `${SITE_URL}${entry.path}`,
-        en: `${SITE_URL}/en${entry.path === "/" ? "" : entry.path}`,
-      },
+      languages: localeAlternates(entry.path),
     },
   }));
   // The index page outranks its own articles (it is the cluster hub), and articles sit
