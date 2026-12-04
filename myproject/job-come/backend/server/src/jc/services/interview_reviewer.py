@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from jc.agent.reply_locale import normalize_reply_locale
 from jc.agent.subtask import run_subtask
 from jc.models.enums import MockSessionStatus
 from jc.models.interview import MockSession
@@ -32,6 +33,7 @@ async def review_session(
     profile_id: str,
     mock_session_id: str,
     budget_seconds: float | None = None,
+    reply_locale: str | None = None,
 ) -> bool:
     """Run the reviewer on an ended session. True when it stored a report.
 
@@ -48,16 +50,21 @@ async def review_session(
 
     from jc.coach.role_family import family_of_session
 
+    session_locale = reply_locale or (session.coverage or {}).get("reply_locale")
+    extra: dict[str, str | None] = {
+        "mock_session_id": mock_session_id,
+        "role_family": await family_of_session(db, session),
+    }
+    if session_locale:
+        extra["reply_locale"] = normalize_reply_locale(session_locale)
+
     await run_subtask(
         REVIEWER_SKILL,
         db=db,
         user_id=user_id,
         profile_id=profile_id,
         message=REVIEW_MESSAGE.format(session_id=mock_session_id),
-        extra={
-            "mock_session_id": mock_session_id,
-            "role_family": await family_of_session(db, session),
-        },
+        extra=extra,
         budget_seconds=budget_seconds,
     )
     # The reviewer wrote through its own tool call, on another session of the database, and

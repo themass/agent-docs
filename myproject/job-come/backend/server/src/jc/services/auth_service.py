@@ -204,7 +204,10 @@ class AuthService:
             f"{settings.jc_public_url.rstrip('/')}/auth/reset-password"
             f"?token={plain_token}"
         )
-        await self._email.send_password_reset(to_email=user.email, reset_url=reset_url)
+        user_locale = user.meta.locale if user.meta and user.meta.locale else "zh-CN"
+        await self._email.send_password_reset(
+            to_email=user.email, reset_url=reset_url, locale=user_locale
+        )
 
     async def reset_password(self, token: str, new_password: str) -> None:
         row = await self._password_resets.get_valid(token)
@@ -244,10 +247,12 @@ class AuthService:
             f"{settings.jc_public_url.rstrip('/')}/auth/verify-email"
             f"?token={plain_token}"
         )
+        user_locale = user.meta.locale if user.meta and user.meta.locale else "zh-CN"
         await self._email.send_email_verification(
             to_email=user.email,
             verify_url=verify_url,
             verification_code=verification_code,
+            locale=user_locale,
         )
 
     async def verify_email(self, token: str) -> None:

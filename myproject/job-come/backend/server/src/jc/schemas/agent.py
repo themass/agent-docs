@@ -5,8 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from jc.agent.reply_locale import SUPPORTED_REPLY_LOCALES, normalize_reply_locale
 from jc.agent.roles import default_role
 
 
@@ -111,11 +112,19 @@ class AgentMessageRequest(BaseModel):
         description="客户端为这条消息生成的 id；重发同一条消息时沿用，服务端据此不重复记录面试回答",
     )
     attachments: list[AgentAttachment] = Field(default_factory=list)
-    reply_locale: str = Field(default="zh-CN", description="zh-CN | en-US；模型回复语言")
+    reply_locale: str = Field(
+        default="zh-CN",
+        description=f"{' | '.join(SUPPORTED_REPLY_LOCALES)}；模型回复语言",
+    )
     ui_context: AgentUiContext | None = Field(
         default=None,
         description="前端当前页/步骤/选中字段 path，用于定位「这块」",
     )
+
+    @field_validator("reply_locale", mode="before")
+    @classmethod
+    def _normalize_reply_locale(cls, v: Any) -> str:
+        return normalize_reply_locale(v if isinstance(v, str) else None)
 
     @model_validator(mode="after")
     def _require_content_or_attachments(self) -> AgentMessageRequest:

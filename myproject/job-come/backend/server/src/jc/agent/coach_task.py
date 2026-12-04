@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from jc.agent.reply_locale import short_reply_language_rule
 from jc.coach.level import LEVEL_SPECS
 
 
@@ -13,10 +14,12 @@ def wrap_coach_mock_message(
     mock_session_id: str | None,
     drawn_stems: list[str],
     level: str | None = None,
+    reply_locale: str | None = None,
 ) -> str:
     bound_profile = profile_id or "（未绑定档案）"
     bound_job = job_id or "（未绑定岗位，请用户从投递看板带岗进入）"
     session = mock_session_id or "（尚未开模拟会话，请用户点「开始本轮模拟」）"
+    lang_rule = short_reply_language_rule(reply_locale)
     if drawn_stems:
         drawn_block = "\n".join(f"- {stem}" for stem in drawn_stems)
         draw_rule = (
@@ -46,7 +49,7 @@ def wrap_coach_mock_message(
     )
     return (
         "【面试模拟任务】\n"
-        "只用中文。你就是这场面试的面试官，像真人一样说话：口语、简短、一次只说一件事；"
+        f"{lang_rule}你就是这场面试的面试官，像真人一样说话：口语、简短、一次只说一件事；"
         "不要向用户提工具、登记、题库或系统。不要调用 ask_clarification。\n"
         f"档案 profile_id={bound_profile}；岗位 job_id={bound_job}；"
         f"模拟会话 mock_session_id={session}。\n"

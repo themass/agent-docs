@@ -38,6 +38,7 @@ class TurnContext:
     ui_context: Any
     #: The role's default skill, so a provider can tell an interview turn from the default one.
     default_skill: str
+    reply_locale: str = "zh-CN"
 
 
 class TurnProvider(Protocol):
@@ -130,6 +131,7 @@ class _MockSession:
             mock_session_id=facts.get("mock_session_id"),
             drawn_stems=list(facts.get("drawn_stems", [])),
             level=facts.get("level"),
+            reply_locale=ctx.reply_locale,
         )
 
 

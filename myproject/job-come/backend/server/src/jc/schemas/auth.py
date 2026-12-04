@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from jc.agent.reply_locale import normalize_reply_locale
 
 
 class UserPublic(BaseModel):
@@ -82,18 +84,39 @@ class VerifyEmailCodeRequest(BaseModel):
     code: str = Field(pattern=r"^\d{4}$", description="邮件中的 4 位数字验证码")
 
 
+SupportedUiLocale = Literal[
+    "zh-CN",
+    "zh-TW",
+    "en-US",
+    "ja-JP",
+    "ko-KR",
+    "fr-FR",
+    "es-ES",
+    "de-DE",
+]
+
+
 class AccountResponse(UserContext):
-    locale: Literal["zh-CN", "en-US"]
+    locale: SupportedUiLocale
     default_elevation_level: Literal["conservative", "standard", "elevated"]
 
 
 class UpdateAccountRequest(BaseModel):
     display_name: str | None = Field(default=None, max_length=128, description="显示名称")
-    locale: Literal["zh-CN", "en-US"] | None = Field(default=None, description="界面语言")
+    locale: SupportedUiLocale | None = Field(default=None, description="界面语言")
     default_elevation_level: Literal["conservative", "standard", "elevated"] | None = Field(
         default=None,
         description="默认表达力度",
     )
+
+    @field_validator("locale", mode="before")
+    @classmethod
+    def _normalize_locale(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        if isinstance(v, str):
+            return normalize_reply_locale(v)
+        return v  # type: ignore[return-value]
 
 
 class ChangePasswordRequest(BaseModel):

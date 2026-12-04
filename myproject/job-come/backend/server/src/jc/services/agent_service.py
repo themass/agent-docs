@@ -501,6 +501,7 @@ class AgentService:
             job_id=session.job_id,
             ui_context=ui_context,
             default_skill=declared.default_skill,
+            reply_locale=reply_locale,
         )
         provider = TURN_PROVIDERS[declared.turn] if declared.turn else None
         facts = facts_common(ui_context)
@@ -601,6 +602,7 @@ class AgentService:
                     mock_session_id=mock_session_id,
                     text=candidate_words,
                     answered=answered_on_table is not None,
+                    reply_locale=reply_locale,
                 )
                 if flow_reply is None:
                     raise AppError("这场模拟面试不存在或已不可用。", code="mock_session_missing")

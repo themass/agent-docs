@@ -282,6 +282,7 @@ async def run_turn(
     mock_session_id: str,
     text: str,
     answered: bool,
+    reply_locale: str | None = None,
 ) -> str | None:
     """The reply to one candidate message in a mock interview (ADR-008).
 
@@ -292,6 +293,11 @@ async def run_turn(
     row = await store.get_mock_session(mock_session_id)
     if row is None or row.profile_id != profile_id:
         return None
+    locale_extra: dict[str, Any] = {}
+    if reply_locale:
+        from jc.agent.reply_locale import normalize_reply_locale
+
+        locale_extra["reply_locale"] = normalize_reply_locale(reply_locale)
     scope = RunScope(db=db, user_id=user_id, profile_id=profile_id, mock_session_id=mock_session_id)
     ts = _turn_state(row)
     event = resolve(utterance(text), _flags(ts))
@@ -307,7 +313,7 @@ async def run_turn(
         reason = "completed" if ts.candidate_qa else "user_ended"
         await guard.end(scope, mock_session_id=mock_session_id, reason=reason)
         ts = apply(ts, Event.END).state
-        await _persist(db, row, ts)
+        await _persist(db, row, ts, **locale_extra)
         return CLOSING_TEXT
 
     if event is Event.REPEAT:
@@ -319,7 +325,7 @@ async def run_turn(
         opening = opening_text(job.company if job else None, job.title if job else None)
         ts = apply(ts, Event.OPEN).state
         ts = remember(ts, opening)
-        await _persist(db, row, ts, opening_text=opening)
+        await _persist(db, row, ts, opening_text=opening, **locale_extra)
         return opening
 
     if event is Event.SKIP and ts.on_table:
@@ -337,11 +343,11 @@ async def run_turn(
         fixed.append(question)
     reply = "\n".join(fixed)
     if not reply:
-        await _persist(db, row, ts)
+        await _persist(db, row, ts, **locale_extra)
         return ""
     # "没听清" repeats the question, not the acknowledgement before it.
     ts = remember(ts, question if result.advance and question else reply)
-    await _persist(db, row, ts)
+    await _persist(db, row, ts, **locale_extra)
     return reply
 
 
