@@ -13,3 +13,9 @@ export function login(email: string, password: string): Promise<AuthSuccess> {
   return apiRequest<AuthSuccess>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
 }
 export async function logout(): Promise<void> { await apiRequest<void>('/auth/logout', { method: 'POST' }); }
+
+/** Delete the signed-in account. The server answers 204 and clears the session cookie; a wrong
+ * password is a 400 and an admin account is refused with 403. Never log the password. */
+export function deleteAccount(password: string): Promise<void> {
+  return apiRequest<void>('/auth/account', { method: 'DELETE', body: JSON.stringify({ password }) });
+}

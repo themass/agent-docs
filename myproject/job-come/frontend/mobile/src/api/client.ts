@@ -1,4 +1,5 @@
 import { clearCookies, readCookieHeader, updateCookiesFromResponse } from '../auth/cookieStore';
+import { t } from '../i18n/translate';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/$/, '');
 
@@ -17,7 +18,7 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (!API_BASE) throw new Error('请设置 EXPO_PUBLIC_API_BASE_URL（地址需以 /api/v1 结尾）。');
+  if (!API_BASE) throw new Error(t('errors.apiBase'));
   const headers = new Headers(init.headers);
   const cookie = await readCookieHeader();
   if (cookie) headers.set('Cookie', cookie);
@@ -27,7 +28,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   try {
     response = await fetch(`${API_BASE}${path}`, { ...init, headers });
   } catch {
-    throw new Error('无法连接服务，请检查网络和服务器地址。');
+    throw new Error(t('errors.network'));
   }
   await updateCookiesFromResponse(response.headers);
   if (response.status === 401) {
@@ -35,7 +36,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     unauthorizedHandler?.();
   }
   if (!response.ok) {
-    let message = `请求失败（${response.status}）。`;
+    let message = t('errors.requestFailed', { status: response.status });
     let code: string | undefined;
     try {
       const body = await response.json() as { message?: string; detail?: string; code?: string };
@@ -54,7 +55,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
  * own network stack would not carry the session cookie, so the fetch stays here.
  */
 export async function apiRequestText(path: string, init: RequestInit = {}): Promise<string> {
-  if (!API_BASE) throw new Error('请设置 EXPO_PUBLIC_API_BASE_URL（地址需以 /api/v1 结尾）。');
+  if (!API_BASE) throw new Error(t('errors.apiBase'));
   const headers = new Headers(init.headers);
   const cookie = await readCookieHeader();
   if (cookie) headers.set('Cookie', cookie);
@@ -63,7 +64,7 @@ export async function apiRequestText(path: string, init: RequestInit = {}): Prom
   try {
     response = await fetch(`${API_BASE}${path}`, { ...init, headers });
   } catch {
-    throw new Error('无法连接服务，请检查网络和服务器地址。');
+    throw new Error(t('errors.network'));
   }
   await updateCookiesFromResponse(response.headers);
   if (response.status === 401) {
@@ -71,7 +72,7 @@ export async function apiRequestText(path: string, init: RequestInit = {}): Prom
     unauthorizedHandler?.();
   }
   if (!response.ok) {
-    throw new ApiError(`请求失败（${response.status}）。`, response.status);
+    throw new ApiError(t('errors.requestFailed', { status: response.status }), response.status);
   }
   return await response.text();
 }

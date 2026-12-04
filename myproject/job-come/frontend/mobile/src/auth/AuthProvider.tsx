@@ -7,6 +7,8 @@ import { login as loginRequest, logout as logoutRequest, restoreAuth, type UserC
 type AuthValue = {
   status: 'loading' | 'signedOut' | 'signedIn'; user: UserContext | null; activeProfileId: string | null;
   login: (email: string, password: string) => Promise<void>; logout: () => Promise<void>;
+  /** Drop the local session without calling the server (used after the account itself is deleted). */
+  clearSession: () => Promise<void>;
   setActiveProfileId: (id: string | null) => void;
 };
 const AuthContext = createContext<AuthValue | null>(null);
@@ -85,8 +87,14 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
       setUser(null); setActiveProfileId(null); setStatus('signedOut');
     }
   }, []);
-  const value = useMemo(() => ({ status, user, activeProfileId, login, logout, setActiveProfileId }),
-    [status, user, activeProfileId, login, logout]);
+  // After DELETE /auth/account the cookie is already dead server-side, so a logout request would
+  // only 401; clear the same local state directly.
+  const clearSession = useCallback(async () => {
+    await clearCookies(); await clearCachedSession();
+    setUser(null); setActiveProfileId(null); setStatus('signedOut');
+  }, []);
+  const value = useMemo(() => ({ status, user, activeProfileId, login, logout, clearSession, setActiveProfileId }),
+    [status, user, activeProfileId, login, logout, clearSession]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 export function useAuth(): AuthValue {

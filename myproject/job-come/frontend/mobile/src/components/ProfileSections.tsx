@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ProfilePayload } from '../api/profileApi';
+import { useI18n, type Translate } from '../i18n';
 import { theme } from '../theme';
 
 /**
@@ -13,6 +14,7 @@ import { theme } from '../theme';
  * unconfirmed line is a question the user should see, not something to hide until it is fixed.
  */
 export function ProfileDetailSections({ payload }: { payload: ProfilePayload }) {
+  const { t } = useI18n();
   const contact = payload.contact;
   type ContactRow = { icon: keyof typeof Ionicons.glyphMap; text: string };
   const contactRows: ContactRow[] = [
@@ -32,7 +34,7 @@ export function ProfileDetailSections({ payload }: { payload: ProfilePayload }) 
   return (
     <View style={styles.stack}>
       {contactRows.length > 0 ? (
-        <Section title="联系方式" icon="id-card-outline">
+        <Section title={t('profileSections.contact')} icon="id-card-outline">
           {contactRows.map((row) => (
             <View key={`${row.icon}:${row.text}`} style={styles.contactRow}>
               <Ionicons name={row.icon} size={15} color={theme.colors.muted} />
@@ -43,13 +45,13 @@ export function ProfileDetailSections({ payload }: { payload: ProfilePayload }) 
       ) : null}
 
       {payload.summary ? (
-        <Section title="个人概述" icon="text-outline">
+        <Section title={t('profileSections.summary')} icon="text-outline">
           <Text style={styles.summaryText}>{payload.summary}</Text>
         </Section>
       ) : null}
 
       {experiences.length > 0 ? (
-        <Section title={`工作经历 · ${experiences.length}`} icon="briefcase-outline">
+        <Section title={t('profileSections.experience', { count: experiences.length })} icon="briefcase-outline">
           {experiences.map((item, index) => (
             <View key={item.id || `exp-${index}`} style={styles.item}>
               <View style={styles.itemHead}>
@@ -57,7 +59,7 @@ export function ProfileDetailSections({ payload }: { payload: ProfilePayload }) 
                 <ConfidenceBadge confidence={item.confidence} />
               </View>
               <Text style={styles.itemRole}>{[item.title, item.location].filter(Boolean).join(' · ')}</Text>
-              <Text style={styles.itemDates}>{dateRange(item.start_date, item.end_date)}</Text>
+              <Text style={styles.itemDates}>{dateRange(item.start_date, item.end_date, t)}</Text>
               {item.scope ? <Text style={styles.itemBody}>{item.scope}</Text> : null}
               {(item.highlights ?? []).map((line, i) => (
                 <Text key={i} style={styles.bullet}>· {line}</Text>
@@ -69,7 +71,7 @@ export function ProfileDetailSections({ payload }: { payload: ProfilePayload }) 
       ) : null}
 
       {projects.length > 0 ? (
-        <Section title={`项目经历 · ${projects.length}`} icon="construct-outline">
+        <Section title={t('profileSections.projects', { count: projects.length })} icon="construct-outline">
           {projects.map((item, index) => (
             <View key={item.id || `proj-${index}`} style={styles.item}>
               <View style={styles.itemHead}>
@@ -77,7 +79,7 @@ export function ProfileDetailSections({ payload }: { payload: ProfilePayload }) 
                 <ConfidenceBadge confidence={item.confidence} />
               </View>
               {item.role ? <Text style={styles.itemRole}>{item.role}</Text> : null}
-              {item.start_date || item.end_date ? <Text style={styles.itemDates}>{dateRange(item.start_date, item.end_date)}</Text> : null}
+              {item.start_date || item.end_date ? <Text style={styles.itemDates}>{dateRange(item.start_date, item.end_date, t)}</Text> : null}
               {item.description ? <Text style={styles.itemBody}>{item.description}</Text> : null}
               {(item.highlights ?? []).map((line, i) => (
                 <Text key={i} style={styles.bullet}>· {line}</Text>
@@ -88,7 +90,7 @@ export function ProfileDetailSections({ payload }: { payload: ProfilePayload }) 
       ) : null}
 
       {education.length > 0 ? (
-        <Section title={`教育经历 · ${education.length}`} icon="school-outline">
+        <Section title={t('profileSections.education', { count: education.length })} icon="school-outline">
           {education.map((item, index) => (
             <View key={item.id || `edu-${index}`} style={styles.item}>
               <View style={styles.itemHead}>
@@ -96,15 +98,15 @@ export function ProfileDetailSections({ payload }: { payload: ProfilePayload }) 
                 <ConfidenceBadge confidence={item.confidence} />
               </View>
               <Text style={styles.itemRole}>{[item.degree, item.major].filter(Boolean).join(' · ')}</Text>
-              {item.start_date || item.end_date ? <Text style={styles.itemDates}>{dateRange(item.start_date, item.end_date)}</Text> : null}
+              {item.start_date || item.end_date ? <Text style={styles.itemDates}>{dateRange(item.start_date, item.end_date, t)}</Text> : null}
             </View>
           ))}
         </Section>
       ) : null}
 
       {skills.length > 0 ? (
-        <Section title={`技能 · ${skills.length}`} icon="flash-outline">
-          <SkillRow skills={skills.map((skill) => (skill.level ? `${skill.name}（${skill.level}）` : skill.name))} />
+        <Section title={t('profileSections.skills', { count: skills.length })} icon="flash-outline">
+          <SkillRow skills={skills.map((skill) => (skill.level ? t('profileSections.skillWithLevel', { name: skill.name, level: skill.level }) : skill.name))} />
         </Section>
       ) : null}
     </View>
@@ -136,13 +138,14 @@ function SkillRow({ skills }: { skills: string[] }) {
 /** A fact the parser could not confirm. Kept visible on purpose: these are the lines the
  * 简历教练 will ask about, and a resume exported with an unconfirmed claim is the user's risk. */
 function ConfidenceBadge({ confidence }: { confidence?: string }) {
+  const { t } = useI18n();
   if (confidence === 'confirmed' || !confidence) return null;
-  const label = confidence === 'needs_review' ? '待确认' : confidence === 'inferred' ? '推断' : confidence;
+  const label = confidence === 'needs_review' ? t('profileSections.confidenceNeedsReview') : confidence === 'inferred' ? t('profileSections.confidenceInferred') : confidence;
   return <View style={styles.badge}><Text style={styles.badgeText}>{label}</Text></View>;
 }
 
 /** Backend dates come back as YYYY-MM or YYYY-MM-DD; show the compact 2019.03 – 至今 form. */
-function dateRange(start?: string | null, end?: string | null): string {
+function dateRange(start: string | null | undefined, end: string | null | undefined, t: Translate): string {
   const fmt = (value?: string | null) => {
     if (!value) return '';
     const match = /^(\d{4})[-/](\d{1,2})/.exec(value);
@@ -150,7 +153,7 @@ function dateRange(start?: string | null, end?: string | null): string {
     return value.slice(0, 7);
   };
   const from = fmt(start);
-  const to = end ? fmt(end) : '至今';
+  const to = end ? fmt(end) : t('profileSections.present');
   if (!from && !end) return '';
   if (!from) return to;
   return `${from} – ${to}`;

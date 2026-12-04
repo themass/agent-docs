@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import { t } from '../i18n/translate';
 
 export type ProfileSource = {
   id: string; file_name: string; parse_status: string; parse_phase?: string | null; parse_error?: string | null;
@@ -90,10 +91,10 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 };
 
 export async function uploadResume(asset: { uri: string; name: string; size?: number | null; mimeType?: string | null }): Promise<Profile> {
-  if (asset.size != null && asset.size > MAX_UPLOAD_BYTES) throw new Error('文件超过 15 MB，请压缩后再上传。');
+  if (asset.size != null && asset.size > MAX_UPLOAD_BYTES) throw new Error(t('errors.resumeTooLarge'));
   const extension = asset.name.split('.').pop()?.toLowerCase() ?? '';
   const mimeType = asset.mimeType || MIME_BY_EXTENSION[extension] || 'application/octet-stream';
-  if (!MIME_BY_EXTENSION[extension]) throw new Error('请上传 PDF、Word、TXT 或 JPG/PNG/WebP 简历文件。');
+  if (!MIME_BY_EXTENSION[extension]) throw new Error(t('errors.resumeType'));
   const form = new FormData();
   const filePart = { uri: asset.uri, name: asset.name, type: mimeType } as unknown as Blob;
   form.append('file', filePart);

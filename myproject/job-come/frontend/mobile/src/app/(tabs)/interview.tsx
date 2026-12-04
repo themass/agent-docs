@@ -5,10 +5,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { createMockSession, getLevelRecommendation, getMockSession, listMockSessions, saveMockAnswer, completeMockSession, type InterviewLevel, type LevelRecommendation, type MockSession, type MockSessionListItem } from '../../api/interviewApi';
 import { clearStoredMockSession, readStoredMockSession, saveStoredMockSession } from '../../storage/mockSessionStore';
 import { useAuth } from '../../auth/AuthProvider';
+import { useI18n, translate } from '../../i18n';
 import { theme } from '../../theme';
 
 export default function InterviewRoute() {
   const { activeProfileId } = useAuth();
+  const { t } = useI18n();
   const [recommendation, setRecommendation] = useState<LevelRecommendation | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<InterviewLevel | null>(null);
   const [sessions, setSessions] = useState<MockSessionListItem[]>([]);
@@ -38,10 +40,10 @@ export default function InterviewRoute() {
             setAnswer('');
           } else await clearStoredMockSession(draft.profileId);
         } catch (cause) {
-          setError(cause instanceof Error ? `恢复上一场面试失败：${cause.message}` : '恢复上一场面试失败。');
+          setError(cause instanceof Error ? translate('interview.restoreFailedWithMessage', { message: cause.message }) : translate('interview.restoreFailed'));
         }
       }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '暂时无法读取面试记录。'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : translate('interview.errorLoad')); }
     finally { setLoading(false); }
   }, [activeProfileId]);
 
@@ -50,27 +52,33 @@ export default function InterviewRoute() {
     return () => clearTimeout(timer);
   }, [refreshHistory]);
 
+  const retryLoad = useCallback(() => {
+    setError(null);
+    setLoading(true);
+    void refreshHistory();
+  }, [refreshHistory]);
+
   const currentQuestion = session?.questions[questionIndex];
 
   async function start() {
-    if (!activeProfileId) { setError('请先建立并启用一份简历档案。'); return; }
+    if (!activeProfileId) { setError(t('interview.noProfile')); return; }
     const level = selectedLevel ?? recommendation?.recommended;
-    if (!level) { setError('请选择一个面试难度后开始。'); return; }
+    if (!level) { setError(t('interview.chooseLevel')); return; }
     setError(null); setBusy(true);
     try {
       const created = await createMockSession(activeProfileId, level);
-      if (!created.questions.length) { setError('暂时没有生成题目，请稍后再试。'); return; }
+      if (!created.questions.length) { setError(t('interview.noQuestions')); return; }
       try { await saveStoredMockSession({ profileId: activeProfileId, sessionId: created.id, questionIndex: 0, lastAnswerSaved: false }); }
-      catch { setError('面试已开始，但设备无法保存恢复进度。'); }
+      catch { setError(t('interview.progressStartNotSaved')); }
       setSession(created); setQuestionIndex(0); setAnswer(''); setSavedLastAnswer(false);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '暂时无法开始面试。'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t('interview.errorStart')); }
     finally { setBusy(false); }
   }
 
   async function startCoach() {
-    if (!activeProfileId) { setError('请先建立并启用一份简历档案。'); return; }
+    if (!activeProfileId) { setError(t('interview.noProfile')); return; }
     const level = selectedLevel ?? recommendation?.recommended;
-    if (!level) { setError('请选择一个面试难度后开始。'); return; }
+    if (!level) { setError(t('interview.chooseLevel')); return; }
     setError(null); setBusy(true);
     try {
       // Same contract the web flywheel uses: the session is created here, and the chat page binds it
@@ -78,7 +86,7 @@ export default function InterviewRoute() {
       // it can see, so the id must travel with the route).
       const created = await createMockSession(activeProfileId, level);
       router.push({ pathname: '/coach-chat', params: { roleId: 'coach-mock', mockSessionId: created.id } });
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '暂时无法开始面试教练对话。'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t('interview.errorStartCoach')); }
     finally { setBusy(false); }
   }
 
@@ -91,50 +99,50 @@ export default function InterviewRoute() {
         const nextIndex = questionIndex + 1;
         if (nextIndex < session.questions.length) {
           try { await saveStoredMockSession({ profileId: session.profile_id, sessionId: session.id, questionIndex: nextIndex, lastAnswerSaved: false }); }
-          catch { setError('回答已保存，但设备无法保存恢复进度。'); }
+          catch { setError(t('interview.answerNotSaved')); }
           setQuestionIndex(nextIndex); setAnswer('');
           return;
         }
         setSavedLastAnswer(true);
         setAnswer('');
         try { await saveStoredMockSession({ profileId: session.profile_id, sessionId: session.id, questionIndex, lastAnswerSaved: true }); }
-        catch { setError('最后一题已保存，但设备无法保存恢复进度。'); }
+        catch { setError(t('interview.lastAnswerNotSaved')); }
       }
       await completeMockSession(session.id);
-      try { await clearStoredMockSession(session.profile_id); } catch { setError('面试已完成，但设备未能清除本地恢复标记。'); }
+      try { await clearStoredMockSession(session.profile_id); } catch { setError(t('interview.completedNotCleared')); }
       setSession(null);
       await refreshHistory();
       router.push({ pathname: '/report/[sessionId]', params: { sessionId: session.id } });
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '保存回答失败，请重试。'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t('interview.errorSaveAnswer')); }
     finally { setBusy(false); }
   }
 
   return <SafeAreaView style={styles.safe} edges={['top']}><KeyboardAvoidingView style={styles.flex} behavior="padding"><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <Text style={styles.kicker}>PRACTICE WITH PURPOSE</Text><Text style={styles.title}>模拟面试</Text><Text style={styles.subtitle}>逐题作答，完成后查看基于整场回答生成的复盘报告。</Text>
-    {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
-    {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.body}>正在准备面试…</Text></View> : null}
-    {!loading && !session && !activeProfileId ? <View style={styles.card}><Text style={styles.cardTitle}>先准备一份简历档案</Text><Text style={styles.body}>模拟面试会结合你的职业档案生成题目。请先上传并启用简历。</Text></View> : null}
+    <Text style={styles.kicker}>{t('interview.kicker')}</Text><Text style={styles.title}>{t('interview.title')}</Text><Text style={styles.subtitle}>{t('interview.subtitle')}</Text>
+    {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable accessibilityRole="button" onPress={retryLoad} style={styles.retryAction}><Text style={styles.retryText}>{t('common.retry')}</Text></Pressable></View> : null}
+    {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.body}>{t('interview.preparing')}</Text></View> : null}
+    {!loading && !session && !activeProfileId ? <View style={styles.card}><Text style={styles.cardTitle}>{t('interview.noProfileTitle')}</Text><Text style={styles.body}>{t('interview.noProfileBody')}</Text></View> : null}
     {!loading && activeProfileId && !session ? <View style={styles.card}>
-      <View style={styles.icon}><Text style={styles.iconText}>✳</Text></View><Text style={styles.cardTitle}>开始一场热身面试</Text><Text style={styles.body}>先练习 5 道题，选择适合自己的追问深度。完成后可以查看优势、改进建议和回答评分。</Text>
+      <View style={styles.icon}><Text style={styles.iconText}>✳</Text></View><Text style={styles.cardTitle}>{t('interview.startTitle')}</Text><Text style={styles.body}>{t('interview.startBody')}</Text>
       {recommendation?.reason ? <Text style={styles.recommendation}>{recommendation.reason}</Text> : null}
-      <Text style={styles.sectionLabel}>面试难度</Text><View style={styles.levels}>{recommendation?.levels.map((item) => {
+      <Text style={styles.sectionLabel}>{t('interview.levelLabel')}</Text><View style={styles.levels}>{recommendation?.levels.map((item) => {
         const selected = (selectedLevel ?? recommendation.recommended) === item.key;
         return <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setSelectedLevel(item.key)} style={[styles.level, selected && styles.levelSelected]}><Text style={[styles.levelTitle, selected && styles.levelTitleSelected]}>{item.label}</Text><Text numberOfLines={2} style={[styles.levelBody, selected && styles.levelTitleSelected]}>{item.requirement}</Text></Pressable>;
       })}</View>
-      <Pressable accessibilityRole="button" disabled={busy || !recommendation} onPress={() => void start()} style={[styles.primaryButton, (busy || !recommendation) && styles.dim]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>开始热身面试</Text>}</Pressable>
-      <Text style={styles.agentNote}>面试官是智能体：题目按你的档案和级别当场生成，也会追问。上面按钮用于练已有题库；完整的逐题面试建议用下面的面试教练。</Text>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void startCoach()} style={[styles.agentButton, busy && styles.dim]}>{busy ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.agentButtonText}>进入面试教练对话</Text>}</Pressable>
+      <Pressable accessibilityRole="button" disabled={busy || !recommendation} onPress={() => void start()} style={[styles.primaryButton, (busy || !recommendation) && styles.dim]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>{t('interview.startWarmup')}</Text>}</Pressable>
+      <Text style={styles.agentNote}>{t('interview.agentNote')}</Text>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void startCoach()} style={[styles.agentButton, busy && styles.dim]}>{busy ? <ActivityIndicator color={theme.colors.primary} /> : <Text style={styles.agentButtonText}>{t('interview.agentButton')}</Text>}</Pressable>
     </View> : null}
     {session && currentQuestion ? <View style={styles.sessionCard}>
-      <View style={styles.progressRow}><Text style={styles.progressLabel}>第 {questionIndex + 1} / {session.questions.length} 题</Text><Text style={styles.progressTag}>轻松练习</Text></View>
+      <View style={styles.progressRow}><Text style={styles.progressLabel}>{t('interview.progress', { current: questionIndex + 1, total: session.questions.length })}</Text><Text style={styles.progressTag}>{t('interview.practiceTag')}</Text></View>
       <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${((questionIndex + 1) / session.questions.length) * 100}%` }]} /></View>
       <Text style={styles.question}>{currentQuestion.stem}</Text>
-      <Text style={styles.prompt}>可以结合具体经历作答。回答会用于本场报告评分。</Text>
-      <TextInput accessibilityLabel="面试回答" editable={!savedLastAnswer} multiline textAlignVertical="top" value={answer} onChangeText={setAnswer} placeholder="写下你的回答…" placeholderTextColor="#98A2B3" style={[styles.answerInput, savedLastAnswer && styles.answerSaved]} />
-      <Pressable accessibilityRole="button" disabled={busy || (!savedLastAnswer && !answer.trim())} onPress={() => void submitAnswer()} style={[styles.primaryButton, (busy || (!savedLastAnswer && !answer.trim())) && styles.dim]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>{savedLastAnswer ? '重试生成报告' : questionIndex + 1 === session.questions.length ? '提交并生成报告' : '保存回答，继续'}</Text>}</Pressable>
+      <Text style={styles.prompt}>{t('interview.prompt')}</Text>
+      <TextInput accessibilityLabel={t('interview.answerA11y')} editable={!savedLastAnswer} multiline textAlignVertical="top" value={answer} onChangeText={setAnswer} placeholder={t('interview.answerPlaceholder')} placeholderTextColor="#98A2B3" style={[styles.answerInput, savedLastAnswer && styles.answerSaved]} />
+      <Pressable accessibilityRole="button" disabled={busy || (!savedLastAnswer && !answer.trim())} onPress={() => void submitAnswer()} style={[styles.primaryButton, (busy || (!savedLastAnswer && !answer.trim())) && styles.dim]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>{savedLastAnswer ? t('interview.retryReport') : questionIndex + 1 === session.questions.length ? t('interview.submitReport') : t('interview.saveAndNext')}</Text>}</Pressable>
     </View> : null}
-    {!loading && !session && sessions.length ? <View style={styles.history}><View style={styles.historyHeader}><Text style={styles.sectionTitle}>最近练习</Text><Text style={styles.historyHint}>查看完成的面试报告</Text></View>{sessions.slice(0, 8).map((item) => <Pressable key={item.id} disabled={!item.has_report} onPress={() => router.push({ pathname: '/report/[sessionId]', params: { sessionId: item.id } })} style={styles.historyRow}><View style={styles.historyCopy}><Text style={styles.historyTitle}>{item.completed_at ? '已完成的练习' : '面试记录'}</Text><Text style={styles.historyMeta}>{item.started_at.slice(0, 10)} · {item.question_count} 道题</Text></View><Text style={[styles.historyAction, !item.has_report && styles.disabledText]}>{item.has_report ? '查看 ›' : '生成中'}</Text></Pressable>)}</View> : null}
-    <Text style={styles.note}>英语面试会使用独立的英文评分标准，通过质量校准后再开放。</Text>
+    {!loading && !session && sessions.length ? <View style={styles.history}><View style={styles.historyHeader}><Text style={styles.sectionTitle}>{t('interview.recentTitle')}</Text><Text style={styles.historyHint}>{t('interview.recentHint')}</Text></View>{sessions.slice(0, 8).map((item) => <Pressable key={item.id} disabled={!item.has_report} onPress={() => router.push({ pathname: '/report/[sessionId]', params: { sessionId: item.id } })} style={styles.historyRow}><View style={styles.historyCopy}><Text style={styles.historyTitle}>{item.completed_at ? t('interview.completedPractice') : t('interview.interviewRecord')}</Text><Text style={styles.historyMeta}>{t('interview.meta', { date: item.started_at.slice(0, 10), count: item.question_count })}</Text></View><Text style={[styles.historyAction, !item.has_report && styles.disabledText]}>{item.has_report ? t('interview.view') : t('interview.generating')}</Text></Pressable>)}</View> : null}
+    <Text style={styles.note}>{t('interview.note')}</Text>
   </ScrollView></KeyboardAvoidingView></SafeAreaView>;
 }
 
@@ -146,5 +154,5 @@ const styles = StyleSheet.create({
   agentNote: { color: theme.colors.muted, fontSize: 11, lineHeight: 17, marginTop: 14 },
   agentButton: { minHeight: 47, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.colors.primary, borderRadius: 13, marginTop: 12 },
   agentButtonText: { color: theme.colors.primary, fontSize: 13, fontWeight: '700' },
-  history: { marginTop: 24 }, historyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9 }, sectionTitle: { color: theme.colors.ink, fontSize: 16, fontWeight: '700' }, historyHint: { color: theme.colors.muted, fontSize: 10 }, historyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 13, paddingHorizontal: 14, paddingVertical: 13, marginBottom: 8 }, historyCopy: { flex: 1 }, historyTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '600' }, historyMeta: { color: theme.colors.muted, fontSize: 10, marginTop: 5 }, historyAction: { color: theme.colors.primary, fontSize: 11, fontWeight: '700' }, disabledText: { color: theme.colors.muted }, note: { color: theme.colors.muted, fontSize: 11, lineHeight: 17, marginTop: 16 }, loading: { alignItems: 'center', gap: 10, paddingVertical: 40 }, errorBox: { backgroundColor: '#FEF3F2', borderRadius: 12, padding: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+  history: { marginTop: 24 }, historyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9 }, sectionTitle: { color: theme.colors.ink, fontSize: 16, fontWeight: '700' }, historyHint: { color: theme.colors.muted, fontSize: 10 }, historyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 13, paddingHorizontal: 14, paddingVertical: 13, marginBottom: 8 }, historyCopy: { flex: 1 }, historyTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '600' }, historyMeta: { color: theme.colors.muted, fontSize: 10, marginTop: 5 }, historyAction: { color: theme.colors.primary, fontSize: 11, fontWeight: '700' }, disabledText: { color: theme.colors.muted }, note: { color: theme.colors.muted, fontSize: 11, lineHeight: 17, marginTop: 16 }, loading: { alignItems: 'center', gap: 10, paddingVertical: 40 }, errorBox: { backgroundColor: '#FEF3F2', borderRadius: 12, padding: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 }, retryAction: { alignSelf: 'flex-start', marginTop: 8, paddingVertical: 2 }, retryText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' },
 });

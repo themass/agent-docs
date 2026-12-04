@@ -4,6 +4,7 @@ import Animated, { Easing, FadeIn, FadeInDown, FadeOut, interpolate, useAnimated
 import { Redirect } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useAuth } from '../auth/AuthProvider';
+import { useI18n } from '../i18n';
 import { theme } from '../theme';
 
 // Hold the native splash only until this screen has drawn its first frame. Holding it until
@@ -17,6 +18,7 @@ const EXIT_MS = 320;
 
 export default function IndexRoute() {
   const { status } = useAuth();
+  const { t } = useI18n();
   const [drawn, setDrawn] = useState(false);
   const [minElapsed, setMinElapsed] = useState(false);
   const [go, setGo] = useState(false);
@@ -50,9 +52,9 @@ export default function IndexRoute() {
         <Animated.View entering={ZoomIn.duration(560).springify().damping(12)} style={styles.disc}>
           <Text style={styles.discText}>JC</Text>
         </Animated.View>
-        <Animated.Text entering={FadeInDown.delay(460).duration(560)} style={styles.title}>把下一份工作，{ '\n' }准备得更好。</Animated.Text>
-        <Animated.Text entering={FadeInDown.delay(880).duration(560)} style={styles.subtitle}>简历档案 · 申请进度 · 面试练习</Animated.Text>
-        <Animated.Text entering={FadeIn.delay(1240).duration(620)} style={styles.eyebrow}>JOBCOME · YOUR NEXT CHAPTER</Animated.Text>
+        <Animated.Text entering={FadeInDown.delay(460).duration(560)} style={styles.title}>{t('splash.title')}</Animated.Text>
+        <Animated.Text entering={FadeInDown.delay(880).duration(560)} style={styles.subtitle}>{t('splash.subtitle')}</Animated.Text>
+        <Animated.Text entering={FadeIn.delay(1240).duration(620)} style={styles.eyebrow}>{t('splash.eyebrow')}</Animated.Text>
         <ProgressBar />
         {go && status !== 'loading' ? <Redirect href={status === 'signedIn' ? '/(tabs)' : '/login'} /> : null}
       </Animated.View>

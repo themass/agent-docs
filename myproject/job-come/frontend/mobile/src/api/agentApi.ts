@@ -1,5 +1,6 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { readCookieHeader, updateCookiesFromResponse } from '../auth/cookieStore';
+import { t } from '../i18n/translate';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/$/, '');
 
@@ -76,7 +77,7 @@ export function cancelAgentRun(sessionId: string): Promise<{ cancelled: boolean 
 }
 
 async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (!API_BASE) throw new Error('请设置 EXPO_PUBLIC_API_BASE_URL。');
+  if (!API_BASE) throw new Error(t('errors.apiBaseShort'));
   const headers = new Headers(init.headers);
   const cookie = await readCookieHeader();
   if (cookie) headers.set('Cookie', cookie);
@@ -84,7 +85,7 @@ async function apiJson<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers });
   await updateCookiesFromResponse(response.headers);
   if (!response.ok) {
-    let message = `请求失败（${response.status}）。`;
+    let message = t('errors.requestFailed', { status: response.status });
     try {
       const body = await response.json() as { message?: string; detail?: string };
       message = body.message ?? body.detail ?? message;
@@ -105,7 +106,7 @@ export async function streamAgentMessage(
   onEvent: (event: AgentStreamEvent) => void,
   options?: { signal?: AbortSignal },
 ): Promise<void> {
-  if (!API_BASE) throw new Error('请设置 EXPO_PUBLIC_API_BASE_URL。');
+  if (!API_BASE) throw new Error(t('errors.apiBaseShort'));
   const headers = new Headers({ 'Content-Type': 'application/json', Accept: 'text/event-stream' });
   const cookie = await readCookieHeader();
   if (cookie) headers.set('Cookie', cookie);
@@ -125,7 +126,7 @@ export async function streamAgentMessage(
   await updateCookiesFromResponse(response.headers as unknown as Headers);
 
   if (!response.ok) {
-    let message = `请求失败（${response.status}）。`;
+    let message = t('errors.requestFailed', { status: response.status });
     try {
       const payload = await response.json() as { message?: string; detail?: string };
       message = payload.message ?? payload.detail ?? message;
@@ -133,7 +134,7 @@ export async function streamAgentMessage(
     throw new Error(message);
   }
   const stream = response.body;
-  if (!stream) throw new Error('服务未返回数据流。');
+  if (!stream) throw new Error(t('errors.streamMissing'));
 
   const reader = stream.getReader();
   const decoder = new TextDecoder();

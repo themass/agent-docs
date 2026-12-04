@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button, Text as PaperText } from 'react-native-paper';
 import WebView from 'react-native-webview';
 import { getResumeVersionHtml } from '../../api/resumeApi';
+import { useI18n } from '../../i18n';
 import { theme } from '../../theme';
 
 /**
@@ -15,39 +16,43 @@ import { theme } from '../../theme';
  */
 export default function ResumePreviewRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [error, setError] = useState<string | null>(null);
+  const { t } = useI18n();
 
   return <>
-    <Stack.Screen options={{ headerShown: true, title: '版本预览', headerBackTitle: '版本列表', headerLeft: () => (
+    <Stack.Screen options={{ headerShown: true, title: t('preview.headerTitle'), headerBackTitle: t('preview.headerBackTitle'), headerLeft: () => (
       <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
         <Ionicons name="chevron-back" size={22} color={theme.colors.ink} />
       </Pressable>
     )}} />
     <View style={styles.body}>
-      {id ? <VersionPreview key={id} id={id} onFailed={(message) => setError(message)} /> : null}
-      {!id ? <View style={styles.center}><PaperText style={styles.error}>缺少版本号。</PaperText><Button mode="text" onPress={() => router.back()}>返回版本列表</Button></View> : null}
-      {error ? <View style={styles.center}><PaperText style={styles.error}>{error}</PaperText><Button mode="text" onPress={() => router.back()}>返回版本列表</Button></View> : null}
+      {id ? <VersionPreview key={id} id={id} /> : <View style={styles.center}><PaperText style={styles.error}>{t('preview.missingId')}</PaperText><Button mode="text" onPress={() => router.back()}>{t('preview.backToList')}</Button></View>}
     </View>
   </>;
 }
 
 /** Fetches the server-rendered HTML with the session cookie and renders it in a script-free
  * WebView. Remounted per version by the parent's `key`, so a changed selection always starts
- * from a fresh fetch. */
-function VersionPreview({ id, onFailed }: { id: string; onFailed: (message: string) => void }) {
+ * from a fresh fetch; a failed fetch is retried in place without leaving the page. */
+function VersionPreview({ id }: { id: string }) {
+  const { t } = useI18n();
   const [html, setHtml] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let mounted = true;
     getResumeVersionHtml(id).then((value) => { if (mounted) setHtml(value); })
-      .catch((cause: unknown) => { if (mounted) onFailed(cause instanceof Error ? cause.message : '暂时无法读取这一版的内容。'); });
+      .catch((cause: unknown) => { if (mounted) setError(cause instanceof Error ? cause.message : t('preview.errorLoad')); });
     return () => { mounted = false; };
     // onFailed fires once per failed fetch; identity churn is not a fetch trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, attempt]);
 
+  if (error) {
+    return <View style={styles.center}><PaperText style={styles.error}>{error}</PaperText><Button mode="text" onPress={() => { setHtml(null); setError(null); setAttempt((value) => value + 1); }}>{t('common.retry')}</Button></View>;
+  }
   if (!html) {
-    return <View style={styles.center}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在渲染这一版…</Text></View>;
+    return <View style={styles.center}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>{t('preview.rendering')}</Text></View>;
   }
   return <WebView source={{ html }} javaScriptEnabled={false} originWhitelist={['*']} style={styles.webView} startSizingFromViewportSize />;
 }

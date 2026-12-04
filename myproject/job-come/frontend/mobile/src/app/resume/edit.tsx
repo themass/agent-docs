@@ -13,6 +13,7 @@ import {
   ContactFields, EducationEditor, ExperienceEditor, ProjectEditor, SkillEditor, SummaryField,
 } from '../../components/ProfileEditorSections';
 import { useAuth } from '../../auth/AuthProvider';
+import { useI18n, translate } from '../../i18n';
 import { theme } from '../../theme';
 
 /**
@@ -26,6 +27,7 @@ import { theme } from '../../theme';
 export default function ResumeEditRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { activeProfileId } = useAuth();
+  const { t } = useI18n();
   const profileId = id ?? activeProfileId ?? '';
 
   const [draft, setDraft] = useState<ProfileDraft | null>(null);
@@ -43,7 +45,7 @@ export default function ResumeEditRoute() {
       const detail = await getProfile(profileId);
       setLoadError(null);
       setDraft((current) => current ? receiveProfile(current, detail) : createProfileDraft(detail));
-    } catch (cause) { setLoadError(cause instanceof Error ? cause.message : '暂时无法读取档案。'); }
+    } catch (cause) { setLoadError(cause instanceof Error ? cause.message : translate('edit.errorLoad')); }
     finally { setLoading(false); }
   }, [profileId]);
 
@@ -84,7 +86,7 @@ export default function ResumeEditRoute() {
         }
         setConflictProfile(latest ?? draft.conflict);
       } else {
-        setSaveError(cause instanceof Error ? cause.message : '保存失败，请重试。');
+        setSaveError(cause instanceof Error ? cause.message : t('edit.saveError'));
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       }
     } finally { setBusy(false); }
@@ -101,10 +103,10 @@ export default function ResumeEditRoute() {
   // Typed-then-abandoned is the loss the web app guards against; the phone equivalent is the
   // back gesture, not a beforeunload.
   usePreventRemove(dirty && !busy, ({ repeat }) => {
-    Alert.alert('放弃未保存的修改？', '你改的内容还没有保存到档案。', [
-      { text: '继续编辑', style: 'cancel' },
+    Alert.alert(t('edit.discardTitle'), t('edit.discardBody'), [
+      { text: t('edit.keepEditing'), style: 'cancel' },
       {
-        text: '放弃修改', style: 'destructive',
+        text: t('edit.discard'), style: 'destructive',
         onPress: () => {
           if (!draft) return;
           setDraft((current) => current ? createProfileDraft(current.conflict ?? current.base) : current);
@@ -115,13 +117,13 @@ export default function ResumeEditRoute() {
   });
 
   return <>
-    <Stack.Screen options={{ headerShown: true, title: '修改档案', headerBackTitle: '返回' }} />
+    <Stack.Screen options={{ headerShown: true, title: t('edit.headerTitle'), headerBackTitle: t('common.back') }} />
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {loading ? <View style={styles.loading}><Text style={styles.muted}>正在读取档案…</Text></View> : null}
-        {!loading && loadError ? <View style={styles.notice}><Text style={styles.noticeText}>{loadError}</Text><Button mode="text" onPress={() => { setLoading(true); void load(); }}>重试</Button></View> : null}
+        {loading ? <View style={styles.loading}><Text style={styles.muted}>{t('edit.reading')}</Text></View> : null}
+        {!loading && loadError ? <View style={styles.notice}><Text style={styles.noticeText}>{loadError}</Text><Button mode="text" onPress={() => { setLoading(true); void load(); }}>{t('common.retry')}</Button></View> : null}
         {!loading && draft ? <>
-          <Text style={styles.hint}>改动保存后立即生效，优化和导出使用最新内容。空白行保存时会自动去掉。</Text>
+          <Text style={styles.hint}>{t('edit.hint')}</Text>
           <ContactFields payload={draft.payload} patch={patchPayload} />
           <SummaryField payload={draft.payload} patch={patchPayload} />
           <ExperienceEditor
@@ -171,22 +173,22 @@ export default function ResumeEditRoute() {
             loading={busy}
             onPress={() => void save(draft!.base.version)}
           >
-            {busy ? '正在保存…' : '保存修改'}
+            {busy ? t('edit.saving') : t('edit.save')}
           </Button>
-          <View style={styles.tipRow}><Text style={styles.tip}>想让描述更有力？用「优化并下载」生成拔高稿，或在简历教练对话里让 AI 帮你改。</Text></View>
+          <View style={styles.tipRow}><Text style={styles.tip}>{t('edit.tip')}</Text></View>
         </> : null}
       </ScrollView>
       <Portal>
         <Dialog visible={conflictProfile !== null} onDismiss={() => setConflictProfile(null)}>
-          <Dialog.Title>档案已在他处更新</Dialog.Title>
+          <Dialog.Title>{t('edit.conflictTitle')}</Dialog.Title>
           <Dialog.Content>
             <PaperText style={styles.conflictText}>
-              这份档案在你编辑期间被更新过（可能是网页端、简历教练或另一台设备）。你的修改仍保留在这里，还没有发送。
+              {t('edit.conflictBody')}
             </PaperText>
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={() => setConflictProfile(null)}>先继续编辑</Button>
-            <Button onPress={() => adoptLatest()}>载入最新并放弃我的修改</Button>
+            <Button onPress={() => setConflictProfile(null)}>{t('edit.conflictDismiss')}</Button>
+            <Button onPress={() => adoptLatest()}>{t('edit.conflictAdopt')}</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>

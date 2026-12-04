@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SegmentedButtons } from 'react-native-paper';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '../../api/client';
@@ -14,6 +15,8 @@ import { ProfileDetailSections } from '../../components/ProfileSections';
 import { getSelectedVersionId, setSelectedVersionId, subscribeVersionSelection } from '../../profile/versionSelection';
 import { useAuth } from '../../auth/AuthProvider';
 import { rememberProfileName } from '../../auth/sessionCache';
+import { useI18n, translate } from '../../i18n';
+import type { Locale } from '../../i18n/types';
 import { theme } from '../../theme';
 
 const ACCEPTED_TYPES = [
@@ -24,6 +27,7 @@ const POLL_INTERVAL_MS = 5000;
 
 export default function ProfileRoute() {
   const { activeProfileId, setActiveProfileId } = useAuth();
+  const { t, locale, setLocale } = useI18n();
   const [profiles, setProfiles] = useState<ProfileListItem[]>([]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,6 +48,14 @@ export default function ProfileRoute() {
     setProfile(await getProfile(id));
   }, [activeProfileId, setActiveProfileId]);
 
+  const retryLoad = useCallback(async () => {
+    setError(null);
+    setLoading(true);
+    try { await refreshProfiles(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : t('profile.errorRead')); }
+    finally { setLoading(false); }
+  }, [refreshProfiles, t]);
+
   useEffect(() => {
     let mounted = true;
     listProfiles().then(async (result) => {
@@ -62,11 +74,11 @@ export default function ProfileRoute() {
           const detail = await getProfile(id);
           if (mounted) setProfile(detail);
         } catch (cause) {
-          if (mounted) setError(cause instanceof Error ? cause.message : '暂时无法读取档案。');
+          if (mounted) setError(cause instanceof Error ? cause.message : translate('profile.errorRead'));
         }
       }
     }).catch((cause: unknown) => {
-      if (mounted) setError(cause instanceof Error ? cause.message : '暂时无法读取档案。');
+      if (mounted) setError(cause instanceof Error ? cause.message : translate('profile.errorRead'));
     }).finally(() => { if (mounted) setLoading(false); });
     return () => { mounted = false; };
   }, [activeProfileId, setActiveProfileId]);
@@ -77,7 +89,7 @@ export default function ProfileRoute() {
     let cancelled = false;
     const timer = setTimeout(() => {
       getProfile(profile.id).then((next) => { if (!cancelled) setProfile(next); })
-        .catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : '读取解析状态失败。'); });
+        .catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : translate('profile.errorParseStatus')); });
     }, POLL_INTERVAL_MS);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [profile]);
@@ -95,7 +107,7 @@ export default function ProfileRoute() {
       await refreshProfiles();
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : cause instanceof Error ? cause.message : '上传失败，请重试。');
+      setError(cause instanceof ApiError ? cause.message : cause instanceof Error ? cause.message : t('profile.errorUpload'));
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally { setBusy(false); }
   }
@@ -103,25 +115,25 @@ export default function ProfileRoute() {
   const source = profile?.sources?.[0];
   const parseState = source?.parse_status?.toLowerCase();
   return <SafeAreaView style={styles.safe} edges={['top']}><ScrollView contentContainerStyle={styles.content}>
-    <Text style={styles.kicker}>YOUR PROFILE</Text><Text style={styles.title}>简历档案</Text><Text style={styles.subtitle}>整理职业经历，让每次求职都有清晰起点。</Text>
-    {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
-    {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在读取档案…</Text></View> : null}
-    {!loading && !profile && profiles.length === 0 ? <View style={styles.empty}><View style={styles.fileIcon}><Text style={styles.fileIconText}>＋</Text></View><Text style={styles.cardTitle}>先从一份简历开始</Text><Text style={styles.cardBody}>支持 PDF、Word、TXT、JPG、PNG 或 WebP，单个文件最大 15 MB。上传后会自动整理为档案草稿。</Text><Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={[styles.primaryButton, busy && styles.dim]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>从手机选择简历</Text>}</Pressable></View> : null}
-    {!loading && !profile && profiles.length > 0 ? <View style={styles.profileCard}><View style={styles.progress}><ActivityIndicator color={theme.colors.primary} /><View style={styles.progressCopy}><Text style={styles.progressTitle}>正在读取档案详情</Text><Text style={styles.muted}>网络较慢时，下面列表可以先用。</Text></View></View></View> : null}
+    <Text style={styles.kicker}>{t('profile.kicker')}</Text><Text style={styles.title}>{t('profile.title')}</Text><Text style={styles.subtitle}>{t('profile.subtitle')}</Text>
+    {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable accessibilityRole="button" onPress={() => void retryLoad()} style={styles.loadRetryAction}><Text style={styles.loadRetryText}>{t('common.retry')}</Text></Pressable></View> : null}
+    {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>{t('profile.reading')}</Text></View> : null}
+    {!loading && !profile && profiles.length === 0 ? <View style={styles.empty}><View style={styles.fileIcon}><Text style={styles.fileIconText}>＋</Text></View><Text style={styles.cardTitle}>{t('profile.emptyTitle')}</Text><Text style={styles.cardBody}>{t('profile.emptyBody')}</Text><Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={[styles.primaryButton, busy && styles.dim]}>{busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryButtonText}>{t('profile.chooseResume')}</Text>}</Pressable></View> : null}
+    {!loading && !profile && profiles.length > 0 ? <View style={styles.profileCard}><View style={styles.progress}><ActivityIndicator color={theme.colors.primary} /><View style={styles.progressCopy}><Text style={styles.progressTitle}>{t('profile.readingDetailTitle')}</Text><Text style={styles.muted}>{t('profile.readingDetailNote')}</Text></View></View></View> : null}
     {profile ? <>
-      <View style={styles.profileCard}><View style={styles.profileTop}><View style={styles.profileAvatar}><Text style={styles.profileAvatarText}>{(profile.payload.contact.name || 'J').slice(0, 1)}</Text></View><View style={styles.profileHeadline}><Text style={styles.cardTitle}>{profile.payload.contact.name || '待完善的职业档案'}</Text><Text style={styles.profileEmail}>{profile.payload.contact.email || '简历档案 · 草稿'}</Text></View><View style={styles.statusPill}><Text style={styles.statusText}>{parseState === 'done' ? '已整理' : parseState === 'failed' ? '需重试' : '处理中'}</Text></View></View>
+      <View style={styles.profileCard}><View style={styles.profileTop}><View style={styles.profileAvatar}><Text style={styles.profileAvatarText}>{(profile.payload.contact.name || 'J').slice(0, 1)}</Text></View><View style={styles.profileHeadline}><Text style={styles.cardTitle}>{profile.payload.contact.name || t('profile.nameFallback')}</Text><Text style={styles.profileEmail}>{profile.payload.contact.email || t('profile.emailFallback')}</Text></View><View style={styles.statusPill}><Text style={styles.statusText}>{parseState === 'done' ? t('profile.statusDone') : parseState === 'failed' ? t('profile.statusRetry') : t('profile.statusProcessing')}</Text></View></View>
         {profile.payload.summary ? <Text style={styles.summary}>{profile.payload.summary}</Text> : null}
-        <View style={styles.metrics}><Metric value={String(profile.payload.experiences?.length ?? 0)} label="工作经历" /><Metric value={String(profile.payload.education?.length ?? 0)} label="教育经历" /><Metric value={String(profile.payload.skills?.length ?? 0)} label="技能" /></View>
-        {parseState && !['done', 'failed'].includes(parseState) ? <View style={styles.progress}><ParseRing /><View style={styles.progressCopy}><Text style={styles.progressTitle}>正在整理你的简历</Text><Text style={styles.muted}>完成后会自动显示解析结果，请稍候。</Text></View></View> : null}
-        {parseState === 'failed' ? <View style={styles.failed}><Text style={styles.failedTitle}>这份简历暂时没能解析</Text><Text style={styles.failedText}>{source?.parse_error || '原文件已保留，可以重新上传再试一次。'}</Text><Pressable accessibilityRole="button" onPress={() => void chooseResume()} style={styles.retry}><Text style={styles.retryText}>重新上传</Text></Pressable></View> : null}
-        {source?.file_name ? <View style={styles.source}><Text style={styles.sourceLabel}>最近上传</Text><Text numberOfLines={1} style={styles.sourceName}>{source.file_name}</Text></View> : null}
+        <View style={styles.metrics}><Metric value={String(profile.payload.experiences?.length ?? 0)} label={t('profile.metricExperience')} /><Metric value={String(profile.payload.education?.length ?? 0)} label={t('profile.metricEducation')} /><Metric value={String(profile.payload.skills?.length ?? 0)} label={t('profile.metricSkills')} /></View>
+        {parseState && !['done', 'failed'].includes(parseState) ? <View style={styles.progress}><ParseRing /><View style={styles.progressCopy}><Text style={styles.progressTitle}>{t('profile.parsingTitle')}</Text><Text style={styles.muted}>{t('profile.parsingNote')}</Text></View></View> : null}
+        {parseState === 'failed' ? <View style={styles.failed}><Text style={styles.failedTitle}>{t('profile.failedTitle')}</Text><Text style={styles.failedText}>{source?.parse_error || t('profile.failedFallback')}</Text><Pressable accessibilityRole="button" onPress={() => void chooseResume()} style={styles.retry}><Text style={styles.retryText}>{t('profile.reupload')}</Text></Pressable></View> : null}
+        {source?.file_name ? <View style={styles.source}><Text style={styles.sourceLabel}>{t('profile.lastUploaded')}</Text><Text numberOfLines={1} style={styles.sourceName}>{source.file_name}</Text></View> : null}
       </View>
-      <Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{busy ? '正在上传…' : '上传另一份简历'}</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => void chooseResume()} disabled={busy} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{busy ? t('profile.uploading') : t('profile.uploadAnother')}</Text></Pressable>
       <View style={styles.actions}>
-        <ActionTile icon="create-outline" label="修改档案" note="联系方式·经历·技能" onPress={() => router.push({ pathname: '/resume/edit', params: { id: profile.id } })} />
-        <ActionTile icon="sparkles-outline" label="优化并下载" note="拔高稿 · PDF / Word" onPress={() => router.push({ pathname: '/resume/elevate', params: { id: profile.id } })} />
-        <ActionTile icon="layers-outline" label="简历版本" note="查看·预览·删除各版" onPress={() => router.push('/resume/versions')} />
-        <ActionTile icon="chatbubbles-outline" label="简历教练" note="对话式补充与改写" onPress={() => router.push({ pathname: '/coach-chat', params: { roleId: 'resume-coach', profileId: profile.id } })} />
+        <ActionTile icon="create-outline" label={t('profile.actionEdit')} note={t('profile.actionEditNote')} onPress={() => router.push({ pathname: '/resume/edit', params: { id: profile.id } })} />
+        <ActionTile icon="sparkles-outline" label={t('profile.actionElevate')} note={t('profile.actionElevateNote')} onPress={() => router.push({ pathname: '/resume/elevate', params: { id: profile.id } })} />
+        <ActionTile icon="layers-outline" label={t('profile.actionVersions')} note={t('profile.actionVersionsNote')} onPress={() => router.push('/resume/versions')} />
+        <ActionTile icon="chatbubbles-outline" label={t('profile.actionCoach')} note={t('profile.actionCoachNote')} onPress={() => router.push({ pathname: '/coach-chat', params: { roleId: 'resume-coach', profileId: profile.id } })} />
       </View>
       {/* When a version is selected, its rendered resume replaces the profile sections: the
           version IS the resume being shown. The close button clears the selection back to the
@@ -130,10 +142,10 @@ export default function ProfileRoute() {
         <View style={styles.versionBlock}>
           <View style={styles.versionBanner}>
             <View style={styles.versionBannerCopy}>
-              <Text style={styles.versionBannerTitle}>正在查看：优化稿版本</Text>
-              <Text style={styles.versionBannerNote}>点按切回档案原文；在「简历版本」页可换版本或查看文件。</Text>
+              <Text style={styles.versionBannerTitle}>{t('profile.versionBannerTitle')}</Text>
+              <Text style={styles.versionBannerNote}>{t('profile.versionBannerNote')}</Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="切回档案原文" onPress={() => { setVersionId(null); setSelectedVersionId(null); }} hitSlop={8} style={styles.versionBannerButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('profile.versionBannerBackA11y')} onPress={() => { setVersionId(null); setSelectedVersionId(null); }} hitSlop={8} style={styles.versionBannerButton}>
               <Ionicons name="close" size={18} color={theme.colors.primary} />
             </Pressable>
           </View>
@@ -145,31 +157,51 @@ export default function ProfileRoute() {
       {profiles.length > 1 ? (
         <Pressable accessibilityRole="button" onPress={() => router.push('/profile/list')} style={({ pressed }) => [styles.listEntry, pressed && styles.listEntryPressed]}>
           <View style={styles.listEntryCopy}>
-            <Text style={styles.listEntryTitle}>其他 {profiles.length - 1} 份档案</Text>
-            <Text style={styles.listEntryNote}>查看并切换使用的档案</Text>
+            <Text style={styles.listEntryTitle}>{t('profile.otherProfiles', { count: profiles.length - 1 })}</Text>
+            <Text style={styles.listEntryNote}>{t('profile.otherProfilesNote')}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
         </Pressable>
       ) : null}
     </> : null}
+    <Pressable accessibilityRole="button" onPress={() => router.push('/settings')} style={({ pressed }) => [styles.settingsEntry, pressed && styles.settingsEntryPressed]}>
+      <View style={styles.settingsEntryIcon}><Ionicons name="settings-outline" size={19} color={theme.colors.primary} /></View>
+      <View style={styles.settingsEntryCopy}>
+        <Text style={styles.settingsEntryTitle}>{t('settings.entryTitle')}</Text>
+        <Text style={styles.settingsEntryNote}>{t('settings.entryNote')}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={theme.colors.muted} />
+    </Pressable>
+    <View style={styles.languageCard}>
+      <Text style={styles.languageTitle}>{t('settings.language')}</Text>
+      <SegmentedButtons
+        value={locale}
+        onValueChange={(value) => setLocale(value as Locale)}
+        buttons={[
+          { value: 'zh', label: t('settings.languageChinese') },
+          { value: 'en', label: t('settings.languageEnglish') },
+        ]}
+      />
+    </View>
   </ScrollView></SafeAreaView>;
 }/** Fetches one version's server-rendered HTML with the session cookie and hands it to a
  * WebView. The parent remounts it per selection (`key={versionId}`), so the fresh fetch always
  * starts from an empty state and the effect never has to reset anything. */
 function VersionContentView({ versionId, onFailed }: { versionId: string; onFailed: (message: string) => void }) {
+  const { t } = useI18n();
   const [html, setHtml] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
     getResumeVersionHtml(versionId).then((value) => { if (mounted) setHtml(value); })
-      .catch((cause: unknown) => { if (mounted) onFailed(cause instanceof Error ? cause.message : '暂时无法读取这个版本。'); });
+      .catch((cause: unknown) => { if (mounted) onFailed(cause instanceof Error ? cause.message : t('profile.versionLoadError')); });
     return () => { mounted = false; };
     // onFailed only fires once per failed fetch; the identity churn is not a fetch trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [versionId]);
 
   if (!html) {
-    return <View style={styles.versionLoading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在渲染这一版…</Text></View>;
+    return <View style={styles.versionLoading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>{t('profile.versionRendering')}</Text></View>;
   }
   return <View style={styles.versionFrame}>
     <WebView source={{ html }} javaScriptEnabled={false} originWhitelist={['*']} style={styles.versionWeb} startSizingFromViewportSize />
@@ -222,5 +254,14 @@ const styles = StyleSheet.create({
   versionFrame: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, overflow: 'hidden', height: 460 },
   versionWeb: { width: '100%', height: '100%' },
   versionLoading: { alignItems: 'center', gap: 10, paddingVertical: 40, backgroundColor: theme.colors.surface, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.border },
+  languageCard: { marginTop: 18, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, padding: 14 },
+  languageTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '700', marginBottom: 8 },
+  settingsEntry: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, marginTop: 18 },
+  settingsEntryPressed: { opacity: 0.7, borderColor: theme.colors.primary },
+  settingsEntryIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: theme.colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  settingsEntryCopy: { flex: 1 },
+  settingsEntryTitle: { color: theme.colors.ink, fontSize: 13, fontWeight: '700' },
+  settingsEntryNote: { color: theme.colors.muted, fontSize: 11, marginTop: 3 },
   loading: { alignItems: 'center', gap: 11, paddingVertical: 55 }, errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 }, errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+  loadRetryAction: { alignSelf: 'flex-start', marginTop: 8, paddingVertical: 2 }, loadRetryText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' },
 });

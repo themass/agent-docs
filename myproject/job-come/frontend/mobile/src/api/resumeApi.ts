@@ -1,5 +1,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 import { readCookieHeader, updateCookiesFromResponse } from '../auth/cookieStore';
+import type { MessageKey } from '../i18n/types';
+import { t } from '../i18n/translate';
 import { apiRequest, apiRequestText } from './client';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/$/, '');
@@ -80,14 +82,15 @@ export function getElevatePreview(
   );
 }
 
-/** The five real stages the server reports; only its events advance them. */
+/** The five real stages the server reports; only its events advance them.
+ * Labels are message keys so the progress list follows the UI language. */
 export const PREVIEW_STAGES = [
-  { id: 'read', label: '读取最新档案与写作选项' },
-  { id: 'generate', label: '生成内容并保留已确认文字' },
-  { id: 'save', label: '保存预览稿' },
-  { id: 'render', label: '渲染预览' },
-  { id: 'audit', label: '检查内容覆盖与篇幅' },
-] as const;
+  { id: 'read', labelKey: 'elevate.previewStages.read' },
+  { id: 'generate', labelKey: 'elevate.previewStages.generate' },
+  { id: 'save', labelKey: 'elevate.previewStages.save' },
+  { id: 'render', labelKey: 'elevate.previewStages.render' },
+  { id: 'audit', labelKey: 'elevate.previewStages.audit' },
+] as const satisfies readonly { id: string; labelKey: MessageKey }[];
 export type PreviewStage = (typeof PREVIEW_STAGES)[number]['id'];
 export type PreviewProgress = Partial<Record<PreviewStage, 'running' | 'done'>>;
 
@@ -109,16 +112,16 @@ async function streamOperation<T>(
   onStage: (stage: string, status: string) => void,
   signal?: AbortSignal,
 ): Promise<T> {
-  if (!API_BASE) throw new Error('请设置 EXPO_PUBLIC_API_BASE_URL。');
+  if (!API_BASE) throw new Error(t('errors.apiBaseShort'));
   const headers = new Headers({ Accept: 'text/event-stream' });
   const cookie = await readCookieHeader();
   if (cookie) headers.set('Cookie', cookie);
 
   const response = await expoFetch(`${API_BASE}${path}?${params}`, { headers, signal });
   await updateCookiesFromResponse(response.headers as unknown as Headers);
-  if (!response.ok) throw new Error(`请求失败（${response.status}），请稍后再试。`);
+  if (!response.ok) throw new Error(t('errors.requestFailedRetry', { status: response.status }));
   const stream = response.body;
-  if (!stream) throw new Error('没有收到数据，请重试。');
+  if (!stream) throw new Error(t('errors.noData'));
 
   const reader = stream.getReader();
   const decoder = new TextDecoder();
@@ -128,7 +131,7 @@ async function streamOperation<T>(
     if (!data) return undefined;
     const event = JSON.parse(data) as ProgressFrame & { data?: T };
     if (event.type === 'progress' && event.stage && event.status) onStage(event.stage, event.status);
-    if (event.type === 'error') throw new Error(event.message || '任务失败，请重试。');
+    if (event.type === 'error') throw new Error(event.message || t('errors.taskFailed'));
     if (event.type === 'result') return event.data;
     return undefined;
   };
@@ -146,7 +149,7 @@ async function streamOperation<T>(
       if (done) {
         const result = frame(buffer);
         if (result !== undefined) return result;
-        throw new Error('连接中断，未收到结果，请重试。');
+        throw new Error(t('errors.connectionLost'));
       }
     }
   } finally {
@@ -188,11 +191,11 @@ export async function streamElevatePreview(
 
 /** The four real stages of the export review, as the server reports them. */
 export const REVIEW_STAGES = [
-  { id: 'read', label: '读取待检简历' },
-  { id: 'rules', label: '跑确定性的排版与诚实检查' },
-  { id: 'model', label: '大模型逐项核对内容' },
-  { id: 'save', label: '保存质检结果' },
-] as const;
+  { id: 'read', labelKey: 'elevate.reviewStages.read' },
+  { id: 'rules', labelKey: 'elevate.reviewStages.rules' },
+  { id: 'model', labelKey: 'elevate.reviewStages.model' },
+  { id: 'save', labelKey: 'elevate.reviewStages.save' },
+] as const satisfies readonly { id: string; labelKey: MessageKey }[];
 export type ReviewStage = (typeof REVIEW_STAGES)[number]['id'];
 export type ReviewProgress = Partial<Record<ReviewStage, 'running' | 'done' | 'unavailable'>>;
 

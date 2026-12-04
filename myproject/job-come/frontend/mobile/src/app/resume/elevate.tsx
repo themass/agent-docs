@@ -14,18 +14,20 @@ import {
   type ExportFormat, type PreviewProgress, type QualityReview, type ResumeTrack, type ReviewProgress,
 } from '../../api/resumeApi';
 import { useAuth } from '../../auth/AuthProvider';
+import { useI18n, translate } from '../../i18n';
+import type { MessageKey } from '../../i18n/types';
 import { theme } from '../../theme';
 
-const LEVELS: { key: ElevationLevel; label: string; note: string }[] = [
-  { key: 'conservative', label: '保守', note: '只用档案里已有的事实，不改口径' },
-  { key: 'standard', label: '标准', note: '重述成果，补齐结构与量化表达' },
-  { key: 'elevated', label: '拔高', note: '按目标岗位关键词强化定位与影响' },
+const LEVELS: { key: ElevationLevel; labelKey: MessageKey; noteKey: MessageKey }[] = [
+  { key: 'conservative', labelKey: 'elevate.levelConservative', noteKey: 'elevate.levelConservativeNote' },
+  { key: 'standard', labelKey: 'elevate.levelStandard', noteKey: 'elevate.levelStandardNote' },
+  { key: 'elevated', labelKey: 'elevate.levelElevated', noteKey: 'elevate.levelElevatedNote' },
 ];
 
 /** Stable technique ids from `services/elevation_techniques.py`. */
-const TECHNIQUE_LABELS: Record<string, string> = {
-  quantified: '补量化', outcome: '加结果', ownership: '强化主导性', object: '明确对象',
-  jd_aligned: '对齐岗位', tightened: '精简表达', expanded: '补充细节',
+const TECHNIQUE_KEYS: Record<string, MessageKey> = {
+  quantified: 'elevate.technique.quantified', outcome: 'elevate.technique.outcome', ownership: 'elevate.technique.ownership', object: 'elevate.technique.object',
+  jd_aligned: 'elevate.technique.jd_aligned', tightened: 'elevate.technique.tightened', expanded: 'elevate.technique.expanded',
 };
 
 /** Past this the user should suspect a stuck stream instead of waiting blindly; the server's
@@ -47,10 +49,12 @@ type ReviewState =
 export default function ResumeElevateRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { activeProfileId } = useAuth();
+  const { t } = useI18n();
   const profileId = id ?? activeProfileId ?? '';
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [level, setLevel] = useState<ElevationLevel>('elevated');
+  const activeLevel = LEVELS.find((item) => item.key === level);
   const [locale, setLocale] = useState<ResumeTrack>('zh-CN');
   const [progress, setProgress] = useState<PreviewProgress>({});
   const [running, setRunning] = useState(false);
@@ -58,16 +62,24 @@ export default function ResumeElevateRoute() {
   const [preview, setPreview] = useState<ElevatePreview | null>(null);
   const [view, setView] = useState<'rendered' | 'diff'>('rendered');
   const [error, setError] = useState<string | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [membership, setMembership] = useState<Membership | null>(null);
   const [review, setReview] = useState<ReviewState>({ kind: 'idle' });
   const [exportState, setExportState] = useState<{ busy: boolean; format: ExportFormat | null; message: string | null; fileUri: string | null; fileName: string | null }>({ busy: false, format: null, message: null, fileUri: null, fileName: null });
   const abort = useRef<AbortController | null>(null);
   const reviewAbort = useRef<AbortController | null>(null);
 
-  useEffect(() => {
+  const loadProfile = useCallback(async () => {
     if (!profileId) return;
-    void getProfile(profileId).then(setProfile).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : '暂时无法读取档案。'));
+    setProfileError(null);
+    try { setProfile(await getProfile(profileId)); }
+    catch (cause) { setProfileError(cause instanceof Error ? cause.message : translate('elevate.errorLoad')); }
   }, [profileId]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => { void loadProfile(); }, 0);
+    return () => clearTimeout(timer);
+  }, [loadProfile]);
 
   // The download gate is read once here: previews are free, the export is what claims the
   // free tier's single lifetime download, and the user must know which before tapping.
@@ -100,7 +112,7 @@ export default function ResumeElevateRoute() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
       if (controller.signal.aborted) return;
-      setError(cause instanceof Error ? cause.message : '优化失败，请稍后再试。');
+      setError(cause instanceof Error ? cause.message : translate('elevate.errorGenerate'));
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally { setRunning(false); }
   }, [profileId, level, locale]);
@@ -108,7 +120,7 @@ export default function ResumeElevateRoute() {
   function stopGeneration() {
     abort.current?.abort();
     setRunning(false);
-    setExportState((state) => ({ ...state, message: '已停止本次生成，可以重试。' }));
+    setExportState((state) => ({ ...state, message: t('elevate.stopped') }));
   }
 
   const canDownload = membership === null || membership.unlimited_download || membership.free_download_available;
@@ -122,17 +134,17 @@ export default function ResumeElevateRoute() {
         await new Promise((resolve) => setTimeout(resolve, 1500));
         job = await getExportJob(job.id);
       }
-      if (job.status !== 'done' || !job.download_url) throw new Error(job.error_message || '导出未完成，请稍后重试。');
+      if (job.status !== 'done' || !job.download_url) throw new Error(job.error_message || t('elevate.errorExportIncomplete'));
       const safeName = (profile?.payload.contact.name || 'resume').replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 24) || 'resume';
       const fileName = `JobCome-${safeName}-${level}.${format}`;
       const target = new File(Paths.cache, fileName);
       const task = new DownloadTask(job.download_url, target);
       const saved = await task.downloadAsync();
-      if (!saved) throw new Error('下载中断，请重试。');
+      if (!saved) throw new Error(t('elevate.errorDownloadInterrupted'));
       setExportState({ busy: false, format, message: null, fileUri: saved.uri, fileName });
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
-      setExportState({ busy: false, format, message: cause instanceof Error ? cause.message : '导出失败，请重试。', fileUri: null, fileName: null });
+      setExportState({ busy: false, format, message: cause instanceof Error ? cause.message : t('elevate.errorExport'), fileUri: null, fileName: null });
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     }
   }
@@ -154,62 +166,63 @@ export default function ResumeElevateRoute() {
       setReview({ kind: 'done', review: reviewResult, target: format });
     } catch (cause) {
       if (controller.signal.aborted) return;
-      setReview({ kind: 'error', message: cause instanceof Error ? cause.message : '质检失败，可以直接下载。', target: format });
+      setReview({ kind: 'error', message: cause instanceof Error ? cause.message : t('elevate.errorReview'), target: format });
     }
   }
 
   async function share() {
     if (!exportState.fileUri) return;
-    if (!(await Sharing.isAvailableAsync())) { setExportState((s) => ({ ...s, message: '这台设备暂时无法分享文件。' })); return; }
-    await Sharing.shareAsync(exportState.fileUri, { dialogTitle: exportState.fileName ?? '简历' });
+    if (!(await Sharing.isAvailableAsync())) { setExportState((s) => ({ ...s, message: t('elevate.errorShareUnavailable') })); return; }
+    await Sharing.shareAsync(exportState.fileUri, { dialogTitle: exportState.fileName ?? t('elevate.shareDialogFallback') });
   }
 
   return <>
-    <Stack.Screen options={{ headerShown: true, title: '优化简历', headerBackTitle: '返回' }} />
+    <Stack.Screen options={{ headerShown: true, title: t('elevate.headerTitle'), headerBackTitle: t('common.back') }} />
     <ScrollView style={styles.flex} contentContainerStyle={styles.content}>
-      {!profileId ? <Notice text="请先选择一个简历档案。" /> : null}
+      {!profileId ? <Notice text={t('elevate.noProfile')} /> : null}
+      {profileError ? <Notice text={profileError} onRetry={() => void loadProfile()} /> : null}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>拔高档位</Text>
+        <Text style={styles.cardTitle}>{t('elevate.levelTitle')}</Text>
         <View style={styles.chips}>
           {LEVELS.map((item) => {
             const selected = level === item.key;
             return <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setLevel(item.key)} style={[styles.chip, selected && styles.chipSelected]}>
-              <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>{item.label}</Text>
+              <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>{t(item.labelKey)}</Text>
             </Pressable>;
           })}
         </View>
-        <Text style={styles.levelNote}>{LEVELS.find((l) => l.key === level)?.note}</Text>
-        <Text style={styles.cardTitle}>投递语言</Text>
+        <Text style={styles.levelNote}>{activeLevel ? t(activeLevel.noteKey) : ''}</Text>
+        <Text style={styles.cardTitle}>{t('elevate.localeTitle')}</Text>
         <View style={styles.chips}>
-          {([{ key: 'zh-CN', label: '中文' }, { key: 'en-US', label: 'English' }, { key: 'zh-en', label: '中英混合' }] as { key: ResumeTrack; label: string }[]).map((item) => {
+          {([{ key: 'zh-CN', labelKey: 'elevate.localeChinese' }, { key: 'en-US', labelKey: 'elevate.localeEnglish' }, { key: 'zh-en', labelKey: 'elevate.localeBilingual' }] as { key: ResumeTrack; labelKey: MessageKey }[]).map((item) => {
             const selected = locale === item.key;
             return <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setLocale(item.key)} style={[styles.chip, selected && styles.chipSelected]}>
-              <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>{item.label}</Text>
+              <Text style={[styles.chipLabel, selected && styles.chipLabelSelected]}>{t(item.labelKey)}</Text>
             </Pressable>;
           })}
         </View>
         {preview?.draft.draft_behind_profile ? (
-          <View style={styles.staleBanner}><Ionicons name="warning-outline" size={16} color={theme.colors.warning} /><Text style={styles.staleText}>档案在生成后又改过，下载前建议点「重新生成优化稿」。</Text></View>
+          <View style={styles.staleBanner}><Ionicons name="warning-outline" size={16} color={theme.colors.warning} /><Text style={styles.staleText}>{t('elevate.stale')}</Text></View>
         ) : null}
         <Pressable accessibilityRole="button" disabled={running || !profileId} onPress={() => void generate(false)} style={[styles.primary, (running || !profileId) && styles.dim]}>
-          {running ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>{preview ? '重新生成优化稿' : '生成优化稿'}</Text>}
+          {running ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>{preview ? t('elevate.regenerate') : t('elevate.generate')}</Text>}
         </Pressable>
-        {preview ? <Pressable accessibilityRole="button" disabled={running} onPress={() => void generate(true)} style={styles.secondary}><Text style={styles.secondaryText}>忽略缓存，按当前档案重来</Text></Pressable> : null}
+        {preview ? <Pressable accessibilityRole="button" disabled={running} onPress={() => void generate(true)} style={styles.secondary}><Text style={styles.secondaryText}>{t('elevate.ignoreCache')}</Text></Pressable> : null}
       </View>
 
       {running ? <View style={styles.card}>
-        <View style={styles.progressHead}><Text style={styles.cardTitle}>正在优化</Text><Text style={styles.elapsed}>{elapsed}s</Text></View>
+        <View style={styles.progressHead}><Text style={styles.cardTitle}>{t('elevate.runningTitle')}</Text><Text style={styles.elapsed}>{elapsed}s</Text></View>
         {PREVIEW_STAGES.map((stage) => {
           const state = progress[stage.id];
           return <View key={stage.id} style={styles.stageRow}>
             <Text style={[styles.stageDot, state === 'done' && styles.stageDotDone, state === 'running' && styles.stageDotRunning]}>{state === 'done' ? '✓' : state === 'running' ? '●' : '○'}</Text>
-            <Text style={[styles.stageLabel, state === 'done' && styles.stageLabelDone]}>{stage.label}</Text>
+            <Text style={[styles.stageLabel, state === 'done' && styles.stageLabelDone]}>{t(stage.labelKey)}</Text>
           </View>;
         })}
         {elapsed >= SLOW_HINT_SECONDS ? (
           <View style={styles.slowHint}>
-            <Text style={styles.slowHintText}>已经等了 {Math.floor(elapsed / 60)} 分 {elapsed % 60} 秒。生成通常需要 1–3 分钟；如果一直停在这里，可以停止后重试。</Text>
-            <Pressable accessibilityRole="button" onPress={stopGeneration} style={styles.slowHintButton}><Text style={styles.slowHintButtonText}>停止并返回选项</Text></Pressable>
+            <Text style={styles.slowHintText}>{t('elevate.slowHint', { minutes: Math.floor(elapsed / 60), seconds: elapsed % 60 })}</Text>
+            <Pressable accessibilityRole="button" onPress={stopGeneration} style={styles.slowHintButton}><Text style={styles.slowHintButtonText}>{t('elevate.stopAndBack')}</Text></Pressable>
           </View>
         ) : null}
       </View> : null}
@@ -219,35 +232,35 @@ export default function ResumeElevateRoute() {
       {preview ? <>
         <View style={styles.viewTabs}>
           <Pressable accessibilityRole="button" accessibilityState={{ selected: view === 'rendered' }} onPress={() => setView('rendered')} style={[styles.viewTab, view === 'rendered' && styles.viewTabSelected]}>
-            <Text style={[styles.viewTabLabel, view === 'rendered' && styles.viewTabLabelSelected]}>简历预览</Text>
+            <Text style={[styles.viewTabLabel, view === 'rendered' && styles.viewTabLabelSelected]}>{t('elevate.tabPreview')}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityState={{ selected: view === 'diff' }} onPress={() => setView('diff')} style={[styles.viewTab, view === 'diff' && styles.viewTabSelected]}>
-            <Text style={[styles.viewTabLabel, view === 'diff' && styles.viewTabLabelSelected]}>改了哪些（{preview.draft.elevation_map?.length ?? 0}）</Text>
+            <Text style={[styles.viewTabLabel, view === 'diff' && styles.viewTabLabelSelected]}>{t('elevate.tabDiff', { count: preview.draft.elevation_map?.length ?? 0 })}</Text>
           </Pressable>
         </View>
 
         {view === 'rendered' ? <View style={styles.previewCard}>
-          <Text style={styles.previewHint}>这是 PDF/Word 使用的真实排版，可上下滑动。预览不消耗下载额度。</Text>
+          <Text style={styles.previewHint}>{t('elevate.previewHint')}</Text>
           <View style={styles.webWrap}><WebView originWhitelist={['*']} source={{ html: preview.html }} style={styles.web} javaScriptEnabled={false} scrollEnabled /></View>
         </View> : null}
 
         {view === 'diff' ? <View style={styles.card}>
-          {(preview.draft.elevation_map ?? []).length === 0 ? <Text style={styles.muted}>这一版没有逐条改写（保守档通常如此），内容以简历预览为准。</Text> : (preview.draft.elevation_map ?? []).map((entry, index) => (
+          {(preview.draft.elevation_map ?? []).length === 0 ? <Text style={styles.muted}>{t('elevate.diffEmpty')}</Text> : (preview.draft.elevation_map ?? []).map((entry, index) => (
             <DiffEntry key={`${entry.field_path}-${index}`} entry={entry} />
           ))}
         </View> : null}
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>下载简历</Text>
-          {canDownload ? <Text style={styles.quotaNote}>{membership?.tier === 'free' ? '免费账号包含一次下载，下载前会先跑质检。' : '下载前会先跑质检，质检免费。'}</Text> : (
-            <View style={styles.quotaBanner}><Ionicons name="lock-closed-outline" size={16} color={theme.colors.warning} /><Text style={styles.quotaBannerText}>免费账号的下载额度已用完。预览不受影响；导出文件需要开通会员。</Text></View>
+          <Text style={styles.cardTitle}>{t('elevate.downloadTitle')}</Text>
+          {canDownload ? <Text style={styles.quotaNote}>{membership?.tier === 'free' ? t('elevate.quotaFree') : t('elevate.quotaNormal')}</Text> : (
+            <View style={styles.quotaBanner}><Ionicons name="lock-closed-outline" size={16} color={theme.colors.warning} /><Text style={styles.quotaBannerText}>{t('elevate.quotaExhausted')}</Text></View>
           )}
           <View style={styles.downloadRow}>
             <Pressable accessibilityRole="button" disabled={exportState.busy || !canDownload} onPress={() => void startReview('pdf')} style={[styles.downloadBtn, (exportState.busy || !canDownload) && styles.dim]}>
-              <Text style={styles.downloadText}>{review.kind === 'running' && review.target === 'pdf' ? '质检中…' : '质检并下载 PDF'}</Text>
+              <Text style={styles.downloadText}>{review.kind === 'running' && review.target === 'pdf' ? t('elevate.reviewing') : t('elevate.reviewAndPdf')}</Text>
             </Pressable>
             <Pressable accessibilityRole="button" disabled={exportState.busy || !canDownload} onPress={() => void startReview('docx')} style={[styles.downloadBtn, (exportState.busy || !canDownload) && styles.dim]}>
-              <Text style={styles.downloadText}>{review.kind === 'running' && review.target === 'docx' ? '质检中…' : '质检并下载 Word'}</Text>
+              <Text style={styles.downloadText}>{review.kind === 'running' && review.target === 'docx' ? t('elevate.reviewing') : t('elevate.reviewAndWord')}</Text>
             </Pressable>
           </View>
 
@@ -256,7 +269,7 @@ export default function ResumeElevateRoute() {
               const state = review.progress[stage.id];
               return <View key={stage.id} style={styles.stageRow}>
                 <Text style={[styles.stageDot, state === 'done' && styles.stageDotDone, state === 'running' && styles.stageDotRunning, state === 'unavailable' && styles.stageDotUnavailable]}>{state === 'done' ? '✓' : state === 'running' ? '●' : state === 'unavailable' ? '!' : '○'}</Text>
-                <Text style={[styles.stageLabel, state === 'done' && styles.stageLabelDone]}>{state === 'unavailable' ? `${stage.label}（服务暂不可用，跳过）` : stage.label}</Text>
+                <Text style={[styles.stageLabel, state === 'done' && styles.stageLabelDone]}>{state === 'unavailable' ? t('elevate.stageUnavailable', { label: t(stage.labelKey) }) : t(stage.labelKey)}</Text>
               </View>;
             })}
           </View> : null}
@@ -266,7 +279,7 @@ export default function ResumeElevateRoute() {
           {review.kind === 'done' ? <ReviewResultBlock review={review.review} target={review.target} download={download} exportBusy={exportState.busy} exportFormat={exportState.format} /> : null}
 
           {exportState.message ? <Text style={styles.downloadError}>{exportState.message}</Text> : null}
-          {exportState.fileUri ? <Pressable accessibilityRole="button" onPress={() => void share()} style={styles.shareBtn}><Text style={styles.shareText}>打开或分享 {exportState.fileName}</Text></Pressable> : null}
+          {exportState.fileUri ? <Pressable accessibilityRole="button" onPress={() => void share()} style={styles.shareBtn}><Text style={styles.shareText}>{t('elevate.share', { name: exportState.fileName ?? '' })}</Text></Pressable> : null}
         </View>
       </> : null}
     </ScrollView>
@@ -284,26 +297,27 @@ function ReviewResultBlock({ review: result, target, download, exportBusy, expor
   exportBusy: boolean;
   exportFormat: ExportFormat | null;
 }) {
+  const { t } = useI18n();
   const failed = result.status === 'failed';
   const label = target === 'pdf' ? 'PDF' : 'Word';
   return (
     <View style={styles.reviewBlock}>
       <View style={styles.verdictRow}>
         <View style={[styles.verdictPill, result.status === 'passed' && styles.verdictPassed, failed && styles.verdictFailed, result.status === 'unavailable' && styles.verdictUnavailable]}>
-          <Text style={styles.verdictText}>{result.status === 'passed' ? '质检通过' : failed ? '质检未通过' : '质检服务暂不可用'}</Text>
+          <Text style={styles.verdictText}>{result.status === 'passed' ? t('elevate.reviewPassed') : failed ? t('elevate.reviewFailed') : t('elevate.reviewUnavailable')}</Text>
         </View>
-        {result.coverage && result.coverage.ratio < 1 ? <Text style={styles.coverageNote}>覆盖了 {result.coverage.covered}/{result.coverage.source_highlights} 条原始要点</Text> : null}
+        {result.coverage && result.coverage.ratio < 1 ? <Text style={styles.coverageNote}>{t('elevate.coverage', { covered: result.coverage.covered ?? 0, total: result.coverage.source_highlights ?? 0 })}</Text> : null}
       </View>
       {result.coverage && (result.coverage.dropped ?? []).length > 0 ? (
         <View style={styles.droppedBox}>
-          <Text style={styles.droppedTitle}>以下内容没有进这版简历：</Text>
+          <Text style={styles.droppedTitle}>{t('elevate.droppedTitle')}</Text>
           {(result.coverage.dropped ?? []).map((item, i) => <Text key={i} style={styles.droppedItem}>· {item.text}</Text>)}
         </View>
       ) : null}
       {(result.issues ?? []).length > 0 ? <View style={styles.issueList}>
         {(result.issues ?? []).map((issue, i) => (
           <View key={i} style={styles.issueRow}>
-            <Text style={[styles.severityTag, issue.severity === 'must' && styles.severityMust, issue.severity === 'suggest' && styles.severitySuggest]}>{issue.severity === 'must' ? '必改' : issue.severity === 'suggest' ? '建议' : '细节'}</Text>
+            <Text style={[styles.severityTag, issue.severity === 'must' && styles.severityMust, issue.severity === 'suggest' && styles.severitySuggest]}>{issue.severity === 'must' ? t('elevate.severityMust') : issue.severity === 'suggest' ? t('elevate.severitySuggest') : t('elevate.severityNit')}</Text>
             <Text style={styles.issueText}>{issue.message}</Text>
           </View>
         ))}
@@ -311,7 +325,7 @@ function ReviewResultBlock({ review: result, target, download, exportBusy, expor
       {result.notes?.length ? <Text style={styles.muted}>{result.notes.join(' ')}</Text> : null}
       <View style={styles.downloadRow}>
         <Pressable accessibilityRole="button" disabled={exportBusy} onPress={() => void download(target)} style={[styles.downloadBtn, exportBusy && styles.dim]}>
-          <Text style={styles.downloadText}>{exportBusy && exportFormat === target ? '正在生成文件…' : failed ? `忽略质检问题，下载 ${label}` : `下载 ${label}`}</Text>
+          <Text style={styles.downloadText}>{exportBusy && exportFormat === target ? t('elevate.generatingFile') : failed ? t('elevate.downloadIgnoringReview', { label }) : t('elevate.downloadLabel', { label })}</Text>
         </Pressable>
       </View>
     </View>
@@ -321,30 +335,32 @@ function ReviewResultBlock({ review: result, target, download, exportBusy, expor
 /** One rewrite: the user's own words, the new words, and what kind of move it was.
  * `needs_defense` marks a claim the user must be ready to back up in an interview. */
 function DiffEntry({ entry }: { entry: ElevationEntry }) {
+  const { t } = useI18n();
   return (
     <View style={styles.diffItem}>
       <Text style={styles.diffPath}>{entry.field_path}</Text>
       <View style={styles.diffColumn}>
-        <Text style={styles.diffFromLabel}>你的原文</Text>
+        <Text style={styles.diffFromLabel}>{t('elevate.diffOriginal')}</Text>
         <Text style={styles.diffFrom}>{entry.source_text}</Text>
       </View>
       <View style={styles.diffArrow}><Ionicons name="arrow-down" size={14} color={theme.colors.muted} /></View>
       <View style={styles.diffColumn}>
-        <Text style={styles.diffToLabel}>改写后</Text>
+        <Text style={styles.diffToLabel}>{t('elevate.diffRewritten')}</Text>
         <Text style={styles.diffTo}>{entry.written_text}</Text>
       </View>
       <View style={styles.diffBadges}>
         {(entry.techniques ?? []).map((id) => (
-          <View key={id} style={styles.techniqueBadge}><Text style={styles.techniqueBadgeText}>{TECHNIQUE_LABELS[id] ?? id}</Text></View>
+          <View key={id} style={styles.techniqueBadge}><Text style={styles.techniqueBadgeText}>{TECHNIQUE_KEYS[id] ? t(TECHNIQUE_KEYS[id]) : id}</Text></View>
         ))}
       </View>
-      {entry.needs_defense ? <View style={styles.defenseNote}><Ionicons name="warning-outline" size={14} color={theme.colors.warning} /><Text style={styles.defenseText}>面试里要能撑住这个说法，想不清楚就改回原文。</Text></View> : null}
+      {entry.needs_defense ? <View style={styles.defenseNote}><Ionicons name="warning-outline" size={14} color={theme.colors.warning} /><Text style={styles.defenseText}>{t('elevate.defenseNote')}</Text></View> : null}
     </View>
   );
 }
 
-function Notice({ text }: { text: string }) {
-  return <View style={styles.notice}><Text style={styles.noticeText}>{text}</Text></View>;
+function Notice({ text, onRetry }: { text: string; onRetry?: () => void }) {
+  const { t } = useI18n();
+  return <View style={styles.notice}><Text style={styles.noticeText}>{text}</Text>{onRetry ? <Pressable accessibilityRole="button" onPress={onRetry} style={styles.noticeRetry}><Text style={styles.noticeRetryText}>{t('common.retry')}</Text></Pressable> : null}</View>;
 }
 
 const styles = StyleSheet.create({
@@ -375,6 +391,8 @@ const styles = StyleSheet.create({
   slowHintButtonText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' },
   notice: { backgroundColor: '#FEF3F2', borderRadius: 12, padding: 12, marginBottom: 14 },
   noticeText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+  noticeRetry: { alignSelf: 'flex-start', marginTop: 8, paddingVertical: 2 },
+  noticeRetryText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' },
   viewTabs: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   viewTab: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
   viewTabSelected: { borderColor: theme.colors.primary, backgroundColor: theme.colors.primarySoft },

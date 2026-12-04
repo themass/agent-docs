@@ -5,10 +5,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Icon, TextInput } from 'react-native-paper';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
+import { useI18n } from '../i18n';
 import { theme } from '../theme';
 
 export default function LoginRoute() {
   const { status, login } = useAuth();
+  const { t } = useI18n();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [revealed, setRevealed] = useState(false);
@@ -20,33 +22,33 @@ export default function LoginRoute() {
   async function submit() {
     setError(null); setBusy(true);
     try { await login(email.trim(), password); }
-    catch (cause) { setError(cause instanceof ApiError ? cause.message : cause instanceof Error ? cause.message : '登录失败，请稍后重试。'); }
+    catch (cause) { setError(cause instanceof ApiError ? cause.message : cause instanceof Error ? cause.message : t('login.failureFallback')); }
     finally { setBusy(false); }
   }
   return <SafeAreaView style={styles.safe}><KeyboardAvoidingView style={styles.flex} behavior="padding">
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.brandMark}><Text style={styles.brandGlyph}>J</Text></View>
-      <Text style={styles.eyebrow}>JOBCOME · YOUR NEXT CHAPTER</Text>
-      <Text style={styles.title}>把下一份工作，{ '\n' }准备得更好。</Text>
-      <Text style={styles.subtitle}>登录后继续管理简历、申请进度和面试练习。</Text>
+      <Text style={styles.eyebrow}>{t('login.eyebrow')}</Text>
+      <Text style={styles.title}>{t('login.title')}</Text>
+      <Text style={styles.subtitle}>{t('login.subtitle')}</Text>
       <View style={styles.form}>
         <TextInput
-          label="邮箱" mode="outlined" value={email} onChangeText={setEmail}
-          placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
-          autoComplete="email" accessibilityLabel="邮箱" returnKeyType="next"
+          label={t('login.emailLabel')} mode="outlined" value={email} onChangeText={setEmail}
+          placeholder={t('login.emailPlaceholder')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false}
+          autoComplete="email" accessibilityLabel={t('login.emailA11y')} returnKeyType="next"
           left={<TextInput.Icon icon="email-outline" />}
         />
         <TextInput
-          label="密码" mode="outlined" value={password} onChangeText={setPassword}
-          placeholder="输入密码" secureTextEntry={!revealed} autoComplete="current-password"
-          accessibilityLabel="密码" returnKeyType="go" onSubmitEditing={() => void submit()}
-          right={<TextInput.Icon icon={() => <Icon source={revealed ? 'eye-off-outline' : 'eye-outline'} size={22} color={theme.colors.muted} />} accessibilityLabel={revealed ? '隐藏密码' : '显示密码'} onPress={() => setRevealed((v) => !v)} />}
+          label={t('login.passwordLabel')} mode="outlined" value={password} onChangeText={setPassword}
+          placeholder={t('login.passwordPlaceholder')} secureTextEntry={!revealed} autoComplete="current-password"
+          accessibilityLabel={t('login.passwordA11y')} returnKeyType="go" onSubmitEditing={() => void submit()}
+          right={<TextInput.Icon icon={() => <Icon source={revealed ? 'eye-off-outline' : 'eye-outline'} size={22} color={theme.colors.muted} />} accessibilityLabel={revealed ? t('login.hidePassword') : t('login.showPassword')} onPress={() => setRevealed((v) => !v)} />}
         />
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <Button mode="contained" loading={busy} disabled={!email.trim() || !password} onPress={() => void submit()} style={styles.button} contentStyle={styles.buttonContent}>
-          登录 JobCome
+          {t('login.submit')}
         </Button>
-        <Text style={styles.privacy}>登录状态安全保存在本机密钥库中。</Text>
+        <Text style={styles.privacy}>{t('login.privacy')}</Text>
       </View>
     </ScrollView>
   </KeyboardAvoidingView></SafeAreaView>;

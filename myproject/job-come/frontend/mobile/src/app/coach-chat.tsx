@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,8 @@ import {
 } from '../api/agentApi';
 import { getMockProgress, type MockProgress } from '../api/interviewApi';
 import { useAuth } from '../auth/AuthProvider';
+import { useI18n, translate, type Translate } from '../i18n';
+import type { MessageKey } from '../i18n/types';
 import { theme } from '../theme';
 
 type Role = 'user' | 'assistant' | 'system';
@@ -17,25 +19,37 @@ type Bubble = { id: string; role: Role; content: string; pending?: boolean; fail
 
 /** Roles the app can open, matching the entry roles in backend/agent/roles.yaml. */
 const ROLES = [
-  { key: 'coach-mock', label: '面试教练', placeholder: '回答面试官的问题，或说「下一题」…' },
-  { key: 'resume-coach', label: '简历教练', placeholder: '说说你的经历，让教练帮你整理…' },
-];
+  { key: 'coach-mock', labelKey: 'coach.roleCoachMock', placeholderKey: 'coach.roleCoachMockPlaceholder' },
+  { key: 'resume-coach', labelKey: 'coach.roleResumeCoach', placeholderKey: 'coach.roleResumeCoachPlaceholder' },
+] as const satisfies readonly { key: string; labelKey: MessageKey; placeholderKey: MessageKey }[];
 
-/** Same opener the web flywheel sends when a round starts (coach-agent/page.tsx). */
+/** Same opener the web flywheel sends when a round starts (coach-agent/page.tsx).
+ * This is request payload the interviewer expects in Chinese, not UI copy. */
 const MOCK_OPENER = '你好，我准备好了，可以开始面试了。';
 /** Safety net only; the chat also asks right after every interviewer turn, which is when progress moves. */
 const PROGRESS_POLL_MS = 15_000;
-const STAGE_LABELS: Record<string, string> = {
-  opening: '开场', experience: '经历', core: '核心', scenario: '情景', candidate_qa: '自由提问',
+const STAGE_KEYS: Record<string, MessageKey> = {
+  opening: 'coach.stage.opening', experience: 'coach.stage.experience', core: 'coach.stage.core',
+  scenario: 'coach.stage.scenario', candidate_qa: 'coach.stage.candidate_qa',
 };
 
 export default function CoachChatRoute() {
   const { roleId, sessionId: presetId, intent, mockSessionId } = useLocalSearchParams<{ roleId?: string; sessionId?: string; intent?: string; mockSessionId?: string }>();
   const { activeProfileId } = useAuth();
+  const { t } = useI18n();
+  // Latest translator for the send callback: a ref keeps `send` from depending on the locale
+  // (which would break the manual memoization the compiler checks) while still using the
+  // language selected at send time.
+  const translateRef = useRef<Translate>(t);
+  useEffect(() => { translateRef.current = t; }, [t]);
   const insets = useSafeAreaInsets();
   const role = ROLES.some((r) => r.key === roleId) ? (roleId as string) : 'coach-mock';
+  const roleEntry = ROLES.find((r) => r.key === role);
 
   const [session, setSession] = useState<AgentSession | null>(null);
+  const sessionRef = useRef<AgentSession | null>(null);
+  const bootKeyRef = useRef<string | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -56,9 +70,16 @@ export default function CoachChatRoute() {
     let mounted = true;
     const boot = async () => {
       try {
-        const created = presetId ? null : await createAgentSession({ profile_id: activeProfileId, role_id: role });
+        // A retry must reuse a session that was already created before the history read failed,
+        // or it would start a second conversation for the same screen. A different role/round
+        // is a different conversation, so its previous session is not reused.
+        const bootKey = `${role}|${presetId ?? ''}|${activeProfileId ?? ''}`;
+        const existing = bootKeyRef.current === bootKey ? sessionRef.current : null;
+        bootKeyRef.current = bootKey;
+        const created = existing ? null : presetId ? null : await createAgentSession({ profile_id: activeProfileId, role_id: role });
         if (!mounted) return;
-        const active = created ?? { id: presetId as string, deerflow_thread_id: '', role_id: role, status: 'active', profile_id: activeProfileId, created_at: '' };
+        const active = existing ?? created ?? { id: presetId as string, deerflow_thread_id: '', role_id: role, status: 'active', profile_id: activeProfileId, created_at: '' };
+        sessionRef.current = active;
         setSession(active);
         const history = await listAgentMessages(active.id);
         if (!mounted) return;
@@ -66,12 +87,12 @@ export default function CoachChatRoute() {
           .filter((m) => (m.event_type === 'user_message' || m.event_type === 'assistant_message') && m.content)
           .map((m) => ({ id: m.id, role: m.event_type === 'user_message' ? 'user' as Role : 'assistant' as Role, content: m.content as string })));
       } catch (cause) {
-        if (mounted) setError(cause instanceof Error ? cause.message : '无法开始对话。');
+        if (mounted) setError(cause instanceof Error ? cause.message : translate('coach.startError'));
       } finally { if (mounted) setReady(true); }
     };
     void boot();
     return () => { mounted = false; abort.current?.abort(); };
-  }, [role, presetId, activeProfileId]);
+  }, [role, presetId, activeProfileId, bootAttempt]);
 
   const scrollToEnd = useCallback(() => listRef.current?.scrollToEnd({ animated: true }), []);
 
@@ -93,7 +114,9 @@ export default function CoachChatRoute() {
     return () => { clearTimeout(timer); clearInterval(interval); };
   }, [mockId, refreshProgress]);
 
-  const send = useCallback(async (text: string) => {
+  // Not wrapped in useCallback: the send path reads the latest locale through translateRef, and
+  // an inline function keeps it out of the compiler's manual-memoization analysis.
+  async function send(text: string) {
     const content = text.trim();
     if (!content || !session || sending) return;
     setError(null); setDraft(''); setSending(true);
@@ -127,21 +150,21 @@ export default function CoachChatRoute() {
             setBubbles((current) => current.map((b) => (b.id === `${clientId}_a` ? { ...b, content: answer, pending: false } : b)));
             break;
           }
-          case 'queued': setStatusText(`排队中${event.ahead ? `，前面还有 ${event.ahead} 个` : ''}`); break;
-          case 'skill': setStatusText(event.name ? `使用「${event.name}」` : null); break;
-          case 'tool_start': setStatusText(`正在处理：${event.name ?? '工具'}`); break;
-          case 'thinking': setStatusText('思考中…'); break;
+          case 'queued': setStatusText(event.ahead ? translateRef.current('coach.queuedAhead', { ahead: event.ahead }) : translateRef.current('coach.queued')); break;
+          case 'skill': setStatusText(event.name ? translateRef.current('coach.usingSkill', { name: event.name }) : null); break;
+          case 'tool_start': setStatusText(translateRef.current('coach.processing', { name: event.name ?? translateRef.current('coach.toolFallback') })); break;
+          case 'thinking': setStatusText(translateRef.current('coach.thinking')); break;
           case 'confirm':
-            if (event.confirm_id) setPendingConfirm({ id: event.confirm_id, entries: summarizePatch(event.patch) });
+            if (event.confirm_id) setPendingConfirm({ id: event.confirm_id, entries: summarizePatch(event.patch, translateRef.current) });
             setStatusText(null);
             break;
-          case 'error': failure = event.message || '本轮回答失败。'; break;
+          case 'error': failure = event.message || translateRef.current('coach.turnFailed'); break;
           case 'done': setStatusText(null); break;
           default: break;
         }
       }, { signal: controller.signal });
     } catch (cause) {
-      if (!controller.signal.aborted) failure = cause instanceof Error ? cause.message : '发送失败，请重试。';
+      if (!controller.signal.aborted) failure = cause instanceof Error ? cause.message : translateRef.current('coach.sendFailed');
     }
 
     setBubbles((current) => current.map((b) => (b.id === `${clientId}_a`
@@ -153,15 +176,20 @@ export default function CoachChatRoute() {
     // Progress moves exactly when the interviewer finishes a turn; ask right then instead of
     // waiting for the interval, the same order the web page keeps.
     if (!failure && mockId) void refreshProgress();
-  }, [session, sending, scrollToEnd, mockId, intent, role, refreshProgress]);
+  }
+
+  // The auto-open effect must not re-run on every render just because `send` is inline; a ref
+  // holds the current send and the effect below only reacts to round state.
+  const sendRef = useRef(send);
+  useEffect(() => { sendRef.current = send; });
 
   // A mock round started from the interview tab opens itself: the web flywheel sends the same
   // opener so the interviewer takes the first turn without the candidate typing a greeting.
   useEffect(() => {
     if (!ready || !session || !mockId || autoOpened.current || bubbles.length) return;
     autoOpened.current = true;
-    void send(MOCK_OPENER);
-  }, [ready, session, mockId, bubbles.length, send]);
+    void sendRef.current(MOCK_OPENER);
+  }, [ready, session, mockId, bubbles.length]);
 
   async function stop() {
     abort.current?.abort();
@@ -175,20 +203,20 @@ export default function CoachChatRoute() {
       await confirmAgentPatch(session.id, pendingConfirm.id, approved);
       setBubbles((current) => [...current, {
         id: `${pendingConfirm.id}_outcome`, role: 'system',
-        content: approved ? `已采纳改动：${pendingConfirm.entries.map((e) => e.label).join('、')}` : '已拒绝这次改动，档案保持不变。',
+        content: approved ? t('coach.patchAccepted', { labels: pendingConfirm.entries.map((e) => e.label).join(t('coach.labelListSeparator')) }) : t('coach.patchRejected'),
       }]);
       await Haptics.notificationAsync(approved ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '确认失败，请重试。'); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : t('coach.confirmFailed')); }
     setPendingConfirm(null);
     scrollToEnd();
   }
 
-  const placeholder = useMemo(() => ROLES.find((r) => r.key === role)?.placeholder ?? '说点什么…', [role]);
+  const placeholder = roleEntry ? t(roleEntry.placeholderKey) : t('coach.fallbackPlaceholder');
 
   return <>
-    <Stack.Screen options={{ headerShown: true, title: ROLES.find((r) => r.key === role)?.label ?? '求职教练', headerBackTitle: '返回' }} />
+    <Stack.Screen options={{ headerShown: true, title: roleEntry ? t(roleEntry.labelKey) : t('coach.fallbackRole'), headerBackTitle: t('common.back') }} />
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
-      {!ready ? <View style={styles.center}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在准备对话…</Text></View> : <>
+      {!ready ? <View style={styles.center}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>{t('coach.starting')}</Text></View> : <>
         {mockId && progress ? <MockProgressBar progress={progress} /> : null}
         <FlatList
           ref={listRef}
@@ -198,15 +226,15 @@ export default function CoachChatRoute() {
           onContentSizeChange={scrollToEnd}
           ListEmptyComponent={<View style={styles.empty}>
             <Ionicons name={role === 'coach-mock' ? 'mic-outline' : 'document-text-outline'} size={30} color={theme.colors.primary} />
-            <Text style={styles.emptyTitle}>{role === 'coach-mock' ? '开始一场模拟面试' : '把经历说给教练听'}</Text>
-            <Text style={styles.emptyBody}>{role === 'coach-mock' ? '面试官会逐题提问并追问，结束时生成复盘报告。' : '教练会一次问一个问题，帮你把职业经历整理成档案。'}</Text>
+            <Text style={styles.emptyTitle}>{role === 'coach-mock' ? t('coach.emptyMockTitle') : t('coach.emptyResumeTitle')}</Text>
+            <Text style={styles.emptyBody}>{role === 'coach-mock' ? t('coach.emptyMockBody') : t('coach.emptyResumeBody')}</Text>
           </View>}
           renderItem={({ item }) => <BubbleView bubble={item} />}
         />
-        {error ? <View style={styles.notice}><Text style={styles.noticeText}>{error}</Text></View> : null}
+        {error ? <View accessibilityRole="alert" style={styles.notice}><Text style={styles.noticeText}>{error}</Text>{!session ? <Pressable accessibilityRole="button" onPress={() => { setError(null); setReady(false); setBootAttempt((value) => value + 1); }} style={styles.noticeRetry}><Text style={styles.noticeRetryText}>{t('common.retry')}</Text></Pressable> : null}</View> : null}
         {endedMockId ? <View style={styles.endedRow}>
-          <Text style={styles.endedText}>本场面试结束了，报告由独立评审生成，通常需要一两分钟。</Text>
-          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/report/[sessionId]', params: { sessionId: endedMockId } })} style={styles.endedLink}><Text style={styles.endedLinkText}>查看报告 ›</Text></Pressable>
+          <Text style={styles.endedText}>{t('coach.mockEnded')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/report/[sessionId]', params: { sessionId: endedMockId } })} style={styles.endedLink}><Text style={styles.endedLinkText}>{t('coach.viewReport')}</Text></Pressable>
         </View> : null}
         {pendingConfirm ? <ConfirmCard entries={pendingConfirm.entries} onDecide={(ok) => void decide(ok)} /> : null}
         {statusText ? <View style={styles.statusRow}><ActivityIndicator size="small" color={theme.colors.primary} /><Text style={styles.statusText}>{statusText}</Text></View> : null}
@@ -216,7 +244,7 @@ export default function CoachChatRoute() {
             multiline submitBehavior="newline" editable={!sending}
           />
           {sending
-            ? <Pressable accessibilityRole="button" onPress={() => void stop()} style={[styles.sendBtn, styles.stopBtn]}><Text style={styles.sendText}>停止</Text></Pressable>
+            ? <Pressable accessibilityRole="button" onPress={() => void stop()} style={[styles.sendBtn, styles.stopBtn]}><Text style={styles.sendText}>{t('coach.stop')}</Text></Pressable>
             : <Pressable accessibilityRole="button" disabled={!draft.trim()} onPress={() => void send(draft)} style={[styles.sendBtn, !draft.trim() && styles.dim]}><Ionicons name="arrow-up" size={20} color="#FFFFFF" /></Pressable>}
         </View>
       </>}
@@ -228,57 +256,66 @@ export default function CoachChatRoute() {
  * coach wants to write, not just the field name — approving blind is not consent. */
 type PatchEntry = { label: string; value: string };
 
-function summarizePatch(patch: Record<string, unknown> | undefined): PatchEntry[] {
+function fieldLabel(key: string, t: Translate): string {
+  const messageKey = FIELD_KEYS[key];
+  return messageKey ? t(messageKey) : key;
+}
+
+function summarizePatch(patch: Record<string, unknown> | undefined, t: Translate): PatchEntry[] {
   if (!patch) return [];
   return Object.entries(patch).map(([path, value]) => {
     const leaf = path.split('.').pop() ?? path;
-    return { label: FIELD_LABELS[leaf] ?? leaf, value: describePatchValue(value) };
+    return { label: fieldLabel(leaf, t), value: describePatchValue(value, t) };
   });
 }
 
-function describePatchValue(value: unknown): string {
+function describePatchValue(value: unknown, t: Translate): string {
   if (typeof value === 'string') return value;
-  if (Array.isArray(value)) return value.map((item) => describePatchValue(item)).join('；');
-  if (value === null || value === undefined) return '（清空）';
+  if (Array.isArray(value)) return value.map((item) => describePatchValue(item, t)).join(t('coach.listSeparator'));
+  if (value === null || value === undefined) return t('coach.clearValue');
   if (typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>);
-    return entries.map(([k, v]) => `${FIELD_LABELS[k] ?? k}：${describePatchValue(v)}`).join('；');
+    return entries.map(([k, v]) => `${fieldLabel(k, t)}${t('coach.mapSeparator')}${describePatchValue(v, t)}`).join(t('coach.listSeparator'));
   }
   return String(value);
 }
 
-const FIELD_LABELS: Record<string, string> = {
-  name: '姓名', email: '邮箱', phone: '电话', location: '所在地', summary: '个人概述',
-  highlights: '工作成果', scope: '职责范围', company: '公司', title: '职位', skills: '技能',
+const FIELD_KEYS: Record<string, MessageKey> = {
+  name: 'coach.field.name', email: 'coach.field.email', phone: 'coach.field.phone', location: 'coach.field.location', summary: 'coach.field.summary',
+  highlights: 'coach.field.highlights', scope: 'coach.field.scope', company: 'coach.field.company', title: 'coach.field.title', skills: 'coach.field.skills',
 };
 
 function MockProgressBar({ progress }: { progress: MockProgress }) {
-  const stage = STAGE_LABELS[progress.stage] ?? progress.stage;
+  const { t } = useI18n();
+  const stageKey = STAGE_KEYS[progress.stage];
+  const stage = stageKey ? t(stageKey) : progress.stage;
   const ratio = progress.main_limit ? Math.min(progress.asked_main / progress.main_limit, 1) : 0;
   return <View style={styles.mockBar}>
     <View style={styles.mockBarTop}>
-      <Text style={styles.mockBarStage}>阶段：{stage}</Text>
-      <Text style={styles.mockBarCount}>{progress.asked_main}/{progress.main_limit} 主题{progress.remaining_main ? ` · 还剩 ${progress.remaining_main} 题` : ''}</Text>
+      <Text style={styles.mockBarStage}>{t('coach.progressStage', { stage })}</Text>
+      <Text style={styles.mockBarCount}>{t('coach.progressCount', { asked: progress.asked_main, limit: progress.main_limit ?? 0 })}{progress.remaining_main ? t('coach.progressRemaining', { count: progress.remaining_main }) : ''}</Text>
     </View>
     <View style={styles.mockTrack}><View style={[styles.mockFill, { width: `${ratio * 100}%` }]} /></View>
   </View>;
 }
 
 function ConfirmCard({ entries, onDecide }: { entries: PatchEntry[]; onDecide: (approved: boolean) => void }) {
+  const { t } = useI18n();
   return <View style={styles.confirmCard}>
-    <Text style={styles.confirmTitle}>教练建议修改档案</Text>
+    <Text style={styles.confirmTitle}>{t('coach.confirmTitle')}</Text>
     {entries.length ? entries.map((entry, i) => <View key={`${entry.label}_${i}`} style={styles.confirmEntry}>
       <Text style={styles.confirmLabel}>{entry.label}</Text>
       <Text style={styles.confirmValue}>{entry.value}</Text>
-    </View>) : <Text style={styles.confirmBody}>教练想更新你的档案内容。</Text>}
+    </View>) : <Text style={styles.confirmBody}>{t('coach.confirmEmpty')}</Text>}
     <View style={styles.confirmRow}>
-      <Pressable accessibilityRole="button" onPress={() => onDecide(false)} style={styles.confirmReject}><Text style={styles.confirmRejectText}>拒绝</Text></Pressable>
-      <Pressable accessibilityRole="button" onPress={() => onDecide(true)} style={styles.confirmAccept}><Text style={styles.confirmAcceptText}>采纳</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => onDecide(false)} style={styles.confirmReject}><Text style={styles.confirmRejectText}>{t('coach.reject')}</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => onDecide(true)} style={styles.confirmAccept}><Text style={styles.confirmAcceptText}>{t('coach.accept')}</Text></Pressable>
     </View>
   </View>;
 }
 
 function BubbleView({ bubble }: { bubble: Bubble }) {
+  const { t } = useI18n();
   if (bubble.role === 'system') {
     return <View style={styles.systemRow}><Text style={styles.systemText}>{bubble.content}</Text></View>;
   }
@@ -286,8 +323,8 @@ function BubbleView({ bubble }: { bubble: Bubble }) {
     return <View style={[styles.row, styles.rowLeft]}>
       <View style={[styles.bubble, styles.bubbleAssistant]}>
         {bubble.content ? <Text style={styles.text}>{bubble.content}</Text>
-          : <View style={styles.typingRow}><ActivityIndicator size="small" color={theme.colors.primary} /><Text style={styles.muted}>{bubble.pending ? '正在回答…' : '（本轮没有输出）'}</Text></View>}
-        {bubble.failed ? <Text style={styles.bubbleError}>本轮未完成，可重新发送。</Text> : null}
+          : <View style={styles.typingRow}><ActivityIndicator size="small" color={theme.colors.primary} /><Text style={styles.muted}>{bubble.pending ? t('coach.typing') : t('coach.noOutput')}</Text></View>}
+        {bubble.failed ? <Text style={styles.bubbleError}>{t('coach.incomplete')}</Text> : null}
       </View>
     </View>;
   }
@@ -311,6 +348,8 @@ const styles = StyleSheet.create({
   emptyBody: { color: theme.colors.muted, fontSize: 13, lineHeight: 20, textAlign: 'center' },
   notice: { marginHorizontal: 16, marginBottom: 8, backgroundColor: '#FEF3F2', borderRadius: 12, padding: 11 },
   noticeText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+  noticeRetry: { alignSelf: 'flex-start', marginTop: 7, paddingVertical: 2 },
+  noticeRetryText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 7 },
   statusText: { color: theme.colors.muted, fontSize: 12 },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 9, paddingHorizontal: 14, paddingTop: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, backgroundColor: theme.colors.surface },

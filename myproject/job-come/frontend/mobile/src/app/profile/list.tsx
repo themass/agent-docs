@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { activateProfile, listProfiles, type ProfileListItem } from '../../api/profileApi';
 import { useAuth } from '../../auth/AuthProvider';
+import { useI18n, translate } from '../../i18n';
 import { theme } from '../../theme';
 
 /**
@@ -16,22 +17,30 @@ import { theme } from '../../theme';
  */
 export default function ProfileListRoute() {
   const { setActiveProfileId } = useAuth();
+  const { t } = useI18n();
   const [profiles, setProfiles] = useState<ProfileListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const busy = switchingId !== null;
 
-  useEffect(() => {
-    let mounted = true;
-    listProfiles().then((result) => {
-      if (!mounted) return;
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await listProfiles();
       setProfiles(result.profiles);
-    }).catch((cause: unknown) => {
-      if (mounted) setError(cause instanceof Error ? cause.message : '暂时无法读取档案列表。');
-    }).finally(() => { if (mounted) setLoading(false); });
-    return () => { mounted = false; };
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : translate('profileList.errorRead'));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => { void load(); }, 0);
+    return () => clearTimeout(timer);
+  }, [load]);
 
   const selectProfile = useCallback(async (id: string) => {
     if (busy) return;
@@ -49,10 +58,10 @@ export default function ProfileListRoute() {
       router.back();
     } catch (cause) {
       setSwitchingId(null);
-      setError(cause instanceof Error ? cause.message : '切换档案失败。');
+      setError(cause instanceof Error ? cause.message : t('profileList.errorSwitch'));
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     }
-  }, [busy, setActiveProfileId]);
+  }, [busy, setActiveProfileId, t]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -60,13 +69,13 @@ export default function ProfileListRoute() {
         <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12} style={styles.back}>
           <Ionicons name="chevron-back" size={22} color={theme.colors.ink} />
         </Pressable>
-        <Text style={styles.title}>档案列表</Text>
+        <Text style={styles.title}>{t('profileList.title')}</Text>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.subtitle}>当前使用的档案会用于优化、下载和面试。点其他档案即可切换。</Text>
-        {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View> : null}
-        {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在读取档案…</Text></View> : null}
-        {!loading && profiles.length === 0 ? <Text style={styles.muted}>还没有档案，先在「简历」页上传一份。</Text> : null}
+        <Text style={styles.subtitle}>{t('profileList.subtitle')}</Text>
+        {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable accessibilityRole="button" onPress={() => void load()} style={styles.retryAction}><Text style={styles.retryText}>{t('common.retry')}</Text></Pressable></View> : null}
+        {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>{t('profileList.reading')}</Text></View> : null}
+        {!loading && profiles.length === 0 ? <Text style={styles.muted}>{t('profileList.empty')}</Text> : null}
         {profiles.map((item) => {
           const switching = switchingId === item.id;
           return (
@@ -79,12 +88,12 @@ export default function ProfileListRoute() {
             >
               <View style={styles.rowCopy}>
                 <View style={styles.rowTitleLine}>
-                  <Text style={styles.rowTitle}>{item.contact_name || '未命名档案'}</Text>
-                  {item.is_active ? <View style={styles.activePill}><Text style={styles.activePillText}>当前</Text></View> : null}
+                  <Text style={styles.rowTitle}>{item.contact_name || t('profileList.unnamed')}</Text>
+                  {item.is_active ? <View style={styles.activePill}><Text style={styles.activePillText}>{t('profileList.current')}</Text></View> : null}
                 </View>
                 {item.summary_text ? <Text numberOfLines={2} style={styles.rowSummary}>{item.summary_text}</Text> : null}
                 <Text style={styles.rowMeta}>
-                  {switching ? '正在切换…' : `更新于 ${item.updated_at.slice(0, 10)}${item.status && item.status !== 'active' ? ` · ${item.status}` : ''}`}
+                  {switching ? t('profileList.switching') : `${t('profileList.updatedAt', { date: item.updated_at.slice(0, 10) })}${item.status && item.status !== 'active' ? ` · ${item.status}` : ''}`}
                 </Text>
               </View>
               {switching ? <ActivityIndicator color={theme.colors.primary} /> : <Ionicons name={item.is_active ? 'checkmark' : 'chevron-forward'} size={18} color={item.is_active ? theme.colors.primary : theme.colors.muted} />}
@@ -118,4 +127,6 @@ const styles = StyleSheet.create({
   muted: { color: theme.colors.muted, fontSize: 12 },
   errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 },
   errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+  retryAction: { alignSelf: 'flex-start', marginTop: 8, paddingVertical: 2 },
+  retryText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' },
 });

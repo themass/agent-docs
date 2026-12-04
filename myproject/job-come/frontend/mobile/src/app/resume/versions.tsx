@@ -7,16 +7,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Dialog, Portal, Text as PaperText } from 'react-native-paper';
 import { deleteResumeVersion, listResumeVersions, type ResumeVersionGroup, type ResumeVersionItem } from '../../api/resumeApi';
 import { getSelectedVersionId, setSelectedVersionId } from '../../profile/versionSelection';
+import { useI18n, translate } from '../../i18n';
+import type { MessageKey } from '../../i18n/types';
 import { theme } from '../../theme';
 
-const ELEVATION_LABELS: Record<string, string> = {
-  conservative: '保守', standard: '标准', elevated: '高拔高',
+const ELEVATION_KEYS: Record<string, MessageKey> = {
+  conservative: 'versions.elevation.conservative', standard: 'versions.elevation.standard', elevated: 'versions.elevation.elevated',
 };
-const LOCALE_LABELS: Record<string, string> = {
-  'zh-CN': '中文', 'en-US': '英文', 'zh-en': '中英双语',
+const LOCALE_KEYS: Record<string, MessageKey> = {
+  'zh-CN': 'versions.locale.zh-CN', 'en-US': 'versions.locale.en-US', 'zh-en': 'versions.locale.zh-en',
 };
-const REVIEW_LABELS: Record<string, string> = {
-  passed: '质检通过', failed: '质检未通过', pending: '质检中', skipped: '未质检',
+const REVIEW_KEYS: Record<string, MessageKey> = {
+  passed: 'versions.review.passed', failed: 'versions.review.failed', pending: 'versions.review.pending', skipped: 'versions.review.skipped',
 };
 
 /**
@@ -26,6 +28,7 @@ const REVIEW_LABELS: Record<string, string> = {
  * confirmation because the draft's exported files die with it.
  */
 export default function ResumeVersionsRoute() {
+  const { t } = useI18n();
   const [groups, setGroups] = useState<ResumeVersionGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -39,7 +42,7 @@ export default function ResumeVersionsRoute() {
       const result = await listResumeVersions();
       setGroups(result.groups ?? []);
     } catch (cause) {
-      setLoadError(cause instanceof Error ? cause.message : '暂时无法读取简历版本。');
+      setLoadError(cause instanceof Error ? cause.message : translate('versions.errorLoad'));
     } finally { setLoading(false); }
   }, []);
 
@@ -52,10 +55,10 @@ export default function ResumeVersionsRoute() {
     setSelectedId(item.id);
     setSelectedVersionId(item.id);
     Haptics.selectionAsync().catch(() => {});
-    Alert.alert('已选中该版本', '这一版的内容可以在「版本预览」里直接查看；「简历」页现在显示的也是这一版。', [
-      { text: '留在版本列表' },
-      { text: '查看这一版', onPress: () => router.push({ pathname: '/resume/preview', params: { id: item.id } }) },
-      { text: '返回简历', onPress: () => router.back() },
+    Alert.alert(t('versions.selectedTitle'), t('versions.selectedBody'), [
+      { text: t('versions.stayInList') },
+      { text: t('versions.viewThisVersion'), onPress: () => router.push({ pathname: '/resume/preview', params: { id: item.id } }) },
+      { text: t('versions.backToResume'), onPress: () => router.back() },
     ]);
   }
 
@@ -75,7 +78,7 @@ export default function ResumeVersionsRoute() {
       }
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
-      Alert.alert('删除失败', cause instanceof Error ? cause.message : '请稍后再试。');
+      Alert.alert(t('versions.deleteFailedTitle'), cause instanceof Error ? cause.message : t('versions.deleteFailedFallback'));
     } finally { setDeleteBusy(false); setDeleting(null); }
   }
 
@@ -87,19 +90,19 @@ export default function ResumeVersionsRoute() {
         <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12} style={styles.back}>
           <Ionicons name="chevron-back" size={22} color={theme.colors.ink} />
         </Pressable>
-        <Text style={styles.title}>简历版本</Text>
+        <Text style={styles.title}>{t('versions.title')}</Text>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.subtitle}>每一版优化稿都是一个版本。点选后「简历」页切换到这一版；最新生成的在最上面。</Text>
-        {loadError ? <View style={styles.errorBox}><Text style={styles.errorText}>{loadError}</Text></View> : null}
-        {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>正在读取版本…</Text></View> : null}
+        <Text style={styles.subtitle}>{t('versions.subtitle')}</Text>
+        {loadError ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{loadError}</Text><Pressable accessibilityRole="button" onPress={() => void refresh()} style={styles.retryAction}><Text style={styles.retryText}>{t('common.retry')}</Text></Pressable></View> : null}
+        {loading ? <View style={styles.loading}><ActivityIndicator color={theme.colors.primary} /><Text style={styles.muted}>{t('versions.reading')}</Text></View> : null}
         {!loading && totalVersions === 0 ? (
-          <View style={styles.empty}><Text style={styles.emptyTitle}>还没有优化稿</Text><Text style={styles.emptyText}>在「简历」页点「优化并下载」生成第一版，这里就会出现它的版本记录。</Text></View>
+          <View style={styles.empty}><Text style={styles.emptyTitle}>{t('versions.emptyTitle')}</Text><Text style={styles.emptyText}>{t('versions.emptyText')}</Text></View>
         ) : null}
         {!loading && groups.map((group) => (
           <View key={group.profile_id} style={styles.group}>
-            <Text style={styles.groupTitle}>{group.contact_name || '职业档案'}{group.is_active ? '（当前）' : ''}</Text>
-            {group.versions.length === 0 ? <Text style={styles.muted}>这个档案还没有优化稿。</Text> : null}
+            <Text style={styles.groupTitle}>{group.contact_name || t('versions.profileFallback')}{group.is_active ? t('versions.currentSuffix') : ''}</Text>
+            {group.versions.length === 0 ? <Text style={styles.muted}>{t('versions.emptyForProfile')}</Text> : null}
             {group.versions.map((item, index) => {
               const selected = selectedId === item.id;
               const exportDone = item.exports.find((e) => e.status === 'done');
@@ -112,20 +115,20 @@ export default function ResumeVersionsRoute() {
                 >
                   <View style={styles.rowCopy}>
                     <View style={styles.rowTitleLine}>
-                      <Text style={styles.rowTitle}>{index === 0 ? '最新 · ' : ''}{ELEVATION_LABELS[item.elevation_level] ?? item.elevation_level} · {LOCALE_LABELS[item.locale] ?? item.locale}</Text>
-                      {selected ? <View style={styles.selectedPill}><Text style={styles.selectedPillText}>正在查看</Text></View> : null}
+                      <Text style={styles.rowTitle}>{index === 0 ? t('versions.latestPrefix') : ''}{ELEVATION_KEYS[item.elevation_level] ? t(ELEVATION_KEYS[item.elevation_level]) : item.elevation_level} · {LOCALE_KEYS[item.locale] ? t(LOCALE_KEYS[item.locale]) : item.locale}</Text>
+                      {selected ? <View style={styles.selectedPill}><Text style={styles.selectedPillText}>{t('versions.viewing')}</Text></View> : null}
                     </View>
                     <Text style={styles.rowMeta}>
-                      {formatDate(item.created_at)}{item.job ? ` · 针对「${item.job.title}${item.job.company ? ` @ ${item.job.company}` : ''}」` : ''}
+                      {formatDate(item.created_at)}{item.job ? t('versions.jobTag', { title: item.job.title, company: item.job.company ? t('versions.jobCompany', { company: item.job.company }) : '' }) : ''}
                     </Text>
                     <Text style={styles.rowMeta}>
-                      {REVIEW_LABELS[item.reviewer_status] ?? item.reviewer_status}
-                      {item.exports.length > 0 ? ` · 已导出 ${item.exports.length} 个文件${exportDone ? '（可下载）' : ''}` : ''}
+                      {REVIEW_KEYS[item.reviewer_status] ? t(REVIEW_KEYS[item.reviewer_status]) : item.reviewer_status}
+                      {item.exports.length > 0 ? t('versions.exported', { count: item.exports.length, downloadable: exportDone ? t('versions.downloadable') : '' }) : ''}
                     </Text>
                   </View>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="删除这个版本"
+                    accessibilityLabel={t('versions.deleteA11y')}
                     hitSlop={10}
                     onPress={() => setDeleting({ groupId: group.profile_id, item })}
                     style={styles.trash}
@@ -140,13 +143,13 @@ export default function ResumeVersionsRoute() {
       </ScrollView>
       <Portal>
         <Dialog visible={deleting !== null} onDismiss={() => !deleteBusy && setDeleting(null)}>
-          <Dialog.Title>删除这个版本？</Dialog.Title>
+          <Dialog.Title>{t('versions.deleteTitle')}</Dialog.Title>
           <Dialog.Content>
-            <PaperText style={styles.conflictText}>该版本已导出的文件会一起删除，档案本身不受影响。此操作不能撤销。</PaperText>
+            <PaperText style={styles.conflictText}>{t('versions.deleteBody')}</PaperText>
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={() => setDeleting(null)}>取消</Button>
-            <Button mode="contained" buttonColor={theme.colors.danger} loading={deleteBusy} onPress={() => void confirmDelete()}>删除</Button>
+            <Button onPress={() => setDeleting(null)}>{t('common.cancel')}</Button>
+            <Button mode="contained" buttonColor={theme.colors.danger} loading={deleteBusy} onPress={() => void confirmDelete()}>{t('common.delete')}</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
@@ -183,6 +186,8 @@ const styles = StyleSheet.create({
   muted: { color: theme.colors.muted, fontSize: 12 },
   errorBox: { padding: 12, backgroundColor: '#FEF3F2', borderRadius: 12, marginBottom: 12 },
   errorText: { color: theme.colors.danger, fontSize: 12, lineHeight: 18 },
+  retryAction: { alignSelf: 'flex-start', marginTop: 8, paddingVertical: 2 },
+  retryText: { color: theme.colors.danger, fontSize: 12, fontWeight: '700' },
   empty: { backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 18, alignItems: 'center', padding: 26 },
   emptyTitle: { color: theme.colors.ink, fontSize: 15, fontWeight: '700' },
   emptyText: { color: theme.colors.muted, fontSize: 12.5, lineHeight: 19, marginTop: 8, textAlign: 'center' },

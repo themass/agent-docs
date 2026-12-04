@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button, TextInput } from 'react-native-paper';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ProfilePayload } from '../api/profileApi';
+import { useI18n } from '../i18n';
 import { theme } from '../theme';
 
 /**
@@ -13,22 +14,24 @@ import { theme } from '../theme';
 export type PayloadPatch = (fn: (payload: ProfilePayload) => ProfilePayload) => void;
 
 export function ContactFields({ payload, patch }: { payload: ProfilePayload; patch: PayloadPatch }) {
+  const { t } = useI18n();
   const contact = payload.contact;
   const setContact = (key: 'name' | 'email' | 'phone' | 'location', value: string) =>
     patch((prev) => ({ ...prev, contact: { ...prev.contact, [key]: value.trim() || null } }));
   return (
-    <Section title="联系方式">
-      <Field label="姓名" value={contact.name ?? ''} onChangeText={(v) => setContact('name', v)} maxLength={128} />
-      <Field label="邮箱" value={contact.email ?? ''} onChangeText={(v) => setContact('email', v)} keyboardType="email-address" autoCapitalize="none" maxLength={254} />
-      <Field label="电话" value={contact.phone ?? ''} onChangeText={(v) => setContact('phone', v)} keyboardType="phone-pad" maxLength={64} />
-      <Field label="所在地" value={contact.location ?? ''} onChangeText={(v) => setContact('location', v)} maxLength={128} />
+    <Section title={t('editor.contactTitle')}>
+      <Field label={t('editor.name')} value={contact.name ?? ''} onChangeText={(v) => setContact('name', v)} maxLength={128} />
+      <Field label={t('editor.email')} value={contact.email ?? ''} onChangeText={(v) => setContact('email', v)} keyboardType="email-address" autoCapitalize="none" maxLength={254} />
+      <Field label={t('editor.phone')} value={contact.phone ?? ''} onChangeText={(v) => setContact('phone', v)} keyboardType="phone-pad" maxLength={64} />
+      <Field label={t('editor.location')} value={contact.location ?? ''} onChangeText={(v) => setContact('location', v)} maxLength={128} />
     </Section>
   );
 }
 
 export function SummaryField({ payload, patch }: { payload: ProfilePayload; patch: PayloadPatch }) {
+  const { t } = useI18n();
   return (
-    <Section title="个人概述">
+    <Section title={t('editor.summaryTitle')}>
       <TextInput
         mode="outlined"
         multiline
@@ -36,13 +39,14 @@ export function SummaryField({ payload, patch }: { payload: ProfilePayload; patc
         style={[styles.textArea, styles.tall]}
         value={payload.summary ?? ''}
         onChangeText={(v) => patch((prev) => ({ ...prev, summary: v.trim() || null }))}
-        placeholder="一段话说明你的方向和最重要的成果"
+        placeholder={t('editor.summaryPlaceholder')}
       />
     </Section>
   );
 }
 
 export function ExperienceEditor({ payload, patch, onAdd }: { payload: ProfilePayload; patch: PayloadPatch; onAdd: () => void }) {
+  const { t } = useI18n();
   const items = payload.experiences ?? [];
   const patchAt = (index: number, change: Partial<(typeof items)[number]>) =>
     patch((prev) => {
@@ -52,18 +56,18 @@ export function ExperienceEditor({ payload, patch, onAdd }: { payload: ProfilePa
     });
   const remove = (index: number) => patch((prev) => ({ ...prev, experiences: (prev.experiences ?? []).filter((_, i) => i !== index) }));
   return (
-    <Section title={`工作经历 · ${items.length}`} onAdd={onAdd}>
+    <Section title={t('editor.experienceTitle', { count: items.length })} onAdd={onAdd}>
       {items.map((item, index) => (
         <EntryCard key={item.id} onRemove={() => remove(index)}>
-          <Field label="公司" value={item.company} onChangeText={(v) => patchAt(index, { company: v })} />
-          <Field label="职位" value={item.title} onChangeText={(v) => patchAt(index, { title: v })} />
+          <Field label={t('editor.company')} value={item.company} onChangeText={(v) => patchAt(index, { company: v })} />
+          <Field label={t('editor.jobTitle')} value={item.title} onChangeText={(v) => patchAt(index, { title: v })} />
           <View style={styles.rowFields}>
-            <Field style={styles.half} label="开始 (2019-03)" value={item.start_date ?? ''} onChangeText={(v) => patchAt(index, { start_date: v.trim() })} />
-            <Field style={styles.half} label="结束（空 = 至今）" value={item.end_date ?? ''} onChangeText={(v) => patchAt(index, { end_date: v.trim() || null })} />
+            <Field style={styles.half} label={t('editor.startDateExample')} value={item.start_date ?? ''} onChangeText={(v) => patchAt(index, { start_date: v.trim() })} />
+            <Field style={styles.half} label={t('editor.endDateOpen')} value={item.end_date ?? ''} onChangeText={(v) => patchAt(index, { end_date: v.trim() || null })} />
           </View>
-          <Field label="地点" value={item.location ?? ''} onChangeText={(v) => patchAt(index, { location: v.trim() || null })} />
-          <Field label="负责范围与量级" value={item.scope ?? ''} onChangeText={(v) => patchAt(index, { scope: v })} multiline rows={2} />
-          <Field label="工作要点（每行一条）" value={(item.highlights ?? []).join('\n')} onChangeText={(v) => patchAt(index, { highlights: v.split('\n') })} multiline rows={4} />
+          <Field label={t('editor.place')} value={item.location ?? ''} onChangeText={(v) => patchAt(index, { location: v.trim() || null })} />
+          <Field label={t('editor.scope')} value={item.scope ?? ''} onChangeText={(v) => patchAt(index, { scope: v })} multiline rows={2} />
+          <Field label={t('editor.highlights')} value={(item.highlights ?? []).join('\n')} onChangeText={(v) => patchAt(index, { highlights: v.split('\n') })} multiline rows={4} />
         </EntryCard>
       ))}
     </Section>
@@ -71,6 +75,7 @@ export function ExperienceEditor({ payload, patch, onAdd }: { payload: ProfilePa
 }
 
 export function ProjectEditor({ payload, patch, onAdd }: { payload: ProfilePayload; patch: PayloadPatch; onAdd: () => void }) {
+  const { t } = useI18n();
   const items = payload.projects ?? [];
   const patchAt = (index: number, change: Partial<(typeof items)[number]>) =>
     patch((prev) => {
@@ -80,18 +85,18 @@ export function ProjectEditor({ payload, patch, onAdd }: { payload: ProfilePaylo
     });
   const remove = (index: number) => patch((prev) => ({ ...prev, projects: (prev.projects ?? []).filter((_, i) => i !== index) }));
   return (
-    <Section title={`项目经历 · ${items.length}`} onAdd={onAdd}>
+    <Section title={t('editor.projectsTitle', { count: items.length })} onAdd={onAdd}>
       {items.map((item, index) => (
         <EntryCard key={item.id} onRemove={() => remove(index)}>
-          <Field label="项目名" value={item.name} onChangeText={(v) => patchAt(index, { name: v })} />
-          <Field label="我的角色" value={item.role ?? ''} onChangeText={(v) => patchAt(index, { role: v.trim() || null })} />
+          <Field label={t('editor.projectName')} value={item.name} onChangeText={(v) => patchAt(index, { name: v })} />
+          <Field label={t('editor.myRole')} value={item.role ?? ''} onChangeText={(v) => patchAt(index, { role: v.trim() || null })} />
           <View style={styles.rowFields}>
-            <Field style={styles.half} label="开始 (2021-06)" value={item.start_date ?? ''} onChangeText={(v) => patchAt(index, { start_date: v.trim() })} />
-            <Field style={styles.half} label="结束（空 = 至今）" value={item.end_date ?? ''} onChangeText={(v) => patchAt(index, { end_date: v.trim() || null })} />
+            <Field style={styles.half} label={t('editor.startDateExampleProject')} value={item.start_date ?? ''} onChangeText={(v) => patchAt(index, { start_date: v.trim() })} />
+            <Field style={styles.half} label={t('editor.endDateOpen')} value={item.end_date ?? ''} onChangeText={(v) => patchAt(index, { end_date: v.trim() || null })} />
           </View>
-          <Field label="一句话介绍" value={item.description ?? ''} onChangeText={(v) => patchAt(index, { description: v })} multiline rows={2} />
-          <Field label="量级与角色" value={item.scope ?? ''} onChangeText={(v) => patchAt(index, { scope: v })} multiline rows={2} />
-          <Field label="项目要点（每行一条）" value={(item.highlights ?? []).join('\n')} onChangeText={(v) => patchAt(index, { highlights: v.split('\n') })} multiline rows={4} />
+          <Field label={t('editor.projectIntro')} value={item.description ?? ''} onChangeText={(v) => patchAt(index, { description: v })} multiline rows={2} />
+          <Field label={t('editor.projectScope')} value={item.scope ?? ''} onChangeText={(v) => patchAt(index, { scope: v })} multiline rows={2} />
+          <Field label={t('editor.projectHighlights')} value={(item.highlights ?? []).join('\n')} onChangeText={(v) => patchAt(index, { highlights: v.split('\n') })} multiline rows={4} />
         </EntryCard>
       ))}
     </Section>
@@ -99,6 +104,7 @@ export function ProjectEditor({ payload, patch, onAdd }: { payload: ProfilePaylo
 }
 
 export function EducationEditor({ payload, patch, onAdd }: { payload: ProfilePayload; patch: PayloadPatch; onAdd: () => void }) {
+  const { t } = useI18n();
   const items = payload.education ?? [];
   const patchAt = (index: number, change: Partial<(typeof items)[number]>) =>
     patch((prev) => {
@@ -108,17 +114,17 @@ export function EducationEditor({ payload, patch, onAdd }: { payload: ProfilePay
     });
   const remove = (index: number) => patch((prev) => ({ ...prev, education: (prev.education ?? []).filter((_, i) => i !== index) }));
   return (
-    <Section title={`教育经历 · ${items.length}`} onAdd={onAdd}>
+    <Section title={t('editor.educationTitle', { count: items.length })} onAdd={onAdd}>
       {items.map((item, index) => (
         <EntryCard key={item.id} onRemove={() => remove(index)}>
-          <Field label="学校" value={item.school} onChangeText={(v) => patchAt(index, { school: v })} />
+          <Field label={t('editor.school')} value={item.school} onChangeText={(v) => patchAt(index, { school: v })} />
           <View style={styles.rowFields}>
-            <Field style={styles.half} label="学位" value={item.degree ?? ''} onChangeText={(v) => patchAt(index, { degree: v.trim() || null })} />
-            <Field style={styles.half} label="专业" value={item.major ?? ''} onChangeText={(v) => patchAt(index, { major: v.trim() || null })} />
+            <Field style={styles.half} label={t('editor.degree')} value={item.degree ?? ''} onChangeText={(v) => patchAt(index, { degree: v.trim() || null })} />
+            <Field style={styles.half} label={t('editor.major')} value={item.major ?? ''} onChangeText={(v) => patchAt(index, { major: v.trim() || null })} />
           </View>
           <View style={styles.rowFields}>
-            <Field style={styles.half} label="开始" value={item.start_date ?? ''} onChangeText={(v) => patchAt(index, { start_date: v.trim() })} />
-            <Field style={styles.half} label="结束" value={item.end_date ?? ''} onChangeText={(v) => patchAt(index, { end_date: v.trim() || null })} />
+            <Field style={styles.half} label={t('editor.start')} value={item.start_date ?? ''} onChangeText={(v) => patchAt(index, { start_date: v.trim() })} />
+            <Field style={styles.half} label={t('editor.end')} value={item.end_date ?? ''} onChangeText={(v) => patchAt(index, { end_date: v.trim() || null })} />
           </View>
         </EntryCard>
       ))}
@@ -127,6 +133,7 @@ export function EducationEditor({ payload, patch, onAdd }: { payload: ProfilePay
 }
 
 export function SkillEditor({ payload, patch, onAdd }: { payload: ProfilePayload; patch: PayloadPatch; onAdd: () => void }) {
+  const { t } = useI18n();
   const items = payload.skills ?? [];
   const patchAt = (index: number, change: Partial<(typeof items)[number]>) =>
     patch((prev) => {
@@ -136,11 +143,11 @@ export function SkillEditor({ payload, patch, onAdd }: { payload: ProfilePayload
     });
   const remove = (index: number) => patch((prev) => ({ ...prev, skills: (prev.skills ?? []).filter((_, i) => i !== index) }));
   return (
-    <Section title={`技能 · ${items.length}`} onAdd={onAdd}>
+    <Section title={t('editor.skillsTitle', { count: items.length })} onAdd={onAdd}>
       {items.map((item, index) => (
         <View key={`${item.name}-${index}`} style={styles.skillRow}>
-          <Field style={styles.skillName} label="技能" value={item.name} onChangeText={(v) => patchAt(index, { name: v })} />
-          <Field style={styles.skillLevel} label="程度" value={item.level ?? ''} onChangeText={(v) => patchAt(index, { level: v.trim() || null })} />
+          <Field style={styles.skillName} label={t('editor.skill')} value={item.name} onChangeText={(v) => patchAt(index, { name: v })} />
+          <Field style={styles.skillLevel} label={t('editor.level')} value={item.level ?? ''} onChangeText={(v) => patchAt(index, { level: v.trim() || null })} />
           <Pressable accessibilityRole="button" onPress={() => remove(index)} hitSlop={10} style={styles.remove}>
             <Ionicons name="trash-outline" size={18} color={theme.colors.muted} />
           </Pressable>
@@ -151,11 +158,12 @@ export function SkillEditor({ payload, patch, onAdd }: { payload: ProfilePayload
 }
 
 function Section({ title, onAdd, children }: { title: string; onAdd?: () => void; children: React.ReactNode }) {
+  const { t } = useI18n();
   return (
     <View style={styles.section}>
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>{title}</Text>
-        {onAdd ? <Button mode="text" compact labelStyle={styles.addLabel} onPress={onAdd}>+ 添加</Button> : null}
+        {onAdd ? <Button mode="text" compact labelStyle={styles.addLabel} onPress={onAdd}>{t('editor.add')}</Button> : null}
       </View>
       {children}
     </View>

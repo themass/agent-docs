@@ -6,17 +6,21 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Text as PaperText } from 'react-native-paper';
 import { listApplications, updateApplicationStatus, type Application, type ApplicationStatus } from '../../api/applicationApi';
 import { useAuth } from '../../auth/AuthProvider';
+import { useI18n, translate } from '../../i18n';
+import type { MessageKey } from '../../i18n/types';
 import { theme } from '../../theme';
 
-const STATUS_OPTIONS: { value: ApplicationStatus; label: string; hint: string }[] = [
-  { value: 'evaluated', label: '已评估', hint: '看过机会，还没决定' },
-  { value: 'applied', label: '已申请', hint: '已经投出简历' },
-  { value: 'interviewing', label: '面试中', hint: '进入面试环节' },
-  { value: 'offer', label: '已录用', hint: '拿到 offer' },
-  { value: 'rejected', label: '未通过', hint: '流程终止' },
-  { value: 'skipped', label: '暂不申请', hint: '先放一放' },
-];
-const STATUS_LABEL = Object.fromEntries(STATUS_OPTIONS.map((item) => [item.value, item.label])) as Record<ApplicationStatus, string>;
+const STATUS_KEYS: Record<ApplicationStatus, { label: MessageKey; hint: MessageKey }> = {
+  evaluated: { label: 'applications.status.evaluated.label', hint: 'applications.status.evaluated.hint' },
+  applied: { label: 'applications.status.applied.label', hint: 'applications.status.applied.hint' },
+  interviewing: { label: 'applications.status.interviewing.label', hint: 'applications.status.interviewing.hint' },
+  offer: { label: 'applications.status.offer.label', hint: 'applications.status.offer.hint' },
+  rejected: { label: 'applications.status.rejected.label', hint: 'applications.status.rejected.hint' },
+  skipped: { label: 'applications.status.skipped.label', hint: 'applications.status.skipped.hint' },
+};
+const STATUS_OPTIONS: { value: ApplicationStatus; labelKey: MessageKey; hintKey: MessageKey }[] = (
+  Object.keys(STATUS_KEYS) as ApplicationStatus[]
+).map((value) => ({ value, labelKey: STATUS_KEYS[value].label, hintKey: STATUS_KEYS[value].hint }));
 
 function renderBackdrop(props: BottomSheetBackdropProps) {
   return <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.4} pressBehavior="close" />;
@@ -24,6 +28,7 @@ function renderBackdrop(props: BottomSheetBackdropProps) {
 
 export default function ApplicationsRoute() {
   const { activeProfileId } = useAuth();
+  const { t } = useI18n();
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -36,7 +41,7 @@ export default function ApplicationsRoute() {
     if (refresh) setRefreshing(true); else setLoading(true);
     setError(null);
     try { setApplications(await listApplications(activeProfileId)); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : '暂时无法读取申请记录。'); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : translate('applications.errorLoad')); }
     finally { setLoading(false); setRefreshing(false); }
   }, [activeProfileId]);
 
@@ -59,7 +64,7 @@ export default function ApplicationsRoute() {
       setApplications((current) => current.map((item) => item.id === updated.id ? updated : item));
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '更新申请阶段失败。');
+      setError(cause instanceof Error ? cause.message : t('applications.errorUpdate'));
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setBusyId(null);
@@ -69,17 +74,17 @@ export default function ApplicationsRoute() {
 
   return <SafeAreaView style={styles.safe} edges={['top']}>
     <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={theme.colors.primary} />}>
-      <Text style={styles.kicker}>JOB SEARCH</Text><Text style={styles.title}>求职申请</Text><Text style={styles.subtitle}>集中查看机会，并记录每次申请的进展。</Text>
-      {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Text accessibilityRole="button" onPress={() => void load()} style={styles.retryText}>重试</Text></View> : null}
-      {loading ? <View style={styles.loading}><Text style={styles.muted}>正在读取申请…</Text></View> : null}
-      {!loading && !activeProfileId ? <Empty title="先建立简历档案" body="上传简历并启用档案后，这里会显示相关申请记录。" /> : null}
-      {!loading && activeProfileId && applications.length === 0 ? <Empty title="还没有申请记录" body="从网页端创建申请后，可以在这里更新进度。" /> : null}
+      <Text style={styles.kicker}>{t('applications.kicker')}</Text><Text style={styles.title}>{t('applications.title')}</Text><Text style={styles.subtitle}>{t('applications.subtitle')}</Text>
+      {error ? <View accessibilityRole="alert" style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Text accessibilityRole="button" onPress={() => void load()} style={styles.retryText}>{t('common.retry')}</Text></View> : null}
+      {loading ? <View style={styles.loading}><Text style={styles.muted}>{t('applications.loading')}</Text></View> : null}
+      {!loading && !activeProfileId ? <Empty title={t('applications.emptyNoProfileTitle')} body={t('applications.emptyNoProfileBody')} /> : null}
+      {!loading && activeProfileId && applications.length === 0 ? <Empty title={t('applications.emptyListTitle')} body={t('applications.emptyListBody')} /> : null}
       {!loading ? applications.map((application) => <View key={application.id} style={styles.card}>
-        <View style={styles.cardTop}><View style={styles.cardCopy}><Text style={styles.company}>{application.company || '未填写公司'}</Text><Text style={styles.role}>{application.title || '未命名岗位'}</Text></View><View style={styles.currentStatus}><Text style={styles.currentStatusText}>{STATUS_LABEL[application.status ?? 'evaluated']}</Text></View></View>
-        <Text style={styles.meta}>{application.applied_at ? `申请于 ${application.applied_at.slice(0, 10)}` : '申请日期未记录'}{application.follow_up_on ? `  ·  跟进 ${application.follow_up_on.slice(0, 10)}` : ''}</Text>
+        <View style={styles.cardTop}><View style={styles.cardCopy}><Text style={styles.company}>{application.company || t('applications.unknownCompany')}</Text><Text style={styles.role}>{application.title || t('applications.unknownRole')}</Text></View><View style={styles.currentStatus}><Text style={styles.currentStatusText}>{t(STATUS_KEYS[application.status ?? 'evaluated'].label)}</Text></View></View>
+        <Text style={styles.meta}>{application.applied_at ? t('applications.appliedOn', { date: application.applied_at.slice(0, 10) }) : t('applications.noAppliedDate')}{application.follow_up_on ? t('applications.followUp', { date: application.follow_up_on.slice(0, 10) }) : ''}</Text>
         {application.note ? <Text numberOfLines={3} style={styles.note}>{application.note}</Text> : null}
         <Button mode="outlined" compact onPress={() => openSheet(application)} disabled={busyId === application.id} style={styles.updateBtn}>
-          {busyId === application.id ? '更新中…' : '更新阶段'}
+          {busyId === application.id ? t('applications.updating') : t('applications.updateStage')}
         </Button>
       </View>) : null}
     </ScrollView>
@@ -92,8 +97,8 @@ export default function ApplicationsRoute() {
       onDismiss={() => setSheetApp(null)}
     >
       <BottomSheetView style={styles.sheetHeader}>
-        <PaperText variant="titleMedium" style={styles.sheetTitle}>更新到哪一步？</PaperText>
-        <PaperText variant="bodySmall" style={styles.muted}>{sheetApp.company || '未填写公司'} · {sheetApp.title || '未命名岗位'}</PaperText>
+        <PaperText variant="titleMedium" style={styles.sheetTitle}>{t('applications.sheetTitle')}</PaperText>
+        <PaperText variant="bodySmall" style={styles.muted}>{sheetApp.company || t('applications.unknownCompany')} · {sheetApp.title || t('applications.unknownRole')}</PaperText>
       </BottomSheetView>
       <BottomSheetFlatList
         data={STATUS_OPTIONS}
@@ -101,7 +106,7 @@ export default function ApplicationsRoute() {
         renderItem={({ item }) => {
           const selected = (sheetApp.status ?? 'evaluated') === item.value;
           return <TouchableOpacity accessibilityRole="button" activeOpacity={0.7} onPress={() => void changeStatus(item.value)} style={[styles.sheetRow, selected && styles.sheetRowSelected]}>
-            <View style={styles.sheetRowCopy}><Text style={[styles.sheetRowLabel, selected && styles.sheetRowLabelSelected]}>{item.label}</Text><Text style={styles.sheetRowHint}>{item.hint}</Text></View>
+            <View style={styles.sheetRowCopy}><Text style={[styles.sheetRowLabel, selected && styles.sheetRowLabelSelected]}>{t(item.labelKey)}</Text><Text style={styles.sheetRowHint}>{t(item.hintKey)}</Text></View>
             {selected ? <Text style={styles.sheetCheck}>✓</Text> : null}
           </TouchableOpacity>;
         }}

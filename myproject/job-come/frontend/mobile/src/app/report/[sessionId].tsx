@@ -7,27 +7,30 @@ import { Button } from 'react-native-paper';
 import { ApiError } from '../../api/client';
 import { getMockReport, retryMockReport, type MockReport, type MockReportQuestion } from '../../api/interviewApi';
 import { nextPoll, START, type PollStop, type PollState } from '../../profile/reportPoll';
+import { useI18n, translate } from '../../i18n';
+import type { MessageKey } from '../../i18n/types';
 import { theme } from '../../theme';
 
 /** The five dimensions the server actually scores (schemas/coach.py). The old mobile page had
  * invented extra labels (clarity/depth/ownership/result/evidence) that the server never sends,
  * so a null dimension rendered under a name nobody would recognise. */
-const DIMENSION_LABELS: Record<string, string> = {
-  structure: '结构', relevance: '相关性', depth: '深度', communication: '表达', reflection: '反思',
+const DIMENSION_KEYS: Record<string, MessageKey> = {
+  structure: 'report.dimension.structure', relevance: 'report.dimension.relevance', depth: 'report.dimension.depth',
+  communication: 'report.dimension.communication', reflection: 'report.dimension.reflection',
 };
 
-const STYLE_LABELS: Record<string, string> = {
-  gentle: '温和引导', standard: '标准', pressure: '压力', deep: '业务深挖',
+const STYLE_KEYS: Record<string, MessageKey> = {
+  gentle: 'report.style.gentle', standard: 'report.style.standard', pressure: 'report.style.pressure', deep: 'report.style.deep',
 };
 
-const ENDED_LABELS: Record<string, string> = {
-  completed: '正常结束', user_ended: '提前结束', timeout: '未完成结束', superseded: '被新一轮取代',
+const ENDED_KEYS: Record<string, MessageKey> = {
+  completed: 'report.ended.completed', user_ended: 'report.ended.user_ended', timeout: 'report.ended.timeout', superseded: 'report.ended.superseded',
 };
 
-const SEVERITY_LABELS: Record<string, { text: string; color: string; bg: string }> = {
-  must: { text: '必须修正', color: theme.colors.danger, bg: '#FEF3F2' },
-  suggest: { text: '建议', color: theme.colors.warning, bg: '#FFF4E5' },
-  nit: { text: '细节', color: theme.colors.muted, bg: '#F1F3F9' },
+const SEVERITY_LABELS: Record<string, { key: MessageKey; color: string; bg: string }> = {
+  must: { key: 'report.severity.must', color: theme.colors.danger, bg: '#FEF3F2' },
+  suggest: { key: 'report.severity.suggest', color: theme.colors.warning, bg: '#FFF4E5' },
+  nit: { key: 'report.severity.nit', color: theme.colors.muted, bg: '#F1F3F9' },
 };
 
 const TIER_COLORS: Record<string, string> = {
@@ -51,6 +54,7 @@ function formatDateTime(iso: string | null): string {
  */
 export default function InterviewReportRoute() {
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  const { t } = useI18n();
   const [report, setReport] = useState<MockReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +64,7 @@ export default function InterviewReportRoute() {
   const load = useCallback(async () => {
     if (!sessionId) return;
     try { const data = await getMockReport(sessionId); setReport(data); setError(null); setPollStopped(null); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : '暂时无法读取报告。'); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : translate('report.errorLoad')); }
   }, [sessionId]);
 
   useEffect(() => {
@@ -103,7 +107,7 @@ export default function InterviewReportRoute() {
     if (!sessionId) return;
     setBusy(true); setError(null);
     try { setReport(await retryMockReport(sessionId)); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : '重新生成报告失败。'); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : t('report.errorRetry')); }
     finally { setBusy(false); }
   }
 
@@ -113,31 +117,31 @@ export default function InterviewReportRoute() {
         <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12} style={styles.back}>
           <Ionicons name="chevron-back" size={22} color={theme.colors.ink} />
         </Pressable>
-        <Text style={styles.headerTitle}>面试复盘</Text>
+        <Text style={styles.headerTitle}>{t('report.headerTitle')}</Text>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.subTitle}>本报告由独立评审根据你的原始回答评出，面试官没有参与打分。</Text>
-        {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Button mode="text" onPress={() => void load()}>重试读取</Button></View> : null}
-        {!report && !error ? <Loading text="正在读取报告…" /> : null}
+        <Text style={styles.subTitle}>{t('report.subTitle')}</Text>
+        {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Button mode="text" onPress={() => void load()}>{t('report.retryRead')}</Button></View> : null}
+        {!report && !error ? <Loading text={t('report.loading')} /> : null}
 
-        {report?.status === 'active' ? <Notice title="这场面试仍在进行" body="完成所有回答后，报告会开始生成。" /> : null}
+        {report?.status === 'active' ? <Notice title={t('report.activeTitle')} body={t('report.activeBody')} /> : null}
 
         {report?.status === 'pending' ? (
           <View style={styles.pendingBox}>
             <ActivityIndicator color={theme.colors.primary} />
-            <Text style={styles.pendingTitle}>{report.message || '评审进行中'}</Text>
-            {pollStopped === 'rejected' ? <Text style={styles.pendingNote}>没法再读取这份报告了，可能是登录已过期。请重新登录后再来。</Text>
-              : pollStopped === 'gave_up' ? <Text style={styles.pendingNote}>等了很久还没有结果，页面不再自动刷新，请稍后手动刷新。</Text>
-              : <Text style={styles.pendingNote}>页面会自动刷新，你也可以先离开，稍后回来看。</Text>}
+            <Text style={styles.pendingTitle}>{report.message || t('report.pendingFallback')}</Text>
+            {pollStopped === 'rejected' ? <Text style={styles.pendingNote}>{t('report.pendingRejected')}</Text>
+              : pollStopped === 'gave_up' ? <Text style={styles.pendingNote}>{t('report.pendingGaveUp')}</Text>
+              : <Text style={styles.pendingNote}>{t('report.pendingNote')}</Text>}
           </View>
         ) : null}
 
         {report?.status === 'failed' ? (
           <View style={styles.failed}>
-            <Text style={styles.failedTitle}>报告没有生成出来</Text>
-            <Text style={styles.body}>{report.message || '请稍后重试。'}</Text>
-            {!report.can_retry ? <Text style={styles.pendingNote}>已经重试过多次，这份报告不能再重新生成了。</Text> : null}
-            {report.can_retry ? <Button mode="contained" buttonColor={theme.colors.primary} loading={busy} onPress={() => void retry()}>{busy ? '正在提交…' : '重新生成'}</Button> : null}
+            <Text style={styles.failedTitle}>{t('report.failedTitle')}</Text>
+            <Text style={styles.body}>{report.message || t('report.failedFallback')}</Text>
+            {!report.can_retry ? <Text style={styles.pendingNote}>{t('report.failedExhausted')}</Text> : null}
+            {report.can_retry ? <Button mode="contained" buttonColor={theme.colors.primary} loading={busy} onPress={() => void retry()}>{busy ? t('report.retrying') : t('report.regenerate')}</Button> : null}
           </View>
         ) : null}
 
@@ -148,11 +152,12 @@ export default function InterviewReportRoute() {
 }
 
 function ReadyReport({ report }: { report: MockReport }) {
+  const { t } = useI18n();
   return <>
     <View style={styles.metaRow}>
-      <Text style={styles.meta}>面试官风格：{STYLE_LABELS[report.style ?? ''] ?? '标准'}</Text>
-      <Text style={styles.meta}>· 结束方式：{report.ended_early ? '提前结束' : ENDED_LABELS[report.ended_reason ?? ''] ?? '—'}</Text>
-      <Text style={styles.meta}>· 开始于 {formatDateTime(report.started_at)}</Text>
+      <Text style={styles.meta}>{t('report.metaStyle', { style: report.style ? t(STYLE_KEYS[report.style] ?? 'report.style.standard') : t('report.style.standard') })}</Text>
+      <Text style={styles.meta}>{t('report.metaEnded', { ended: report.ended_early ? t('report.ended.user_ended') : report.ended_reason && ENDED_KEYS[report.ended_reason] ? t(ENDED_KEYS[report.ended_reason]) : '—' })}</Text>
+      <Text style={styles.meta}>{t('report.metaStarted', { date: formatDateTime(report.started_at) })}</Text>
     </View>
 
     {/* Conclusion: the tier is the server's reading of THIS interview, with the reasons it
@@ -177,52 +182,52 @@ function ReadyReport({ report }: { report: MockReport }) {
         {report.summary?.verdict ? <Text style={styles.verdict}>{report.summary.verdict}</Text> : null}
         {(report.summary?.strengths.length || report.summary?.priorities.length) ? (
           <View style={styles.twoCol}>
-            <FeedbackList title="做得好的" items={report.summary?.strengths ?? []} tone="success" />
-            <FeedbackList title="最该先改的" items={report.summary?.priorities ?? []} tone="primary" />
+            <FeedbackList title={t('report.strengths')} items={report.summary?.strengths ?? []} tone="success" />
+            <FeedbackList title={t('report.priorities')} items={report.summary?.priorities ?? []} tone="primary" />
           </View>
         ) : null}
         {(report.checks.rejected_quotes ?? 0) > 0 ? (
-          <Text style={styles.finePrint}>总评里有 {report.checks.rejected_quotes} 处引用找不到你的原话，已去掉引用，文字保留。</Text>
+          <Text style={styles.finePrint}>{t('report.rejectedQuotes', { count: report.checks.rejected_quotes })}</Text>
         ) : null}
         {report.needs_review ? (
-          <Text style={styles.finePrint}>待复核：这份报告的分数与上一次的评审相差超过 2 分，两次结果都已保留。</Text>
+          <Text style={styles.finePrint}>{t('report.needsReview')}</Text>
         ) : null}
-        <Text style={styles.finePrint}>这是对这一场模拟面试的读法，不是对真实面试结果的预测。</Text>
+        <Text style={styles.finePrint}>{t('report.disclaimer')}</Text>
       </View>
     ) : null}
 
     {/* Five dimension scores. null renders as 「—」: no quotable words, no score. */}
     <View style={styles.card}>
-      <Text style={styles.sectionTitle}>各维度得分</Text>
+      <Text style={styles.sectionTitle}>{t('report.dimensionsTitle')}</Text>
       <View style={styles.scoreGrid}>
-        {Object.entries(DIMENSION_LABELS).map(([key, label]) => {
+        {Object.entries(DIMENSION_KEYS).map(([key, labelKey]) => {
           const value = report.overall[key] ?? null;
           return (
             <View key={key} style={styles.scoreTile}>
-              <Text style={styles.scoreTileLabel}>{label}</Text>
+              <Text style={styles.scoreTileLabel}>{t(labelKey)}</Text>
               <Text style={styles.scoreTileValue}>{value == null ? '—' : value}</Text>
               <View style={styles.scoreTrack}><View style={[styles.scoreFill, { width: `${Math.max(0, Math.min(100, Number(value ?? 0) * 10))}%` }]} /></View>
             </View>
           );
         })}
       </View>
-      <Text style={styles.finePrint}>「—」表示这一维没有可引用的原话，没有计分，不计入均分。</Text>
+      <Text style={styles.finePrint}>{t('report.dimensionDashNote')}</Text>
       {(report.checks.rejected_evidence ?? 0) > 0 ? (
-        <Text style={styles.finePrint}>有 {report.checks.rejected_evidence} 个评分因找不到你的原话作依据而未计入，显示为「无法判断」。</Text>
+        <Text style={styles.finePrint}>{t('report.rejectedEvidence', { count: report.checks.rejected_evidence })}</Text>
       ) : null}
       {(report.checks.pending_facts ?? 0) > 0 ? (
-        <Text style={styles.finePrint}>有 {report.checks.pending_facts} 条参考事实在档案里找不到出处，已标为待补充。</Text>
+        <Text style={styles.finePrint}>{t('report.pendingFacts', { count: report.checks.pending_facts })}</Text>
       ) : null}
     </View>
 
     {report.trend && report.trend.first_five != null && report.trend.last_five != null ? (
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>前后对比</Text>
+        <Text style={styles.sectionTitle}>{t('report.trendTitle')}</Text>
         <Text style={styles.body}>
-          前 5 题平均 {report.trend.first_five}，后 5 题平均 {report.trend.last_five}。
+          {t('report.trendComparison', { first: report.trend.first_five, last: report.trend.last_five })}
           <Text style={styles.muted}>
             {' '}
-            {report.trend.last_five - report.trend.first_five >= 1 ? '越答越好。' : report.trend.last_five - report.trend.first_five <= -1 ? '后面的回答掉了下来。' : '前后基本持平。'}
+            {report.trend.last_five - report.trend.first_five >= 1 ? t('report.trendImproving') : report.trend.last_five - report.trend.first_five <= -1 ? t('report.trendDeclining') : t('report.trendSteady')}
           </Text>
         </Text>
       </View>
@@ -230,18 +235,18 @@ function ReadyReport({ report }: { report: MockReport }) {
 
     {report.coverage && report.coverage.total > 0 ? (
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>必备项覆盖</Text>
-        <Text style={styles.body}>岗位必备项 {report.coverage.total} 项：问到 {report.coverage.asked} 项，回答达标 {report.coverage.meet} 项。</Text>
+        <Text style={styles.sectionTitle}>{t('report.coverageTitle')}</Text>
+        <Text style={styles.body}>{t('report.coverageBody', { total: report.coverage.total, asked: report.coverage.asked, meet: report.coverage.meet })}</Text>
       </View>
     ) : null}
 
     {report.suggestions.length > 0 ? (
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>改进建议</Text>
+        <Text style={styles.sectionTitle}>{t('report.suggestionsTitle')}</Text>
         {report.suggestions.map((item) => (
           <View key={`${item.dimension}-${item.question_id ?? ''}`} style={styles.suggestionBox}>
-            <Text style={styles.suggestionTitle}>{item.label}（均分 {item.average}）</Text>
-            <Text style={styles.body}>练习：{item.practice}</Text>
+            <Text style={styles.suggestionTitle}>{t('report.suggestionTitle', { label: item.label, average: item.average })}</Text>
+            <Text style={styles.body}>{t('report.suggestionPractice', { practice: item.practice })}</Text>
           </View>
         ))}
       </View>
@@ -250,7 +255,7 @@ function ReadyReport({ report }: { report: MockReport }) {
     {report.brief ? (
       <View style={styles.briefBox}>
         <Ionicons name="information-circle-outline" size={16} color={theme.colors.primary} />
-        <Text style={styles.briefText}>这是热身练习的简版复盘：给的是整体均分和建议。想看到逐题依据、追问和参考事实，去做一场完整的模拟面试。</Text>
+        <Text style={styles.briefText}>{t('report.brief')}</Text>
       </View>
     ) : null}
 
@@ -258,35 +263,36 @@ function ReadyReport({ report }: { report: MockReport }) {
       report.questions.map((item, index) => <QuestionBlock key={item.question_id} item={item} index={index} />)
     ) : null}
 
-    <Text style={styles.disclaimer}>报告仅用于练习复盘。分数由服务端基于本场回答生成。</Text>
+    <Text style={styles.disclaimer}>{t('report.finalDisclaimer')}</Text>
   </>;
 }
 
 function QuestionBlock({ item, index }: { item: MockReportQuestion; index: number }) {
+  const { t } = useI18n();
   return (
     <View style={styles.card}>
-      <Text style={styles.questionLabel}>第 {index + 1} 题</Text>
-      <Text style={styles.questionStem}>{item.stem || '（题目已不可用）'}</Text>
-      <Text style={styles.answerLabel}>你的回答</Text>
-      <Text style={styles.answer}>{item.answer || (item.skipped ? '（已跳过）' : '（未作答）')}</Text>
+      <Text style={styles.questionLabel}>{t('report.questionLabel', { number: index + 1 })}</Text>
+      <Text style={styles.questionStem}>{item.stem || t('report.questionUnavailable')}</Text>
+      <Text style={styles.answerLabel}>{t('report.yourAnswer')}</Text>
+      <Text style={styles.answer}>{item.answer || (item.skipped ? t('report.skipped') : t('report.unanswered'))}</Text>
       {(item.follow_ups ?? []).length > 0 ? (
         <View style={styles.followUpWrap}>
           {(item.follow_ups ?? []).map((follow) => (
             <View key={follow.question_id} style={styles.followUp}>
-              <Text style={styles.answerLabel}>追问</Text>
+              <Text style={styles.answerLabel}>{t('report.followUp')}</Text>
               <Text style={styles.followUpStem}>{follow.stem}</Text>
-              <Text style={styles.answer}>{follow.answer || '（未作答）'}</Text>
+              <Text style={styles.answer}>{follow.answer || t('report.unanswered')}</Text>
             </View>
           ))}
         </View>
       ) : null}
       <View style={styles.scoreGridCompact}>
-        {Object.entries(DIMENSION_LABELS).map(([key, label]) => {
+        {Object.entries(DIMENSION_KEYS).map(([key, labelKey]) => {
           const value = item.scores?.[key] ?? null;
           return (
             <View key={key} style={styles.miniScoreTile}>
-              <Text style={styles.miniScoreLabel}>{label}</Text>
-              <Text style={styles.miniScoreValue}>{value == null ? '无法判断' : value}</Text>
+              <Text style={styles.miniScoreLabel}>{t(labelKey)}</Text>
+              <Text style={styles.miniScoreValue}>{value == null ? t('report.undetermined') : value}</Text>
             </View>
           );
         })}
@@ -294,20 +300,20 @@ function QuestionBlock({ item, index }: { item: MockReportQuestion; index: numbe
       {Object.entries(item.evidence ?? {}).length > 0 ? (
         <View style={styles.evidenceList}>
           {Object.entries(item.evidence ?? {}).map(([key, quote]) => (
-            <Text key={key} style={styles.evidenceLine}><Text style={styles.evidenceDim}>{DIMENSION_LABELS[key] ?? key}依据：</Text>「{quote}」</Text>
+            <Text key={key} style={styles.evidenceLine}><Text style={styles.evidenceDim}>{t('report.evidenceBasis', { dimension: DIMENSION_KEYS[key] ? t(DIMENSION_KEYS[key]) : key })}</Text>{t('report.evidenceQuote', { quote })}</Text>
           ))}
         </View>
       ) : null}
-      {item.praise ? <Text style={styles.praise}><Text style={styles.praiseLabel}>做得好：</Text>{item.praise}</Text> : null}
+      {item.praise ? <Text style={styles.praise}><Text style={styles.praiseLabel}>{t('report.praise')}</Text>{item.praise}</Text> : null}
       {(item.fixes ?? []).length > 0 ? (
         <View>
-          <Text style={styles.answerLabel}>修正</Text>
+          <Text style={styles.answerLabel}>{t('report.fixes')}</Text>
           {(item.fixes ?? []).map((fix, i) => {
             const severity = SEVERITY_LABELS[fix.severity] ?? SEVERITY_LABELS.nit;
             return (
               <View key={`${fix.severity}-${i}`} style={styles.fixRow}>
                 <View style={[styles.severityTag, { backgroundColor: severity.bg }]}>
-                  <Text style={[styles.severityTagText, { color: severity.color }]}>{severity.text}</Text>
+                  <Text style={[styles.severityTagText, { color: severity.color }]}>{t(severity.key)}</Text>
                 </View>
                 <Text style={styles.fixText}>{fix.text}</Text>
               </View>
@@ -317,11 +323,11 @@ function QuestionBlock({ item, index }: { item: MockReportQuestion; index: numbe
       ) : null}
       {(item.reference ?? []).length > 0 ? (
         <View style={styles.referenceBox}>
-          <Text style={styles.answerLabel}>合理答案（基于你的档案，仅供参考，不是标准答案）</Text>
+          <Text style={styles.answerLabel}>{t('report.referenceTitle')}</Text>
           {(item.reference ?? []).map((fact, i) => (
             <View key={`${fact.text}-${i}`} style={styles.referenceItem}>
               <Text style={styles.referenceText}>{fact.text}</Text>
-              <Text style={styles.referenceSource}>{fact.status === 'sourced' ? `出处：${fact.source ?? '档案'}` : '待补充：档案中没有依据'}</Text>
+              <Text style={styles.referenceSource}>{fact.status === 'sourced' ? t('report.referenceSourced', { source: fact.source ?? t('report.referenceProfile') }) : t('report.referenceMissing')}</Text>
             </View>
           ))}
         </View>
@@ -331,6 +337,7 @@ function QuestionBlock({ item, index }: { item: MockReportQuestion; index: numbe
 }
 
 function FeedbackList({ title, items, tone }: { title: string; items: { text: string; quote: string | null }[]; tone: 'success' | 'primary' }) {
+  const { t } = useI18n();
   if (items.length === 0) return null;
   return (
     <View style={styles.feedbackCol}>
@@ -340,7 +347,7 @@ function FeedbackList({ title, items, tone }: { title: string; items: { text: st
           <View style={[styles.bullet, tone === 'success' && styles.bulletSuccess]} />
           <View style={styles.feedbackCopy}>
             <Text style={styles.feedbackText}>{index + 1}. {item.text}</Text>
-            {item.quote ? <Text style={styles.feedbackQuote}>你说过：「{item.quote}」</Text> : null}
+            {item.quote ? <Text style={styles.feedbackQuote}>{t('report.feedbackQuote', { quote: item.quote })}</Text> : null}
           </View>
         </View>
       ))}
