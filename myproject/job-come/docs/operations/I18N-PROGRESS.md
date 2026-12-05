@@ -27,7 +27,7 @@
 - [x] A7 私有工作台页抽取+英文（体量最大，按路由分批）：resume-agent coach-agent apply-agent applications interviews mock mock-reports resume-versions settings bank jobs campaign feedback — Batch 2
 - [x] A8 日期/数字按 locale：`toLocaleString("zh-CN")` 收口；lib/datetime.ts locale 参数化 — Batch 1
 - [x] A9 防漏翻：messages/{zh-CN,en}.json 对称性测试进 vitest — Batch 1
-- [x] A10 错误 code→文案：lib/api/user-error.ts 按 locale 映射 — Batch 1
+- [x] A10 错误 code→文案：lib/api/user-error.ts 按 locale 映射 — Batch 1；8 种 locale 全量错误文案见 D10
 - [x] A11 e2e：playwright 中文断言文件适配（先公开面，私有面随 A7）— Batch 2
 
 ## B. 后端（backend/server）——ADR-013 §7 欠账 + 多语言内容轴
@@ -54,6 +54,7 @@
 - [x] D7 Web 账户设置增加删号入口（密码确认）
 - [x] D8 原生 App 中英 UI + 持久化语言选择（SecureStore）
 - [x] D9 原生 App 推送/设置/删号/法律页：opt-in 注册 token，无 EAS projectId 时明示不可用；设置页含语言、通知开关、隐私/条款、删号（密码确认）— Batch 4
+- [x] D10 API 错误文案 8 locale：`lib/api/error-messages.ts` 统一 code/状态/兜底文案，`user-error.ts` 按 locale 取词；`zh-TW` 使用繁体，未知 locale 回落 zh-CN/en
 
 ## C. 验证与部署
 
@@ -87,4 +88,4 @@
 - 删号补丁（同日）：`DELETE /auth/account` 在删行后 best-effort 删除对象存储 blob（commit `5f1b0115`），后端已重新发布；再次用一次性 `jc-e2e-del-*` 账号验证注册 200 → 登录 200 → 删号 204 → 再登录 401
 - Playwright（生产）：`z-i18n` + `a-auth` 15/15；`mobile` + `mobile-auth` 5 通过 1 跳过；`b-profile` `b-upload` `c-focus` `c-options` `c-rail` `m-isolation` `j-feedback` 全过，`d-export` 1 通过 2 失败（免费账号仅 1 次下载，第二个格式起 403 `download_quota_exhausted`；非回归），1 跳过
 - 已知缺口：推送需 EAS projectId，当前 App 构建下设置页明确显示“不可用”，真机投递未验证。对象存储 blob 已在删号时 best-effort 删除（ProfileSource / ExportJob / MediaUpload 三类 key，行提交后按 key 删；单个对象失败只记 warning，不回滚删号），无对象存储配置的环境下该步跳过
-- 已知缺口：`lib/api/user-error.ts` 的 API 错误 code 文案目前只有简体中文与英文两套；`zh-TW` 显示简体中文，ja/ko/fr/es/de 回落英文。页面文案本身 8 种 locale 全量翻译，此项只影响运行时错误提示
+- 错误文案：D10 `lib/api/error-messages.ts` 为 8 种 locale 各提供同一组 42 个错误 code、401/403/404/409/422/429 状态文案与兜底文案；vitest 断言各 locale key 集合一致，未知 code 回落英文、未知 locale 回落 en/zh-CN

@@ -12,6 +12,7 @@ import { routing } from "@/i18n/routing";
 import { UI_LOCALES } from "@/lib/locale";
 import { brandForLocale, PRODUCT_NAME, PRODUCT_NAME_EN } from "@/lib/brand";
 import { ApiError } from "@/lib/api/errors";
+import { CODE_MESSAGES, ERROR_COPY, STATUS_MESSAGES } from "@/lib/api/error-messages";
 import { userFacingApiError } from "@/lib/api/user-error";
 import { formatDateTime, formatNumber, formatShortDateTime } from "@/lib/datetime";
 import { parseProgressState } from "@/lib/profile-parse";
@@ -205,8 +206,41 @@ describe("locale-aware helpers", () => {
     );
   });
 
-  test("datetime helpers accept optional locale without breaking default formatting", () => {
-    expect(formatDateTime(null)).toBe("—");
+  test("every UI locale maps the same error codes, statuses and copy keys", () => {
+    const expectedCodes = Object.keys(CODE_MESSAGES["zh-CN"]).sort();
+    const expectedStatuses = Object.keys(STATUS_MESSAGES["zh-CN"]).sort();
+    const expectedCopy = Object.keys(ERROR_COPY["zh-CN"]).sort();
+    for (const locale of UI_LOCALES) {
+      expect(Object.keys(CODE_MESSAGES[locale]).sort(), `${locale} codes`).toEqual(expectedCodes);
+      expect(Object.keys(STATUS_MESSAGES[locale]).sort(), `${locale} statuses`).toEqual(
+        expectedStatuses,
+      );
+      expect(Object.keys(ERROR_COPY[locale]).sort(), `${locale} copy`).toEqual(expectedCopy);
+    }
+  });
+
+  test("userFacingApiError uses the caller's locale, not Chinese or English", () => {
+    const err = new ApiError(401, { code: "invalid_credentials", message: "Invalid credentials" });
+    expect(userFacingApiError(err, undefined, "ja")).toBe(CODE_MESSAGES.ja.invalid_credentials);
+    expect(userFacingApiError(err, undefined, "de")).toBe(CODE_MESSAGES.de.invalid_credentials);
+    expect(userFacingApiError(err, undefined, "zh-TW")).toBe(
+      "電子郵件或密碼不正確，請重新輸入。",
+    );
+  });
+
+  test("an unknown code falls back to that locale's generic copy", () => {
+    const err = new ApiError(400, { code: "not_a_real_code", message: "https://internal/x" });
+    expect(userFacingApiError(err, undefined, "fr")).toBe(ERROR_COPY.fr.generic);
+  });
+
+  test("HTTP status fallbacks are localized", () => {
+    const forbidden = new ApiError(403, { message: "https://internal.example/forbidden" });
+    expect(userFacingApiError(forbidden, undefined, "es")).toBe(STATUS_MESSAGES.es[403]);
+    const throttled = new ApiError(429, { message: "https://internal.example/rate" });
+    expect(userFacingApiError(throttled, undefined, "ko")).toBe(STATUS_MESSAGES.ko[429]);
+  });
+
+  test("datetime helpers accept optional locale without breaking default formatting", () => {    expect(formatDateTime(null)).toBe("—");
     expect(formatDateTime("2026-11-29T10:20:30Z", "en")).toMatch(
       /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/,
     );
